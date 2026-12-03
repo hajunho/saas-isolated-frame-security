@@ -1,0 +1,136 @@
+# SaaS Isolated Frame Security Kit
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
+[![Node CI](https://github.com/hajunho/saas-isolated-frame-security/actions/workflows/ci.yml/badge.svg)](https://github.com/hajunho/saas-isolated-frame-security/actions/workflows/ci.yml)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-06b6d4.svg)](CONTRIBUTING.md)
+
+> **SaaS 민감 입력 폼(관리자 승인 · API 키 · 결제 · 계정 변경 · 고객지원)을 교차 출처 격리 프레임(Cross-Origin Isolated Sandbox Frame)과 1회용 스코프 토큰으로 방어하는 범용 오픈소스 보안 패턴 & 한국/글로벌 CISO 리소스 허브**
+>
+> *A vendor-neutral, open-source SaaS security architecture & reference kit for protecting sensitive web forms via Cross-Origin Sandbox Framing, Single-Use Origin-Bound Frame Tokens, CSP `frame-ancestors`, and Defense-in-Depth — initiated by **Junho Ha (하준호)** at **Yejin Co., Ltd. (주식회사 예진 · ZeliAI)**.*
+
+---
+
+## 왜 이 저장소를 공개했나요? (Why We Open-Sourced This)
+
+클라우드 SaaS 환경이 보편화되고 **브라우저 확장 프로그램 · 서드파티 분석 스크립트 · 출처 제한형 AI 브라우저 에이전트**가 일상적으로 동작하는 시대가 되면서, 민감한 입력 폼(관리자 포인트/권한 조정, API 키 등록, 결제·구독 변경, 계정 탈퇴, 중요 티켓 제출)을 메인 앱 DOM과 그대로 섞어 두는 구조는 점점 더 큰 위험에 노출되고 있습니다.
+
+이 저장소는 특정 기업의 내부 코드나 비공개 인프라를 포함하지 않고, **모든 SaaS 서비스 운영자 · 보안 엔지니어 · CISO가 자기 서비스에 바로 적용할 수 있도록 완전히 일반화(Generalized)한 보안 설계 패턴, Nginx 헤더 템플릿, 1회용 프레임 토큰 레퍼런스 코드, 그리고 국내외 보안 기관(KISA 등) 리소스 목록**을 무료 오픈소스(MIT)로 제공합니다.
+
+🤝 **함께 만들어 가는 SaaS 보안 오픈소스**: 다른 프레임워크 어댑터(Next.js, Vue, FastAPI, Spring Boot, Cloudflare Workers 등), 실무 보안 헤더 프리셋, 국내외 CISO 참고 기관/가이드 제안을 **Pull Request 및 Issue로 적극 환영합니다!**
+
+---
+
+## 핵심 아키텍처 (Cross-Origin Isolated Sandbox Pattern)
+
+```mermaid
+flowchart LR
+  U["사용자 브라우저"] --> P["메인 SaaS 앱<br/>https://app.example.com"]
+  P -->|"1) 세션 검증 후 1회용 5분 토큰 발급"| API["백엔드 API<br/>https://api.example.com"]
+  API -->|"2) Scoped Frame Token (HMAC/JTI)"| P
+  P -->|"3) sandbox iframe 마운트<br/>+ nonce 검증 postMessage"| S["교차 출처 격리 프레임<br/>https://sandbox.example-secure.net"]
+  S -->|"4) 민감 입력값 직접 제출<br/>(Origin 헤더 + 1회용 토큰 소비)"| API
+  S -->|"5) 원문 없이 영수증 ID만 전달"| P
+```
+
+### 핵심 설계 4원칙
+1. **별도 출처(Cross-Origin / Cross-Site) 격리**: 메인 앱(`app.example.com`)과 민감 폼(`sandbox.example-secure.net`)의 출처(가능하면 최상위 도메인 eTLD+1까지)를 분리해 브라우저 **Same-Origin Policy(SOP)** 경계를 강제합니다.
+2. **최소 권한 `iframe sandbox` + 엄격한 CSP 잠금**:
+   - `<iframe sandbox="allow-scripts allow-forms allow-same-origin" referrerpolicy="no-referrer">`
+   - 격리 출처 응답 헤더: `Content-Security-Policy: frame-ancestors https://app.example.com; default-src 'none'; script-src 'self'` (서드파티 스크립트 0개, 클릭재킹 차단).
+3. **1회용 · 단기 · 출처 바인딩 프레임 토큰 (Scoped Frame Token)**:
+   - Safari ITP / 크롬 서드파티 쿠키 차단 환경에서도 안정적으로 동작하도록, 메인 세션 쿠키/JWT를 넘기지 않고 **5분 만료 · 특정 작업(`purpose`) 전용 · `Origin` 검증 · 재사용(Replay) 차단(`jti`)** 토큰만 핸드셰이크합니다.
+4. **민감 데이터 역유출 차단**:
+   - 제출은 격리 프레임 → 백엔드로 직접 수행하고, 부모 창에는 비밀번호·API 키 원문이 아닌 `{ receiptId }` 같은 비민감 완료 신호만 돌려줍니다.
+
+---
+
+## 정직한 위협 모델: 확실히 막히는 것 vs 보완이 필요한 것
+
+CISO와 보안 담당자가 과장 없이 도입 범위를 결정할 수 있도록, **이 기법이 기술적으로 보장하는 방어 범위와 한계**를 명확히 구분합니다.
+
+| 위협 유형 | 교차 출처 격리 프레임 단독 방어 | 권장 보완 통제 (Defense-in-Depth) |
+|---|:---:|---|
+| 메인 앱 서드파티 스크립트 / 잠재적 XSS의 입력값 탈취 | ✅ **차단** (SOP 경계) | 엄격한 CSP, 서브리스 무결성(SRI) |
+| 출처 제한형 AI 브라우저 에이전트의 자동 읽기·자동 입력 | ✅ **차단** (Origin 격리) | 민감 작업 전 Passkey(WebAuthn) 재인증 |
+| 외부 사이트의 클릭재킹(Clickjacking) 악용 | ✅ **차단** (`frame-ancestors`) | `X-Frame-Options` 폴백 병행 |
+| 제출 토큰 탈취 후 재전송(Replay) / 타 용도 오용 | ✅ **차단** (`jti` 1회 소비 · `purpose` 바인딩) | Redis `SET NX EX` 기반 멀티노드 소비 |
+| OS 레벨 매크로 / 전체 권한 Playwright / Vision 좌표 클릭 봇 | ⚠️ **단독 차단 불가** | **Passkey(FIDO2) Step-Up 재인증**, 레이트 리밋, 행동/봇 검증, 감사 로그 |
+
+> 상세 설계 및 구현 주의사항(비밀번호 관리자 자동완성 호환성 등)은 [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md)와 [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md)를 참고하세요.
+
+---
+
+## 빠른 시작 (5초 로컬 검증)
+
+외부 패키지 설치 없이 Node.js(v18+)만으로 **단위 테스트**와 **이중 출처(`localhost:4100` ↔ `127.0.0.1:4200`) 격리 데모**를 즉시 실행할 수 있습니다.
+
+```bash
+# 1) 1회용 프레임 토큰 서명·만료·출처검증·재사용 차단 테스트
+node --test reference/backend-node/frameToken.test.js
+
+# 2) 이중 출처(Parent <-> Cross-Origin Sandbox Frame) 데모 서버 실행
+node reference/backend-node/server.js
+# 브라우저에서 http://localhost:4100 접속 후 "SOP 차단 테스트" 및 제출 흐름 확인
+```
+
+---
+
+## 저장소 구성
+
+| 경로 | 설명 |
+|---|---|
+| [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP/CORP/Referrer/No-Store 헤더 템플릿 |
+| [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
+| [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 |
+| [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 |
+| [reference/frontend-react/IsolatedSecureFrame.jsx](reference/frontend-react/IsolatedSecureFrame.jsx) | React 부모 앱 `<IsolatedSecureFrame />` 래퍼 컴포넌트 |
+| [reference/frontend-react/SandboxFormBridge.js](reference/frontend-react/SandboxFormBridge.js) | 격리 프레임 내부용 `postMessage` 엄격 출처 검증 브릿지 |
+| [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
+| [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS · NIST CSF 매핑 CISO 도입 체크리스트 |
+| [docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md) | **국내(KISA·CISO협의회·PIPC·FSI 등) 및 글로벌 CISO 보안 기관·가이드 총정리** |
+
+---
+
+## 국내 · 글로벌 CISO 필수 보안 기관 & 리소스 (요약)
+
+전체 상세 목록(가이드 활용법·체크 포인트 포함)은 **[docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md)** 에 정리되어 있습니다.
+
+### 🇰🇷 국내 주요 보안 기관 · 협의회
+| 기관 / 단체 | 공식 사이트 | CISO · SaaS 운영자 활용 포인트 |
+|---|---|---|
+| **KISA (한국인터넷진흥원)** | https://www.kisa.or.kr | 국내 정보보호 정책·보안 가이드라인·취약점 점검 도구 |
+| **KISA 보호나라 & KrCERT/CC** | https://www.boho.or.kr | 긴급 보안공지, 최신 웹/SW 취약점 권고, 침해사고 신고 및 대응 |
+| **KISA ISMS-P / CSAP 누리집** | https://isms-p.or.kr | 정보보호·개인정보보호 관리체계(ISMS-P) 및 클라우드 보안인증(CSAP) 기준 |
+| **개인정보보호위원회 (PIPC)** | https://www.pipc.go.kr | 개인정보보호법 개정 동향, 과징금·시정명령 사례, 안전성 확보조치 기준 |
+| **개인정보 포털** | https://www.privacy.go.kr | 개인정보 처리방침·안전조치 실무 가이드, 자가진단 |
+| **한국CISO협의회** | https://www.cisokorea.org | 국내 기업 CISO 네트워크, 실무 세미나, 산업별 보안 현안 교류 |
+| **국정원 국가사이버안보센터 (NCSC)** | https://www.ncsc.go.kr | 공공·클라우드·국가 망보안체계(N²SF) 및 주요 위협 경보 |
+| **금융보안원 (FSI)** | https://www.fsec.or.kr | 금융권 수준의 웹·API·인증(FIDO/Passkey)·클라우드 보안 가이드라인 |
+| **한국정보보호학회 (KIISC)** | https://www.kiisc.or.kr | 국내 최신 정보보호 연구 논문·학술 행사·기술 동향 |
+| **OWASP Seoul Chapter (OWASP Korea)** | https://owaspkr.org | OWASP 글로벌 웹 보안 표준 한국어 활동 및 실무 커뮤니티 |
+
+### 🌐 글로벌 표준 · 레퍼런스
+- **OWASP Foundation** (Top 10 / ASVS / Cheat Sheet Series): https://owasp.org · https://cheatsheetseries.owasp.org
+- **FIDO Alliance (Passkey / WebAuthn)**: https://fidoalliance.org
+- **NIST Cybersecurity Framework 2.0 & SP 800-63B**: https://www.nist.gov/cyberframework
+- **CISA Secure by Design**: https://www.cisa.gov/securebydesign
+- **MDN Web Security (CSP · CORS · iframe sandbox)**: https://developer.mozilla.org/en-US/docs/Web/Security
+
+---
+
+## 커뮤니티 참여 및 기여 안내 (Join & Contribute!)
+
+이 프로젝트는 **국내외 SaaS 운영자, 개발자, 보안 담당자, CISO가 함께 안전한 웹 표준을 공유하는 열린 공간**을 지향합니다.
+
+- 💡 **새로운 방어 기법/어댑터 PR**: Next.js Middleware, Cloudflare Workers, FastAPI, Spring Security, Vue/Svelte 예제를 추가해 주세요.
+- 📋 **CISO 리소스·체크리스트 보강**: 실무에 도움이 되는 공식 보안 가이드, 인증 대응 팁, 오탐/우회 주의사항을 공유해 주세요.
+- 🐛 **보안 설계 리뷰**: 위협 모델의 빈틈이나 헤더 개선 아이디어는 [Issue](https://github.com/hajunho/saas-isolated-frame-security/issues) 또는 [SECURITY.md](SECURITY.md)로 알려 주세요.
+
+자세한 참여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)를 확인해 주세요.
+
+---
+
+## Maintainer & License
+
+- **Maintainer**: **Junho Ha (하준호)** — Yejin Co., Ltd. (주식회사 예진 / ZeliAI)
+- **License**: [MIT License](LICENSE) — 상업용 SaaS 및 기업 내부 보안 프로젝트에 자유롭게 도입·수정·배포할 수 있습니다.

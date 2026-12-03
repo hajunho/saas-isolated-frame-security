@@ -1,0 +1,261 @@
+'use strict';
+
+/**
+ * Local Dual-Origin Reference Demo (Zero Dependencies)
+ *
+ * Starts TWO distinct origins on localhost to demonstrate Cross-Origin Isolated Sandbox Framing:
+ *   1) Parent SaaS Origin : http://localhost:4100
+ *   2) Sandbox Frame Origin: http://127.0.0.1:4200  (different host + port = cross-origin!)
+ *
+ * Run:
+ *   node reference/backend-node/server.js
+ * Then open http://localhost:4100 in your browser.
+ */
+
+const http = require('node:http');
+const crypto = require('node:crypto');
+const { ScopedFrameTokenService } = require('./frameToken');
+
+const PARENT_PORT = Number(process.env.PARENT_PORT || 4100);
+const SANDBOX_PORT = Number(process.env.SANDBOX_PORT || 4200);
+const PARENT_ORIGIN = `http://localhost:${PARENT_PORT}`;
+const SANDBOX_ORIGIN = `http://127.0.0.1:${SANDBOX_PORT}`;
+
+const tokenService = new ScopedFrameTokenService({
+  secret: process.env.FRAME_TOKEN_SECRET || crypto.randomBytes(32).toString('hex'),
+  defaultTtlSec: 300,
+});
+
+function readJsonBody(req, limitBytes = 16_384) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > limitBytes) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+// ── 1) Parent SaaS Server (:4100) ────────────────────────────────────────────
+const parentHtml = `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>Parent SaaS App (localhost:${PARENT_PORT})</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 760px; margin: 36px auto; padding: 0 20px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+    iframe { width: 100%; height: 340px; border: 2px solid #10b981; border-radius: 12px; background: #020617; }
+    button { background: #10b981; color: #022c22; font-weight: 700; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+    pre { background: #020617; padding: 12px; border-radius: 8px; font-size: 12px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>Parent SaaS Origin (<code>${PARENT_ORIGIN}</code>)</h1>
+  <div class="card">
+    <p>아래 민감 폼은 <strong>별도 교차 출처(<code>${SANDBOX_ORIGIN}</code>)</strong>의 샌드박스 iframe 안에서만 렌더링됩니다.</p>
+    <button id="probeBtn">부모 페이지에서 iframe DOM 읽기 시도 (SOP 차단 테스트)</button>
+    <pre id="statusLog">초기화 중...</pre>
+  </div>
+  <div class="card">
+    <iframe
+      id="secureFrame"
+      title="Isolated Sensitive Form"
+      sandbox="allow-scripts allow-forms allow-same-origin"
+      referrerpolicy="no-referrer"
+    ></iframe>
+  </div>
+  <script>
+    const SANDBOX_ORIGIN = ${JSON.stringify(SANDBOX_ORIGIN)};
+    const logEl = document.getElementById('statusLog');
+    const frame = document.getElementById('secureFrame');
+    let pendingToken = null;
+    const handshakeNonce = crypto.randomUUID();
+
+    function log(msg) { logEl.textContent = new Date().toLocaleTimeString() + '  ' + msg + '\\n' + logEl.textContent; }
+
+    async function bootFrame() {
+      const resp = await fetch('/api/frame-token', { method: 'POST' });
+      const data = await resp.json();
+      pendingToken = data.token;
+      frame.src = SANDBOX_ORIGIN + '/form?nonce=' + encodeURIComponent(handshakeNonce);
+      log('1회용 5분 프레임 토큰 발급 완료 (expires: ' + data.expiresAt + ')');
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.origin !== SANDBOX_ORIGIN || event.source !== frame.contentWindow) return;
+      if (event.data?.type === 'SANDBOX_READY' && event.data?.nonce === handshakeNonce && pendingToken) {
+        frame.contentWindow.postMessage({ type: 'INIT_FRAME_TOKEN', token: pendingToken, nonce: handshakeNonce }, SANDBOX_ORIGIN);
+        pendingToken = null;
+        log('샌드박스 프레임 핸드셰이크 완료 (민감 입력값은 부모와 공유되지 않음)');
+      } else if (event.data?.type === 'SANDBOX_SUBMITTED') {
+        log('✅ 제출 완료 이벤트 수신 (원문 미포함): ' + JSON.stringify(event.data.receipt));
+      }
+    });
+
+    document.getElementById('probeBtn').addEventListener('click', () => {
+      try {
+        const doc = frame.contentDocument;
+        log('⚠️ 예기치 않게 접근됨: ' + Boolean(doc));
+      } catch (err) {
+        log('🛡️ 브라우저 SOP에 의해 부모 페이지의 iframe DOM 접근이 차단됨: ' + err.message);
+      }
+    });
+
+    bootFrame();
+  </script>
+</body>
+</html>`;
+
+const parentServer = http.createServer((req, res) => {
+  res.setHeader('Content-Security-Policy', `default-src 'self' 'unsafe-inline'; frame-src ${SANDBOX_ORIGIN}; frame-ancestors 'none';`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  if (req.method === 'GET' && req.url === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(parentHtml);
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/api/frame-token') {
+    const issued = tokenService.issue({
+      userId: 'demo-user-001',
+      purpose: 'sensitive_support_ticket',
+      sandboxOrigin: SANDBOX_ORIGIN,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(issued));
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
+});
+
+// ── 2) Cross-Origin Isolated Sandbox Frame Server (:4200) ────────────────────
+const sandboxHtml = `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>Isolated Sandbox Frame</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #020617; color: #e2e8f0; margin: 0; padding: 18px; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; color: #94a3b8; }
+    input, textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; }
+    button { margin-top: 12px; background: #10b981; color: #022c22; font-weight: 700; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; }
+    .badge { display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(16,185,129,.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,.4); }
+  </style>
+</head>
+<body>
+  <span class="badge">Cross-Origin Isolated Frame (${SANDBOX_ORIGIN})</span>
+  <form id="sensitiveForm">
+    <label for="secretNote">민감 정보 / 지원 요청 / API 키 입력</label>
+    <textarea id="secretNote" rows="3" required placeholder="이 입력값은 부모 페이지(${PARENT_ORIGIN})와 격리되어 있습니다."></textarea>
+    <button type="submit">격리 프레임에서 직접 제출</button>
+  </form>
+  <p id="msg" style="font-size:12px;color:#7dd3fc;"></p>
+  <script>
+    const PARENT_ORIGIN = ${JSON.stringify(PARENT_ORIGIN)};
+    const nonce = new URLSearchParams(window.location.search).get('nonce') || '';
+    let frameToken = null;
+
+    window.addEventListener('message', (event) => {
+      if (event.origin !== PARENT_ORIGIN || event.source !== window.parent) return;
+      if (event.data?.type === 'INIT_FRAME_TOKEN' && event.data?.nonce === nonce) {
+        frameToken = event.data.token;
+        document.getElementById('msg').textContent = '1회용 프레임 토큰 수신 완료. 안전하게 제출할 수 있습니다.';
+      }
+    });
+
+    window.parent.postMessage({ type: 'SANDBOX_READY', nonce }, PARENT_ORIGIN);
+
+    document.getElementById('sensitiveForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!frameToken) {
+        document.getElementById('msg').textContent = '토큰이 아직 준비되지 않았습니다.';
+        return;
+      }
+      const note = document.getElementById('secretNote').value;
+      const resp = await fetch('/api/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Frame-Token': frameToken,
+        },
+        body: JSON.stringify({ note }),
+      });
+      const result = await resp.json();
+      if (!resp.ok) {
+        document.getElementById('msg').textContent = '오류: ' + (result.error || resp.status);
+        return;
+      }
+      frameToken = null; // single-use consumed
+      document.getElementById('secretNote').value = '';
+      document.getElementById('msg').textContent = '제출 완료! 영수증 ID: ' + result.receiptId;
+      // NEVER send raw sensitive fields back to parent — send receipt ID only!
+      window.parent.postMessage({ type: 'SANDBOX_SUBMITTED', receipt: { receiptId: result.receiptId } }, PARENT_ORIGIN);
+    });
+  </script>
+</body>
+</html>`;
+
+const sandboxServer = http.createServer(async (req, res) => {
+  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors ${PARENT_ORIGIN}; base-uri 'none';`);
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+  if (req.method === 'GET' && req.url.startsWith('/form')) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(sandboxHtml);
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/api/submit') {
+    const reqOrigin = req.headers.origin;
+    if (reqOrigin !== SANDBOX_ORIGIN) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Forbidden origin' }));
+      return;
+    }
+    try {
+      const token = req.headers['x-frame-token'];
+      const verified = tokenService.verifyAndConsume({
+        token: typeof token === 'string' ? token : '',
+        expectedPurpose: 'sensitive_support_ticket',
+        expectedSandboxOrigin: SANDBOX_ORIGIN,
+        consume: true,
+      });
+      await readJsonBody(req);
+      const receiptId = 'TKT-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, receiptId, userId: verified.userId }));
+    } catch (err) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
+});
+
+parentServer.listen(PARENT_PORT, 'localhost', () => {
+  console.log(`[Parent SaaS]   listening on ${PARENT_ORIGIN}`);
+});
+sandboxServer.listen(SANDBOX_PORT, '127.0.0.1', () => {
+  console.log(`[Sandbox Frame] listening on ${SANDBOX_ORIGIN}`);
+});
