@@ -24,9 +24,9 @@
 
 | 단체 / 커뮤니티 | 공식 URL | 특징 및 활용 포인트 |
 |---|---|---|
-| **한국CISO협의회** | https://www.cisokorea.org | 국내 기업 CISO 법정·실무 교류 협의회, 정기 CISO 포럼·세미나, 정보보호 규제·현안 공동 대응 |
+| **한국정보보호최고책임자협의회 (한국CISO협의회)** | https://www.cisokorea.org | 국내 기업 CISO 법정·실무 교류 협의회, 정기 CISO 포럼·세미나, 정보보호 규제·현안 공동 대응 |
 | **한국정보보호학회 (KIISC)** | https://www.kiisc.or.kr | 국내 대표 정보보호 학술단체 — 최신 웹·시스템·암호·AI 보안 연구 동향 및 워크숍 |
-| **OWASP Seoul Chapter (OWASP Korea)** | https://owaspkr.org | 글로벌 OWASP 표준의 한국 챕터 — 웹·API 취약점 방어 세미나, OWASP 가이드 한국어화 및 커뮤니티 교류 |
+| **OWASP 서울 챕터 (OWASP Seoul Chapter)** | https://owasp.org/www-chapter-seoul/ | 글로벌 OWASP 표준의 서울 챕터 — 웹·API 취약점 방어 세미나, OWASP 가이드 한국어화 및 커뮤니티 교류 |
 
 ---
 
@@ -34,7 +34,7 @@
 
 | 기관 / 프로젝트 | 공식 URL | 핵심 참고 문서 |
 |---|---|---|
-| **OWASP Foundation** | https://owasp.org | OWASP Top 10, OWASP API Security Top 10, OWASP ASVS (Application Security Verification Standard) |
+| **OWASP Foundation** | https://owasp.org | OWASP Top 10, OWASP API Security Top 10, OWASP ASVS v5.0 (Application Security Verification Standard) |
 | **OWASP Cheat Sheet Series** | https://cheatsheetseries.owasp.org | *Clickjacking Defense*, *Content Security Policy*, *HTML5 Security (`postMessage`)*, *Cross-Site Request Forgery Prevention* |
 | **MDN Web Security** | https://developer.mozilla.org/en-US/docs/Web/Security | `iframe sandbox`, CSP Level 3 (`frame-ancestors`), COOP/COEP/CORP, Same-Origin Policy 명세와 브라우저 호환표 |
 | **W3C WebAppSec Working Group** | https://www.w3.org/groups/wg/webappsec/ | CSP, Fetch Metadata (`Sec-Fetch-Dest`, `Sec-Fetch-Site`), Subresource Integrity(SRI) 공식 웹 표준 |

@@ -44,17 +44,17 @@ flowchart LR
 
 ---
 
-## 정직한 위협 모델: 확실히 막히는 것 vs 보완이 필요한 것
+## 정직한 위협 모델: 단독으로 막히는 범위 vs 보완 통제가 필요한 한계
 
 CISO와 보안 담당자가 과장 없이 도입 범위를 결정할 수 있도록, **이 기법이 기술적으로 보장하는 방어 범위와 한계**를 명확히 구분합니다.
 
 | 위협 유형 | 교차 출처 격리 프레임 단독 방어 | 권장 보완 통제 (Defense-in-Depth) |
 |---|:---:|---|
-| 메인 앱 서드파티 스크립트 / 잠재적 XSS의 입력값 탈취 | ✅ **차단** (SOP 경계) | 엄격한 CSP, 서브리스 무결성(SRI) |
+| 메인 앱 서드파티 스크립트 / 잠재적 XSS의 입력값 직접 읽기 | ✅ **입력값 직접 탈취 차단** (SOP 경계) | 부모 페이지 엄격한 CSP, 서브리소스 무결성(SRI) — 위장 폼 바꿔치기 방어 |
 | 출처 제한형 AI 브라우저 에이전트의 자동 읽기·자동 입력 | ✅ **차단** (Origin 격리) | 민감 작업 전 Passkey(WebAuthn) 재인증 |
-| 외부 사이트의 클릭재킹(Clickjacking) 악용 | ✅ **차단** (`frame-ancestors`) | `X-Frame-Options` 폴백 병행 |
+| 외부 사이트의 클릭재킹(Clickjacking) 악용 | ✅ **차단** (`frame-ancestors`) | 부모 `Origin`이 검증된 프레임 토큰 없이는 제출 거부 (2차 방어) |
 | 제출 토큰 탈취 후 재전송(Replay) / 타 용도 오용 | ✅ **차단** (`jti` 1회 소비 · `purpose` 바인딩) | Redis `SET NX EX` 기반 멀티노드 소비 |
-| OS 레벨 매크로 / 전체 권한 Playwright / Vision 좌표 클릭 봇 | ⚠️ **단독 차단 불가** | **Passkey(FIDO2) Step-Up 재인증**, 레이트 리밋, 행동/봇 검증, 감사 로그 |
+| 장악된 부모 페이지의 위장 폼 바꿔치기 · 전체 권한 브라우저 자동화(Playwright/CDP) · 전체 사이트 권한 확장 프로그램 · OS 레벨 매크로 / Vision 좌표 클릭 봇 | ⚠️ **단독 차단 불가** | 부모 페이지 **CSP/SRI**, **Passkey(FIDO2) Step-Up 재인증**, 레이트 리밋, 행동/봇 검증, 감사 로그 |
 
 > 상세 설계 및 구현 주의사항(비밀번호 관리자 자동완성 호환성 등)은 [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md)와 [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md)를 참고하세요.
 
@@ -79,7 +79,7 @@ node reference/backend-node/server.js
 
 | 경로 | 설명 |
 |---|---|
-| [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP/CORP/Referrer/No-Store 헤더 템플릿 |
+| [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
 | [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
 | [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 |
 | [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 |
@@ -95,7 +95,7 @@ node reference/backend-node/server.js
 
 전체 상세 목록(가이드 활용법·체크 포인트 포함)은 **[docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md)** 에 정리되어 있습니다.
 
-### 🇰🇷 국내 주요 보안 기관 · 협의회
+### 🇰🇷 국내 주요 보안 기관 · 공식 포털 · 협의회
 | 기관 / 단체 | 공식 사이트 | CISO · SaaS 운영자 활용 포인트 |
 |---|---|---|
 | **KISA (한국인터넷진흥원)** | https://www.kisa.or.kr | 국내 정보보호 정책·보안 가이드라인·취약점 점검 도구 |
@@ -103,14 +103,14 @@ node reference/backend-node/server.js
 | **KISA ISMS-P / CSAP 누리집** | https://isms-p.or.kr | 정보보호·개인정보보호 관리체계(ISMS-P) 및 클라우드 보안인증(CSAP) 기준 |
 | **개인정보보호위원회 (PIPC)** | https://www.pipc.go.kr | 개인정보보호법 개정 동향, 과징금·시정명령 사례, 안전성 확보조치 기준 |
 | **개인정보 포털** | https://www.privacy.go.kr | 개인정보 처리방침·안전조치 실무 가이드, 자가진단 |
-| **한국CISO협의회** | https://www.cisokorea.org | 국내 기업 CISO 네트워크, 실무 세미나, 산업별 보안 현안 교류 |
+| **한국정보보호최고책임자협의회 (한국CISO협의회)** | https://www.cisokorea.org | 국내 기업 CISO 네트워크, 실무 세미나, 산업별 보안 현안 교류 |
 | **국정원 국가사이버안보센터 (NCSC)** | https://www.ncsc.go.kr | 공공·클라우드·국가 망보안체계(N²SF) 및 주요 위협 경보 |
 | **금융보안원 (FSI)** | https://www.fsec.or.kr | 금융권 수준의 웹·API·인증(FIDO/Passkey)·클라우드 보안 가이드라인 |
 | **한국정보보호학회 (KIISC)** | https://www.kiisc.or.kr | 국내 최신 정보보호 연구 논문·학술 행사·기술 동향 |
-| **OWASP Seoul Chapter (OWASP Korea)** | https://owaspkr.org | OWASP 글로벌 웹 보안 표준 한국어 활동 및 실무 커뮤니티 |
+| **OWASP 서울 챕터 (OWASP Seoul Chapter)** | https://owasp.org/www-chapter-seoul/ | OWASP 글로벌 웹 보안 표준 한국어 활동 및 실무 커뮤니티 |
 
 ### 🌐 글로벌 표준 · 레퍼런스
-- **OWASP Foundation** (Top 10 / ASVS / Cheat Sheet Series): https://owasp.org · https://cheatsheetseries.owasp.org
+- **OWASP Foundation** (Top 10 / ASVS 5.0 / Cheat Sheet Series): https://owasp.org · https://cheatsheetseries.owasp.org
 - **FIDO Alliance (Passkey / WebAuthn)**: https://fidoalliance.org
 - **NIST Cybersecurity Framework 2.0 & SP 800-63B**: https://www.nist.gov/cyberframework
 - **CISA Secure by Design**: https://www.cisa.gov/securebydesign

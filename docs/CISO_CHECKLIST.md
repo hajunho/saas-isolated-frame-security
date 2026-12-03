@@ -23,6 +23,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] 제출 완료 시 부모 앱으로 민감 입력값 원문을 되돌려 보내지 않고, 비민감 영수증 ID(`receiptId`)만 반환한다.
 
 ## 4. 보완 통제 (Defense-in-Depth)
+- [ ] 부모 페이지에 엄격한 CSP와 서브리소스 무결성(SRI)을 적용해 장악된 부모 DOM이 격리 iframe을 가짜 위장 폼으로 바꿔치기하거나 덮어쓰는 공격을 방어한다.
 - [ ] 고위험 작업(관리자 자산 조정·권한 상승·계정 삭제)은 프레임 토큰 발급 전 **Passkey(WebAuthn) 또는 MFA 재인증**을 요구한다.
 - [ ] 민감 제출 엔드포인트에 계정별·IP별 레이트 리밋과 이상 행위 경보가 적용되어 있다.
 - [ ] 모든 제출 이력이 감사 로그에 기록되며, 로그에 비밀번호·API 키·개인정보 원문이 남지 않도록 마스킹된다.
@@ -31,11 +32,11 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 
 ## 5. 주요 컴플라이언스 매핑 참고
 
-| 통제 항목 | KISA ISMS-P 참고 영역 | 개인정보 안전성 확보조치 | OWASP ASVS v4.0 | NIST CSF 2.0 |
+| 통제 항목 | KISA ISMS-P 참고 영역 | 개인정보 안전성 확보조치 | OWASP ASVS v5.0 | NIST CSF 2.0 |
 |---|---|---|---|---|
-| 교차 출처 격리 & CSP | 2.10 시스템 및 서비스 보안관리 | 접근통제 · 악성프로그램 방지 | V14.4 HTTP Security Headers | PR.PS (Platform Security) |
-| 1회용 프레임 토큰 & `Origin` 검증 | 2.5 인증 및 권한관리 | 접근권한 관리 · 접속기록 | V3.5 Token-based Session, V4.2 Operation Level AC | PR.AA (Identity & Access) |
-| Passkey Step-Up 재인증 | 2.5.3 사용자 인증 | 안전한 인증수단 적용 | V2.8 One-Time / Cryptographic Verifier | PR.AA-03 |
-| 감사 로그 & 민감정보 마스킹 | 2.9 시스템 운영 · 로그 관리 | 접속기록의 보관 및 점검 | V7.1 Log Content Requirements | DE.CM (Continuous Monitoring) |
+| 교차 출처 격리 & CSP | 2.10 시스템 및 서비스 보안관리 | 접근통제 · 악성프로그램 방지 | V3.4 Browser Security Mechanism Headers, V3.5 Browser Origin Separation | PR.PS (Platform Security) |
+| 1회용 프레임 토큰 & `Origin` 검증 | 2.5 인증 및 권한관리 | 접근권한 관리 · 접속기록 | V9.1 Token source and integrity, V9.2 Token content, V8.3 Operation Level Authorization | PR.AA (Identity & Access) |
+| Passkey Step-Up 재인증 | 2.5.3 사용자 인증 | 안전한 인증수단 적용 | V6.5 General MFA, V6.7 Cryptographic authentication mechanism | PR.AA-03 |
+| 감사 로그 & 민감정보 마스킹 | 2.9 시스템 운영 · 로그 관리 | 접속기록의 보관 및 점검 | V16.2 General Logging, V16.3 Security Events, V16.4 Log Protection | DE.CM (Continuous Monitoring) |
 
 > *본 매핑은 실무 참고용이며, 실제 인증 심사 시에는 최신 [KISA ISMS-P](https://isms-p.or.kr) 및 [개인정보보호위원회](https://www.pipc.go.kr) 고시 원문을 기준으로 확인하시기 바랍니다.*
