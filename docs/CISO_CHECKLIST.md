@@ -30,13 +30,24 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 
 ---
 
-## 5. 주요 컴플라이언스 매핑 참고
+## 5. 백엔드 · API · 역직렬화 · SSRF · 호스트 스캐너 방어 점검 (7계층 심층 방어)
+- [ ] **Trusted Proxy & Host 검증**: 리버스 프록시가 공식 CDN CIDR만 `trusted_proxies`로 신뢰하고 `X-Real-IP`를 매 요청 덮어씌우며, 앱 게이트웨이가 비인가 `Host` 헤더를 `421`로 거부한다.
+- [ ] **Strict 3-Segment JWS & 제어면 인증**: 미유지보수 JWT 라이브러리(`python-jose` 등)를 제거하고 5-세그먼트 JWE 폭탄(`CVE-2024-33664`)·`alg: none`을 사전 차단하며, Kill-Switch·정책 변경·통계 API에 무인증 기본 폴백이 전혀 없다.
+- [ ] **Zero-Pickle (CWE-502)**: 워커·캐시 직렬화에서 `pickle`을 완전히 제거하고 `HMAC-SHA256` 서명 JSON(`hmac.compare_digest` + 원자적 교체)을 사용하며 CI AST 검사로 재도입을 차단한다.
+- [ ] **XXE & 5중 아웃바운드 SSRF 방어**: 외부 XML 파서에서 `<!DOCTYPE`/`<!ENTITY`를 차단하고, 웹훅·Web Push 아웃바운드 요청에 `https://`+`443`+도메인 화이트리스트+공인 IP 검증+소켓 DNS Pinning+`allow_redirects=False`를 적용한다.
+- [ ] **Docker 호스트 포트스캔 함정**: 미사용 미끼 포트(UFW 로깅) + Fail2Ban + `nftables` `input`·`forward` 이중 체인 `drop`을 적용하고 CDN 공식 CIDR을 `ignoreip`로 보호한다.
+- [ ] **컨테이너 최소 권한 & 배포 자동 회귀 게이트**: `cap_drop: ALL`, `no-new-privileges:true`, `pids_limit` 적용 및 배포 직후 보안 헤더·`421`/`403`/`401`/`400` 보안 회귀 테스트를 자동 실행한다.
+
+---
+
+## 6. 주요 컴플라이언스 매핑 참고
 
 | 통제 항목 | KISA ISMS-P 참고 영역 | 개인정보 안전성 확보조치 | OWASP ASVS v5.0 | NIST CSF 2.0 |
 |---|---|---|---|---|
 | 교차 출처 격리 & CSP | 2.10 시스템 및 서비스 보안관리 | 접근통제 · 악성프로그램 방지 | V3.4 Browser Security Mechanism Headers, V3.5 Browser Origin Separation | PR.PS (Platform Security) |
-| 1회용 프레임 토큰 & `Origin` 검증 | 2.5 인증 및 권한관리 | 접근권한 관리 · 접속기록 | V9.1 Token source and integrity, V9.2 Token content, V8.3 Operation Level Authorization | PR.AA (Identity & Access) |
+| 1회용 프레임 토큰 & 제어면 인증 | 2.5 인증 및 권한관리 | 접근권한 관리 · 접속기록 | V9.1 Token source and integrity, V9.2 Token content, V8.3 Operation Level Authorization | PR.AA (Identity & Access) |
+| Zero-Pickle(CWE-502) · XXE · SSRF 방어 | 2.10.4 입력 데이터 검증 및 오류 처리 | 접근통제 · 시스템 보호 | V1.2 Injection Prevention, V1.5 Safe Deserialization, V13.2 Backend Communication Security | PR.DS / PR.PS |
 | Passkey Step-Up 재인증 | 2.5.3 사용자 인증 | 안전한 인증수단 적용 | V6.5 General MFA, V6.7 Cryptographic authentication mechanism | PR.AA-03 |
-| 감사 로그 & 민감정보 마스킹 | 2.9 시스템 운영 · 로그 관리 | 접속기록의 보관 및 점검 | V16.2 General Logging, V16.3 Security Events, V16.4 Log Protection | DE.CM (Continuous Monitoring) |
+| 감사 로그 · 포트스캔 함정 · 회귀 게이트 | 2.9 시스템 운영 · 로그 관리 | 접속기록의 보관 및 점검 | V16.2 General Logging, V16.3 Security Events, V16.4 Log Protection | DE.CM (Continuous Monitoring) |
 
 > *본 매핑은 실무 참고용이며, 실제 인증 심사 시에는 최신 [KISA ISMS-P](https://isms-p.or.kr) 및 [개인정보보호위원회](https://www.pipc.go.kr) 고시 원문을 기준으로 확인하시기 바랍니다.*

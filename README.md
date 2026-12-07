@@ -4,9 +4,9 @@
 [![Node CI](https://github.com/hajunho/saas-isolated-frame-security/actions/workflows/ci.yml/badge.svg)](https://github.com/hajunho/saas-isolated-frame-security/actions/workflows/ci.yml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-06b6d4.svg)](CONTRIBUTING.md)
 
-> **SaaS 민감 입력 폼(관리자 승인 · API 키 · 결제 · 계정 변경 · 고객지원)을 교차 출처 격리 프레임(Cross-Origin Isolated Sandbox Frame)과 1회용 스코프 토큰으로 방어하는 범용 오픈소스 보안 패턴 & 한국/글로벌 CISO 리소스 허브**
+> **SaaS 민감 입력 폼 교차 출처 격리 프레임(Cross-Origin Isolated Sandbox Frame) + 7계층 심층 방어(Defense-in-Depth) & 실시간 공격 대응 레퍼런스 키트 + 한국/글로벌 CISO 리소스 허브**
 >
-> *A vendor-neutral, open-source SaaS security architecture & reference kit for protecting sensitive web forms via Cross-Origin Sandbox Framing, Single-Use Origin-Bound Frame Tokens, CSP `frame-ancestors`, and Defense-in-Depth — initiated by **Junho Ha (하준호)** at **Yejin Co., Ltd. (주식회사 예진 · ZeliAI)**.*
+> *A vendor-neutral, open-source SaaS security architecture & reference kit combining Cross-Origin Sandbox Framing, Single-Use Origin-Bound Frame Tokens, 7-Layer Defense-in-Depth (Pure ASGI Gateway, Strict JWS, CWE-502 Zero-Pickle HMAC JSON, XXE/SSRF DNS-Pinning, Docker Dual-Chain Fake Port Trap), and a Korean/Global CISO Resource Hub — initiated by **Junho Ha (하준호)** at **Yejin Co., Ltd. (주식회사 예진 · ZeliAI)**.*
 
 ---
 
@@ -65,10 +65,13 @@ CISO와 보안 담당자가 과장 없이 도입 범위를 결정할 수 있도�
 외부 패키지 설치 없이 Node.js(v18+)만으로 **단위 테스트**와 **이중 출처(`localhost:4100` ↔ `127.0.0.1:4200`) 격리 데모**를 즉시 실행할 수 있습니다.
 
 ```bash
-# 1) 1회용 프레임 토큰 서명·만료·출처검증·재사용 차단 테스트
+# 1) Node.js 1회용 프레임 토큰 서명·만료·출처검증·재사용 차단 테스트
 node --test reference/backend-node/frameToken.test.js
 
-# 2) 이중 출처(Parent <-> Cross-Origin Sandbox Frame) 데모 서버 실행
+# 2) Python 7계층 방어 레퍼런스(Strict JWS · Zero-Pickle CWE-502 · XXE · SSRF · ASGI 게이트웨이) 테스트
+python -m unittest discover -s reference/backend-python-fastapi -v
+
+# 3) 이중 출처(Parent <-> Cross-Origin Sandbox Frame) 데모 서버 실행
 node reference/backend-node/server.js
 # 브라우저에서 http://localhost:4100 접속 후 "SOP 차단 테스트" 및 제출 흐름 확인
 ```
@@ -80,13 +83,16 @@ node reference/backend-node/server.js
 | 경로 | 설명 |
 |---|---|
 | [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
+| [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`)** |
 | [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
 | [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 |
 | [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 |
+| [reference/backend-python-fastapi/security_gateway.py](reference/backend-python-fastapi/security_gateway.py) | **Python 무의존성 7계층 방어 레퍼런스 (Strict JWS · Zero-Pickle HMAC JSON · Safe XML · 5중 SSRF · Pure ASGI 게이트웨이 + 단위 테스트)** |
 | [reference/frontend-react/IsolatedSecureFrame.jsx](reference/frontend-react/IsolatedSecureFrame.jsx) | React 부모 앱 `<IsolatedSecureFrame />` 래퍼 컴포넌트 |
 | [reference/frontend-react/SandboxFormBridge.js](reference/frontend-react/SandboxFormBridge.js) | 격리 프레임 내부용 `postMessage` 엄격 출처 검증 브릿지 |
 | [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
-| [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS · NIST CSF 매핑 CISO 도입 체크리스트 |
+| [docs/DEFENSE_IN_DEPTH_7_LAYERS.md](docs/DEFENSE_IN_DEPTH_7_LAYERS.md) | **7계층 SaaS 심층 방어 · 실시간 봇/스캐너/SSRF/CWE-502 대응 · 15분 IR 플레이북 총정리** |
+| [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS v5.0 · NIST CSF 2.0 매핑 CISO 도입 체크리스트 |
 | [docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md) | **국내(KISA·CISO협의회·PIPC·FSI 등) 및 글로벌 CISO 보안 기관·가이드 총정리** |
 
 ---

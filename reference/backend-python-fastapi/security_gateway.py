@@ -1,0 +1,411 @@
+"""Vendor-Neutral 7-Layer SaaS Defense-in-Depth Reference Primitives (Python 3.10+ Stdlib Only).
+
+Zero external dependencies so any FastAPI / Starlette / ASGI / Python backend can
+adopt, audit, and unit-test these patterns directly:
+
+1. Strict 3-Segment JWS Pre-Validation (mitigates CVE-2024-33664 JWE bombs & alg confusion)
+2. CWE-502 Zero-Pickle HMAC-SHA256 Signed JSON Store (atomic os.replace + constant-time verify)
+3. Safe XML Parser Guard (mitigates XXE & Billion Laughs entity expansion)
+4. Outbound HTTPS SSRF 5-Layer Validator (HTTPS/443, host allowlist, strict global IP check,
+   anti-IPv4-mapped-IPv6 bypass, ready for socket DNS pinning)
+5. Pure ASGI Security Gateway Evaluator (Trusted Host 421, Path Traversal/Null-byte 400,
+   Cross-Site Origin/Sec-Fetch-Site CSRF 403, Exploit Scanner IP & /24 30-min Auto-Ban,
+   and 2026 Route-Tiered HTTP Security Headers)
+"""
+from __future__ import annotations
+
+import base64
+import datetime
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import socket
+import threading
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from typing import Callable, Iterable, Mapping, Optional, Sequence
+from urllib.parse import urlsplit
+
+
+# ---------------------------------------------------------------------------
+# 1. Strict 3-Segment JWS Pre-Validation (CVE-2024-33663 / 33664 Defense)
+# ---------------------------------------------------------------------------
+_JWT_STRICT_RX = re.compile(r"^[A-Za-z0-9_-]{8,512}\.[A-Za-z0-9_-]{8,1400}\.[A-Za-z0-9_-]{16,512}$")
+
+
+def _b64url_decode(segment: str) -> bytes:
+    pad = "=" * ((4 - len(segment) % 4) % 4)
+    return base64.urlsafe_b64decode((segment + pad).encode("ascii"))
+
+
+def validate_strict_jws_structure(
+    token: str,
+    expected_alg: str = "HS256",
+    max_bytes: int = 2048,
+) -> dict:
+    """Validate JWS size, 3-segment structure, and header `alg` BEFORE cryptographic verification.
+
+    Blocks:
+    - Oversized token CPU/memory exhaustion (> max_bytes)
+    - 5-segment JWE compression bombs (CVE-2024-33664)
+    - `alg: none` and asymmetric/symmetric key confusion (CVE-2024-33663)
+    """
+    if not isinstance(token, str) or not token or len(token) > max_bytes:
+        raise ValueError("Invalid or oversized JWT token.")
+    if not _JWT_STRICT_RX.fullmatch(token):
+        raise ValueError("Token is not a strict 3-segment base64url JWS.")
+    header_seg = token.split(".", 1)[0]
+    try:
+        header = json.loads(_b64url_decode(header_seg).decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Malformed JWT header.") from exc
+    if not isinstance(header, dict):
+        raise ValueError("JWT header must be a JSON object.")
+    alg = header.get("alg")
+    if not isinstance(alg, str) or alg != expected_alg:
+        raise ValueError(f"Rejected JWT algorithm: expected {expected_alg}.")
+    if "zip" in header or "enc" in header:
+        raise ValueError("Encrypted/compressed JWE headers are not permitted.")
+    return header
+
+
+# ---------------------------------------------------------------------------
+# 2. CWE-502 Zero-Pickle HMAC-SHA256 Signed JSON Store
+# ---------------------------------------------------------------------------
+class SignedJsonStore:
+    """Tamper-evident JSON persistence replacing Python `pickle` for shared cache / IPC files.
+
+    Properties:
+    - Zero arbitrary code execution surface (no `pickle`)
+    - Explicit ISO-8601 tagging for `datetime` and `date` values
+    - Domain-separated HMAC-SHA256 integrity envelope verified with `hmac.compare_digest`
+    - Atomic file replacement via PID/thread-scoped `.tmp` + `os.replace()`
+    """
+
+    def __init__(self, secret: str, domain_prefix: bytes = b"sjs1:") -> None:
+        if not secret or len(secret) < 16:
+            raise ValueError("SignedJsonStore requires a secret of at least 16 characters.")
+        self._key = secret.encode("utf-8")
+        self._prefix = domain_prefix
+
+    @classmethod
+    def encode_types(cls, obj):
+        if isinstance(obj, datetime.datetime):
+            return {"__dt__": obj.isoformat()}
+        if isinstance(obj, datetime.date):
+            return {"__d__": obj.isoformat()}
+        if isinstance(obj, dict):
+            return {str(k): cls.encode_types(v) for k, v in obj.items()}
+        if isinstance(obj, (list, tuple)):
+            return [cls.encode_types(x) for x in obj]
+        return obj
+
+    @classmethod
+    def decode_types(cls, obj):
+        if isinstance(obj, dict):
+            if len(obj) == 1:
+                if "__dt__" in obj and isinstance(obj["__dt__"], str):
+                    return datetime.datetime.fromisoformat(obj["__dt__"])
+                if "__d__" in obj and isinstance(obj["__d__"], str):
+                    return datetime.date.fromisoformat(obj["__d__"])
+            return {k: cls.decode_types(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [cls.decode_types(x) for x in obj]
+        return obj
+
+    def dumps(self, payload: dict) -> bytes:
+        body_b = json.dumps(self.encode_types(payload), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        sig = hmac.new(self._key, self._prefix + body_b, hashlib.sha256).hexdigest()
+        envelope = {"v": 1, "sig": sig, "body": body_b.decode("utf-8")}
+        return json.dumps(envelope, ensure_ascii=False).encode("utf-8")
+
+    def loads(self, raw: bytes) -> Optional[dict]:
+        try:
+            env = json.loads(raw.decode("utf-8"))
+            if not isinstance(env, dict) or env.get("v") != 1:
+                return None
+            sig = env.get("sig")
+            body = env.get("body")
+            if not isinstance(sig, str) or len(sig) != 64 or not isinstance(body, str):
+                return None
+            expected = hmac.new(self._key, self._prefix + body.encode("utf-8"), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(sig, expected):
+                return None
+            parsed = self.decode_types(json.loads(body))
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
+
+    def write_file(self, path: str, payload: dict) -> None:
+        parent = os.path.dirname(os.path.abspath(path))
+        os.makedirs(parent, exist_ok=True)
+        tmp_path = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            data = self.dumps(payload)
+            with open(tmp_path, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp_path, path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            raise
+
+    def read_file(self, path: str) -> Optional[dict]:
+        if not os.path.isfile(path):
+            return None
+        try:
+            with open(path, "rb") as fh:
+                return self.loads(fh.read())
+        except OSError:
+            return None
+
+
+# ---------------------------------------------------------------------------
+# 3. Safe XML Parsing Guard (XXE & Billion Laughs Defense)
+# ---------------------------------------------------------------------------
+_DANGEROUS_XML_RX = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+
+def safe_xml_fromstring(raw_xml: bytes | str, max_bytes: int = 5 * 1024 * 1024) -> ET.Element:
+    """Parse external XML/RSS/Atom feeds after rejecting DOCTYPE/ENTITY declarations and size bombs."""
+    data = raw_xml.encode("utf-8") if isinstance(raw_xml, str) else raw_xml
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        raise ValueError("Empty XML payload.")
+    if len(data) > max_bytes:
+        raise ValueError(f"XML payload exceeds limit ({max_bytes} bytes).")
+    if _DANGEROUS_XML_RX.search(data):
+        raise ValueError("Forbidden XML declaration (DOCTYPE/ENTITY) rejected.")
+    return ET.fromstring(data)
+
+
+# ---------------------------------------------------------------------------
+# 4. Outbound HTTPS SSRF 5-Layer Validator (Ready for Socket DNS Pinning)
+# ---------------------------------------------------------------------------
+_BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".arpa", ".lan", ".home")
+
+
+def is_strictly_global_ip(ip_str: str) -> bool:
+    """Return True ONLY if ip_str is a publicly routable global IPv4/IPv6 address.
+
+    Explicitly unwraps IPv4-mapped IPv6 addresses (e.g., `::ffff:127.0.0.1` or
+    `::ffff:169.254.169.254`) and blocks RFC1918, loopback, link-local, cloud
+    metadata, CGNAT (100.64.0.0/10), multicast, and reserved ranges.
+    """
+    try:
+        addr = ipaddress.ip_address(ip_str.strip())
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return bool(
+        addr.is_global
+        and not addr.is_private
+        and not addr.is_loopback
+        and not addr.is_link_local
+        and not addr.is_multicast
+        and not addr.is_reserved
+        and not addr.is_unspecified
+    )
+
+
+def validate_outbound_https_url(
+    raw_url: str,
+    allowed_exact_hosts: Optional[Iterable[str]] = None,
+    allowed_host_suffixes: Optional[Iterable[str]] = None,
+    resolver: Optional[Callable[[str], Sequence[str]]] = None,
+) -> tuple[str, str, str]:
+    """Validate an outbound webhook or Web Push URL and return `(normalized_url, host, pinned_ip)`.
+
+    Pass the returned `(host, pinned_ip)` into a thread-local socket DNS pin
+    with `allow_redirects=False` to defeat TOCTOU DNS Rebinding and 302 SSRF pivots.
+    """
+    url = (raw_url or "").strip()
+    if len(url) < 12 or len(url) > 1000 or re.search(r"[\x00-\x20\x7f]", url):
+        raise ValueError("Invalid URL length or control characters.")
+    parsed = urlsplit(url)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid URL port.") from exc
+    if parsed.scheme != "https" or parsed.username or parsed.password or port not in (None, 443):
+        raise ValueError("Only HTTPS on default port 443 without credentials is allowed.")
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host or "." not in host or host == "localhost" or host.endswith(_BLOCKED_HOST_SUFFIXES):
+        raise ValueError("Blocked internal or invalid hostname.")
+
+    exact_set = {h.lower().rstrip(".") for h in (allowed_exact_hosts or ())}
+    suffix_list = [s.lower() for s in (allowed_host_suffixes or ())]
+    if exact_set or suffix_list:
+        host_ok = (host in exact_set) or any(
+            host.endswith(sfx) and len(host) > len(sfx) for sfx in suffix_list
+        )
+        if not host_ok:
+            raise ValueError(f"Host '{host}' is not in the outbound allowlist.")
+
+    if resolver is None:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        ips = [info[4][0] for info in infos]
+    else:
+        ips = list(resolver(host))
+
+    if not ips:
+        raise ValueError("DNS resolution returned no addresses.")
+
+    global_ips: list[str] = []
+    for ip in ips:
+        if not is_strictly_global_ip(ip):
+            raise ValueError(f"Resolved non-public IP address rejected (SSRF guard): {ip}")
+        if ip not in global_ips:
+            global_ips.append(ip)
+
+    # Prefer IPv4 pinned address when available for predictable TLS/SNI transport
+    pinned = next((ip for ip in global_ips if ":" not in ip), global_ips[0])
+    return url, host, pinned
+
+
+# ---------------------------------------------------------------------------
+# 5. Pure ASGI Security Gateway Primitives & 2026 Security Headers
+# ---------------------------------------------------------------------------
+_PATH_TRAVERSAL_RX = re.compile(r"(?i)(?:\.\.[/\\]|%2e%2e|%252e|\\|\x00)")
+_EXPLOIT_PATH_RX = re.compile(
+    r"(?i)(?:^|/)(?:\.env|\.git|\.svn|\.aws|\.ssh|\.kube|\.github|\.gitlab|\.npmrc|\.htaccess|"
+    r"id_rsa|wp-admin|wp-login|wp-json|xmlrpc\.php|phpmyadmin|adminer|actuator|"
+    r"graphql|swagger|openapi\.json|debug/pprof|jolokia|solr|manager/html)"
+    r"|\.(?:src\.js|map|php|asp|aspx|jsp|cgi|bak|sql|swp|old)$"
+)
+
+
+@dataclass(frozen=True)
+class GatewayDecision:
+    allowed: bool
+    status_code: int = 200
+    reason: str = "ok"
+
+
+class SecurityGatewayEvaluator:
+    """Stateless + sliding-window L7 gateway checks suitable for Pure ASGI middleware."""
+
+    def __init__(
+        self,
+        allowed_hosts: Iterable[str],
+        allowed_origins: Iterable[str],
+        cors_open_prefixes: Iterable[str] = ("/api/v1",),
+        scan_ip_limit: int = 5,
+        scan_subnet_limit: int = 15,
+        scan_window_sec: int = 600,
+        ban_duration_sec: int = 1800,
+        now_fn: Callable[[], float] = time.time,
+    ) -> None:
+        self.allowed_hosts = {h.lower() for h in allowed_hosts}
+        self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
+        self.cors_open_prefixes = tuple(cors_open_prefixes)
+        self.scan_ip_limit = scan_ip_limit
+        self.scan_subnet_limit = scan_subnet_limit
+        self.scan_window_sec = scan_window_sec
+        self.ban_duration_sec = ban_duration_sec
+        self._now = now_fn
+        self._lock = threading.Lock()
+        self._ip_hits: dict[str, list[float]] = {}
+        self._sub_hits: dict[str, list[float]] = {}
+        self._bans: dict[str, float] = {}
+
+    @staticmethod
+    def subnet_key(ip: str) -> str:
+        if ":" in ip:
+            return ":".join(ip.split(":")[:3])
+        parts = ip.split(".")
+        return ".".join(parts[:3]) if len(parts) == 4 else ip
+
+    def _hit_within_limit(self, bucket: dict[str, list[float]], key: str, now: float, limit: int) -> bool:
+        arr = [t for t in bucket.get(key, ()) if now - t < self.scan_window_sec]
+        if len(arr) >= limit:
+            bucket[key] = arr
+            return False
+        arr.append(now)
+        bucket[key] = arr
+        return True
+
+    def evaluate(
+        self,
+        method: str,
+        path: str,
+        query_string: str,
+        headers: Mapping[str, str],
+        client_ip: str,
+    ) -> GatewayDecision:
+        hdrs = {k.lower(): v for k, v in headers.items()}
+        now = self._now()
+
+        # 1) Trusted Host Header Validation (421 Misdirected Request)
+        raw_host = (hdrs.get("host") or "").strip().lower()
+        norm_host = raw_host.split(":", 1)[0] if not raw_host.startswith("[") else raw_host.split("]", 1)[0] + "]"
+        if norm_host and norm_host not in self.allowed_hosts:
+            return GatewayDecision(False, 421, "untrusted_host")
+
+        # 2) URI / Query length, Null-byte & Path Traversal Guard (400 Bad Request)
+        if len(path) > 1024 or len(query_string) > 4096 or "\x00" in path or "\x00" in query_string or _PATH_TRAVERSAL_RX.search(path):
+            return GatewayDecision(False, 400, "path_traversal_or_uri_limit")
+
+        # 3) Cross-Site CSRF / Origin Guard (403 Forbidden)
+        if method.upper() in ("POST", "PUT", "PATCH", "DELETE") and not path.startswith(self.cors_open_prefixes):
+            origin = (hdrs.get("origin") or "").strip().lower().rstrip("/")
+            sfs = (hdrs.get("sec-fetch-site") or "").strip().lower()
+            if (origin and origin not in self.allowed_origins) or (path.startswith("/api/") and sfs == "cross-site"):
+                return GatewayDecision(False, 403, "cross_site_csrf_blocked")
+
+        # 4) Active Auto-Ban Check (IP or /24 subnet)
+        sub = self.subnet_key(client_ip)
+        with self._lock:
+            ban_until = self._bans.get(client_ip) or self._bans.get(sub)
+            if ban_until:
+                if now < ban_until:
+                    return GatewayDecision(False, 403, "scanner_auto_banned")
+                self._bans.pop(client_ip, None)
+                self._bans.pop(sub, None)
+
+        # 5) Exploit Scanner Path Detection + Auto-30min Ban
+        if _EXPLOIT_PATH_RX.search(path):
+            with self._lock:
+                if not self._hit_within_limit(self._ip_hits, client_ip, now, self.scan_ip_limit):
+                    self._bans[client_ip] = now + self.ban_duration_sec
+                elif not self._hit_within_limit(self._sub_hits, sub, now, self.scan_subnet_limit):
+                    self._bans[sub] = now + self.ban_duration_sec
+            return GatewayDecision(False, 403, "exploit_scanner_path")
+
+        return GatewayDecision(True, 200, "ok")
+
+    @staticmethod
+    def build_security_headers(path: str, csp: str = "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests") -> dict[str, str]:
+        """Return 2026 baseline HTTP security headers with route-tiered CORP and cache policies."""
+        if path.startswith(("/og/", "/static/", "/api/v1")):
+            corp = "cross-origin"
+        elif path.startswith(("/admin", "/api/admin", "/api/auth")):
+            corp = "same-origin"
+        else:
+            corp = "same-site"
+
+        out = {
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+            "Content-Security-Policy": csp,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()",
+            "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+            "Cross-Origin-Resource-Policy": corp,
+            "X-Permitted-Cross-Domain-Policies": "none",
+        }
+        if path.startswith(("/admin", "/api/admin")):
+            out["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            out["Pragma"] = "no-cache"
+            out["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        elif path.startswith("/api/"):
+            out["Cache-Control"] = "no-store"
+        return out

@@ -1,0 +1,108 @@
+# 7계층 SaaS 심층 방어 & 실시간 공격 대응 아키텍처 (7-Layer Defense-in-Depth)
+
+본 문서는 [교차 출처 격리 프레임 아키텍처](./ARCHITECTURE_AND_THREAT_MODEL.md)와 결합해, 현대 클라우드 SaaS 서비스가 매일 직면하는 **자동화 취약점 스캐닝, 대량 스크래핑/L7 DDoS, JWT/인증 우회, 역직렬화(CWE-502), XXE, SSRF/DNS Rebinding, 호스트 포트 스캔**을 투명하고 재현 가능한 7계층 방어 체계로 차단하기 위한 범용 오픈소스 설계 가이드입니다.
+
+> **투명성 원칙 (Security Without Obscurity)**: 시크릿 키·자격증명·내부 인프라는 엄격히 비공개로 유지하되, **방어 설계 기법과 검증 패턴 자체는 투명하게 공개**해 국내외 SaaS 운영자와 보안 엔지니어가 상호 검증·개선할 수 있도록 구성했습니다.
+
+---
+
+## 1. 7계층 심층 방어 아키텍처 (Defense-in-Depth Overview)
+
+```mermaid
+flowchart TD
+    U["사용자 / 정상 검색·AI 봇 / B2B 클라이언트"] --> L1["Layer 1 · Edge CDN & Trusted Proxy<br/>DDoS 흡수, TLS 1.3, trusted_proxies IP 위조 차단"]
+    L1 --> L2["Layer 2 · Host L3/L4 Fake Port Trap<br/>UFW 미끼 포트 로깅 + Fail2Ban + nftables input/forward(Docker) 이중 drop"]
+    L2 --> L3["Layer 3 · Pure ASGI / Edge App Gateway<br/>Trusted Host 421, Path Traversal 400, Cross-Site CSRF 403, 스캐너 30분 자동 밴, 512KB 본문 413"]
+    L3 --> L4["Layer 4 · 2026 HTTP Security Headers<br/>HSTS Preload, CSP, COOP, 경로별 CORP, Permissions-Policy, Server 배너 제거"]
+    L4 --> L5["Layer 5 · Auth · Strict JWS · Control Plane<br/>3-세그먼트 JWS 사전 검증, 더미 bcrypt + 세마포어, HMAC API 키, 제어면 무인증 폴백 제거"]
+    L5 --> L6["Layer 6 · App & Data Integrity<br/>Zero-Pickle HMAC-SHA256 JSON(CWE-502), XML DOCTYPE 차단, 5중 SSRF + 소켓 DNS Pinning, PII 필터"]
+    L6 --> L7["Layer 7 · Container Least Privilege & CI/CD Gates<br/>cap_drop ALL, no-new-privileges, pids_limit, 배포 전/후 자동 보안 회귀 게이트, 15분 IR 플레이북"]
+```
+
+---
+
+## 2. OWASP Top 10 / ASVS v5.0 / CWE 위협 대응 매트릭스
+
+| 위협 분류 | 대표 공격 시나리오 | 권장 방어 기법 | 레퍼런스 구현 |
+| :--- | :--- | :--- | :--- |
+| **Broken Access Control (A01)** | 제어면/관리자 API 무인증 호출, 쿠키 기반 API CSRF, 경로 탐색(`../`) | 제어면 엄격 인증(무인증 폴백 금지), 쿠키 인증 API 동일 `Origin`/`Sec-Fetch-Site` 검증, 게이트웨이 URI/Traversal(`400`) 차단 | [security_gateway.py](../reference/backend-python-fastapi/security_gateway.py) |
+| **Cryptographic & JWT Failures (A02 / A06)** | 미유지보수 JWT 라이브러리(`CVE-2024-33663/33664`), 5-파트 JWE 압축 폭탄, `alg: none` | 활성 유지보수 라이브러리(`PyJWT>=2.9` 등) + 2KB 상한·엄격 3-세그먼트 JWS 정규식·헤더 `alg` 사전 일치 검증 | `validate_strict_jws_structure()` |
+| **Injection · XSS · XXE (A03)** | SQLi, JSON-LD `</script>` 탈출, 외부 RSS/Atom XXE & Billion Laughs | ORM 파라미터 바인딩, `<`/`>`/`&` 유니코드 이스케이프, XML 5MB 상한 + `<!DOCTYPE`/`<!ENTITY` 파싱 전 차단 | `safe_xml_fromstring()` |
+| **Insecure Design · DoS (A04)** | 계정 열거, `bcrypt` CPU 플러딩, Chunked 스트리밍 메모리 고갈 | 더미 `bcrypt` 타이밍 균일화 + `BoundedSemaphore` 동시성 제한, IP+`/24` 다중 스로틀, 스트리밍 본문 상한(`413`) | Layer 3 / Layer 5 |
+| **Security Misconfiguration (A05)** | Host Header Injection, `/docs`·`/openapi.json` 노출, 컨테이너 과다 권한 | Trusted Host(`421`), 프로덕션 OpenAPI 비활성화, `Server` 헤더 제거, 무정보 `500 error_id`, `cap_drop: ALL` | `SecurityGatewayEvaluator` |
+| **Data Integrity / Deserialization (A08 · CWE-502)** | `pickle.load` 원격 코드 실행(RCE), 공유 메모리 캐시 변조 | **코드베이스 전체 `pickle` 완전 제거** → `HMAC-SHA256` 서명 JSON + `hmac.compare_digest` + 원자적 `os.replace()` + CI AST `pickle` 영구 금지 | `SignedJsonStore` |
+| **SSRF & DNS Rebinding (A10)** | 클라우드 메타데이터(`169.254.169.254`), 내부망(`127.0.0.1`, `10/8`) 탈취, TOCTOU DNS Rebinding | HTTPS/443 강제 + 공식 도메인 화이트리스트 + 모든 DNS 응답 공인 IP 검증 + **소켓 DNS Pinning** + `allow_redirects=False` | `validate_outbound_https_url()` |
+| **Automated Port Scan & L7 Scraping** | `nmap`/`masscan`/`zgrab` 포트 스캔, 취약점 경로 탐색(`/.env`, `/wp-login`) | 호스트 미끼 포트(UFW+Fail2Ban+`nftables` `input`+`forward`) 24h~7d 전 포트 `drop` + L7 스캐너 IP/`/24` 30분 자동 밴 | [templates/host-firewall/](../templates/host-firewall/) |
+
+---
+
+## 3. 핵심 계층별 상세 설계 원칙
+
+### Layer 1 · 신뢰 프록시 검증 (IP Spoofing 원천 차단)
+레이트리밋과 자동 밴의 신뢰성은 공격자가 `X-Forwarded-For` / `X-Real-IP` 헤더를 위조해 `127.0.0.1`이나 타 IP로 위장할 수 없다는 전제 위에 섭니다.
+1. 리버스 프록시(Caddy / Nginx)에 **공식 CDN(Cloudflare 등) CIDR 대역만 `trusted_proxies`로 등록**합니다.
+2. 프록시가 업스트림 앱으로 전달할 때 `X-Real-IP`와 `CF-Connecting-IP`를 **프록시가 검증한 실제 클라이언트 IP로 매 요청 덮어씌워** 위조 헤더를 폐기합니다.
+3. 앱·DB 컨테이너는 호스트에 공개 포트(`ports:`)를 바인딩하지 않고 격리된 내부 브리지 네트워크에만 연결합니다.
+
+### Layer 2 · Docker 호스트용 포트스캔 함정 (Fake Port Trap · `input` + `forward` 이중 체인)
+Docker를 사용하는 Linux 서버에서 흔히 놓치는 함정은 **Docker가 `FORWARD` 체인을 통해 호스트 공개 포트(`80`/`443`)로 패킷을 직통 라우팅하므로, 일반 Fail2Ban의 `input` 체인 차단만으로는 컨테이너 웹 포트가 막히지 않는다**는 점입니다.
+
+1. **미사용 미끼 포트 지정**: 실제 서비스가 바인딩되지 않은 대표 스캔 표적 포트(예: `3000/tcp`, `8000/tcp`)를 UFW `deny in on eth0 log`로 차단+커널 로깅합니다.
+2. **정밀 `SYN` 필터**: 외부 인터페이스(`IN=eth0`) + `PROTO=TCP` + 미끼 포트 + 신규 연결(`SYN`)만 매칭해 종료 패킷(`RST`/`FIN`) 및 Docker 내부 트래픽 오탐을 원천 방지합니다.
+3. **`nftables` 이중 훅 전 포트 `drop`**: 10분 내 2회 탐지 시 `f2b-chain`(`hook input`)과 `f2b-forward`(`hook forward`) 양쪽 주소 세트에 동시 등록해 **SSH(`22`)와 Docker 웹(`80`/`443`)을 모두 24시간~최대 7일(재범 시 2배 가중) `drop`** 합니다.
+4. **CDN/사설망 영구 예외(`ignoreip`)**: 루프백, RFC1918 사설망/Docker 브리지, 그리고 **CDN 공식 IPv4/IPv6 CIDR 전체**를 반드시 `ignoreip`에 등록해 정상 프록시 트래픽 오차단을 방지합니다.
+
+> 바로 적용 가능한 템플릿은 [templates/host-firewall/](../templates/host-firewall/)를 참고하세요.
+
+### Layer 3 · 단일 Pure ASGI / 엣지 게이트웨이
+애플리케이션 라우터와 DB 연결 풀에 도달하기 전에 단일 경량 게이트웨이에서 아래 순서로 즉시 차단합니다:
+1. **Trusted Host (`421 Misdirected Request`)**: 허용 도메인 목록 외 `Host` 헤더 즉시 거부(웹 캐시 포이즈닝·비밀번호 재설정 링크 변조 차단).
+2. **URI / Path Traversal / Null-byte (`400 Bad Request`)**: 과도한 경로/쿼리 길이, `\x00`, `../`, `%2e%2e`, `%252e`, `\` 즉시 차단.
+3. **Cross-Site CSRF / Origin Guard (`403 Forbidden`)**: 상태 변경 메서드(`POST`/`PUT`/`PATCH`/`DELETE`)의 비인가 `Origin` 또는 `/api/*` 대상 `Sec-Fetch-Site: cross-site` 차단. (CORS 개방 B2B API 경로라 하더라도 **쿠키 기반 인증을 허용하는 제어면 엔드포인트는 반드시 자체 `Origin`/`Sec-Fetch-Site` 검증**을 강제해야 합니다.)
+4. **익스플로잇 스캐너 30분 자동 밴**: `/.env`, `/.git`, `/.aws`, `/.kube`, `/wp-admin`, `/actuator`, `/graphql`, `/swagger`, `/debug/pprof`, `*.php`, `*.bak`, `*.sql` 등 탐지 시 단일 IP(5회/10분) 또는 `/24` 서브넷(15회/10분)을 30분 자동 격리.
+5. **스트리밍 본문 크기 제한 (`413 Payload Too Large`)**: `Content-Length` 헤더뿐 아니라 `Transfer-Encoding: chunked` 실제 누적 바이트를 함께 감시해 메모리 고갈 DoS 차단.
+
+### Layer 4 · 2026 HTTP 보안 헤더 & 경로별 CORP 차등 정책
+정상(`200`)뿐 아니라 조기 차단(`400`/`403`/`421`/`429`)과 서버 오류(`500`) 응답까지 빠짐없이 보안 헤더를 주입하고 `Server` 배너를 제거합니다:
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
+- `Content-Security-Policy`: `object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests`
+- `Cross-Origin-Opener-Policy: same-origin-allow-popups` (OAuth 팝업 호환 시) 또는 `same-origin`
+- **경로별 `Cross-Origin-Resource-Policy (CORP)`**:
+  - `/admin`, `/api/admin/*`, `/api/auth/*`: `same-origin` + `Cache-Control: no-store, private` + `X-Robots-Tag: noindex, nofollow, noarchive`
+  - 일반 HTML 페이지: `same-site`
+  - `/og/*`, `/static/*`, 공개 CORS API: `cross-origin`
+- `X-Permitted-Cross-Domain-Policies: none`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, 확장 `Permissions-Policy`
+
+### Layer 5 · 인증 · 엄격 JWS · 제어면 최소 권한
+1. **엄격 3-세그먼트 JWS 사전 검증**: 서명 검증 라이브러리 호출 전에 ① 토큰 길이 상한(2,048B), ② `header.payload.signature` 3-세그먼트 Base64URL 정규식(5-세그먼트 JWE 압축 폭탄 `CVE-2024-33664` 즉시 폐기), ③ 디코딩된 헤더 `alg`가 기대 알고리즘(`HS256` 등)과 정확히 일치하는지 사전 확인합니다.
+2. **토큰 컨퓨전(Token Confusion) 차단**: `iss`, `typ`, `purpose`, `jti` 클레임을 분리해 초대/프레임/임대 같은 특수 목적 토큰으로 일반 로그인 API 인증을 시도하는 교차 오용을 차단합니다.
+3. **제어면 무인증 폴백 절대 금지**: Kill-Switch·정책 변경·웹훅 설정·내부 통계 API는 어떠한 경우에도 "기본 컨텍스트" 무인증 폴백을 두지 않으며, `GET` 엔드포인트는 절대 상태를 변경하거나 메일/웹훅을 발송하지 않도록 순수 읽기 전용으로 고정합니다.
+4. **타이밍 공격 & CPU DoS 방어**: 미가입 이메일 로그인에도 더미 `bcrypt` 비교를 동일 수행하고, `BoundedSemaphore`로 동시 해싱 워커 수를 제한해 로그인 플러딩으로 인한 전체 장애를 방지합니다.
+
+### Layer 6 · Zero-Pickle (CWE-502), XXE, 5중 SSRF + DNS Pinning
+1. **CWE-502 완전 종결 (`SignedJsonStore`)**: 워커·앱 간 공유 메모리(`/dev/shm`)나 캐시 파일에 `pickle`을 일절 사용하지 않습니다. 대신 명시적 타입 태깅 JSON 본문에 `HMAC-SHA256(secret, domain_prefix + body)` 서명을 붙여 임시 파일 작성 후 `os.replace()`로 원자 교체하고, 읽기 전 `hmac.compare_digest()` 통과 시에만 역직렬화합니다.
+2. **외부 XML/RSS 파서 보호**: `ET.fromstring()` 진입 전 바이트 상한(예: 5MB)과 대소문자 무관 `<!DOCTYPE`·`<!ENTITY` 선언을 즉시 거부합니다.
+3. **아웃바운드 웹훅·Web Push 5중 SSRF 방어**:
+   - ① `https://` + 기본 포트 `443` + 자격증명(`user:pass@`) 금지
+   - ② 공식 허용 호스트 화이트리스트 일치
+   - ③ DNS 조회된 **모든** A/AAAA 레코드가 RFC1918·루프백·링크로컬(`169.254.169.254`)·CGNAT(`100.64/10`)·IPv6 ULA·IPv4-mapped IPv6(`::ffff:127.0.0.1`)가 아닌 **엄격 공인 IP**인지 확인
+   - ④ 검증된 `(host -> pinned_ip)`를 소켓 레벨에 고정(**DNS Pinning**)해 TOCTOU DNS Rebinding 차단
+   - ⑤ `allow_redirects=False` 강제 (302 리다이렉트를 이용한 내부망 우회 차단)
+
+### Layer 7 · 컨테이너 최소 권한 & 배포 자동 보안 회귀 게이트
+- **컨테이너 하드닝**: `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `pids_limit: 256`, 읽기 전용 루트 또는 최소 쓰기 볼륨, 비권한 환경변수 파일(`chmod 600 .env`).
+- **Pre-Deploy 자동 게이트**:
+  - 전체 소스 AST 검사로 금지 API(`import pickle`, `eval` 등) 재도입 시 즉시 빌드 중단
+  - 프라이버시/OPSEC 스캐너로 공개 자산·JSON 데이터셋 내 PII(이메일·전화번호·주민번호·IPv4) 및 내부 식별자 0건 검증
+- **Post-Deploy 라이브 보안 회귀 게이트**:
+  - 배포 직후 자동으로 ① 보안 헤더(`HSTS preload`, `CSP`, `CORP`, `Server` 미노출), ② 스푸핑 `Host` → `421`, ③ 외부 `Origin` `POST` → `403`, ④ 비인증 제어면 API → `401`, ⑤ 메타데이터 SSRF URL → `400`을 실측 통과해야 롤아웃을 완료 처리합니다.
+
+---
+
+## 4. 15분 침해 사고 초동 대응(IR) 플레이북 (요약)
+
+| 사고 유형 | 0–3분 (즉시 봉쇄) | 3–8분 (원인·범위 확인) | 8–15분 (복구·영구 방어) |
+| :--- | :--- | :--- | :--- |
+| **시크릿 / API 키 유출 의심** | 마스터 서명 키(`SECRET_KEY`) 즉시 회전(전 세션 무효화) + 유출 의심 외부 키 재발급 | 해당 B2B/서비스 API 키 즉시 정지·회전 + 최근 24h 인증/API 감사 로그 대조 | 새 자격증명 반영 후 무중단 재배포 + 비정상 접근 IP/계정 차단 |
+| **대규모 L7 DDoS / 분산 스크래퍼** | Edge CDN Under Attack Mode 또는 공격 ASN/국가 대상 Managed Challenge 활성화 | L7 게이트웨이 차단 통계에서 급증 `/24` 서브넷·UA 패턴·표적 경로 식별 | 반복 악성 대역 WAF/게이트웨이 차단 규칙 반영 및 모니터링 |
+| **계정 탈취 / 비정상 관리자 접근** | 의심 계정 즉시 차단(`is_blocked=true`) + 전역 세션 키 회전 | 관리자 MFA/Passkey 활동 점검 + 최근 7일 보안 이벤트·프록시 로그 보존 | 권한 감사·비밀번호/패스키 재등록 + 탐지 규칙 고도화 |
