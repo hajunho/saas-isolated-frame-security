@@ -14,13 +14,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Run Scoped Frame Token unit tests
-        run: node --test reference/backend-node/frameToken.test.js
+      - name: Run Scoped Frame Token and Fetch Metadata unit tests
+        run: node --test reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js
       - name: Syntax check demo server and React helpers
         run: |
           node --check reference/backend-node/server.js
           node --check reference/backend-node/frameToken.js
           node --check reference/frontend-react/IsolatedSecureFrame.check.js
+          node --check reference/backend-node/fetchMetadata.js
 
   test-reference-python:
     runs-on: ubuntu-latest
