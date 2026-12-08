@@ -37,7 +37,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] **Strict 3-Segment JWS & 제어면 인증**: 미유지보수 JWT 라이브러리(`python-jose` 등)를 제거하고 5-세그먼트 JWE 폭탄(`CVE-2024-33664`)·`alg: none`을 사전 차단하며, Kill-Switch·정책 변경·통계 API에 무인증 기본 폴백이 전혀 없다.
 - [ ] **Zero-Pickle (CWE-502)**: 워커·캐시 직렬화에서 `pickle`을 완전히 제거하고 `HMAC-SHA256` 서명 JSON(`hmac.compare_digest` + 원자적 교체)을 사용하며 CI AST 검사로 재도입을 차단한다.
 - [ ] **XXE & 5중 아웃바운드 SSRF 방어**: 외부 XML 파서에서 `<!DOCTYPE`/`<!ENTITY`를 차단하고, 웹훅·Web Push 아웃바운드 요청에 `https://`+`443`+도메인 화이트리스트+공인 IP 검증+소켓 DNS Pinning+`allow_redirects=False`를 적용한다.
-- [ ] **자동 밴·레이트 리밋 키 정규화**: 클라이언트 IP를 IP 파서로 정규화(`::ffff:` IPv4-mapped 해제, IPv6는 `/48`~`/64` 집계)하고, IP·서브넷 차단 만료를 각각 판정하며, 추적 테이블에 최대 키 수 상한이 있다.
+- [ ] **자동 밴·레이트 리밋 키 정규화**: 클라이언트 IP를 IP 파서로 정규화(포트·대괄호 제거, `::ffff:` IPv4-mapped와 NAT64 `64:ff9b::/96` 해제, IPv6는 `/48`~`/64` 집계, 해석 불가 값은 센티널 키 하나)하고, IP·서브넷 차단 만료를 각각 판정하며, 추적 테이블에 최대 키 수 상한이 있되 상한 때문에 유효한 차단을 지우지 않는다(가득 차면 새 차단을 거절하고 경보).
 - [ ] **Docker 호스트 포트스캔 함정**: 미사용 미끼 포트(UFW 로깅) + Fail2Ban + `nftables` `input`·`forward` 이중 체인 `drop`을 적용하고 CDN 공식 CIDR을 `ignoreip`로 보호한다.
 - [ ] **컨테이너 최소 권한 & 배포 자동 회귀 게이트**: `cap_drop: ALL`, `no-new-privileges:true`, `pids_limit` 적용 및 배포 직후 보안 헤더·`421`/`403`/`401`/`400` 보안 회귀 테스트를 자동 실행한다.
 

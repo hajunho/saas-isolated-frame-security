@@ -387,8 +387,11 @@ class SecurityGatewayEvaluator:
         self.scan_subnet_limit = scan_subnet_limit
         self.scan_window_sec = scan_window_sec
         self.ban_duration_sec = ban_duration_sec
-        self.ipv4_subnet_prefix = ipv4_subnet_prefix
-        self.ipv6_subnet_prefix = ipv6_subnet_prefix
+        if not (0 < int(ipv4_subnet_prefix) <= 32 and 0 < int(ipv6_subnet_prefix) <= 128):
+            # Fail at start-up, not with a ValueError on every evaluate()
+            raise ValueError("ipv4_subnet_prefix must be 1-32 and ipv6_subnet_prefix 1-128.")
+        self.ipv4_subnet_prefix = int(ipv4_subnet_prefix)
+        self.ipv6_subnet_prefix = int(ipv6_subnet_prefix)
         self.max_tracked_keys = max(16, int(max_tracked_keys))
         self.max_tracked_bans = max(16, int(max_tracked_keys if max_tracked_bans is None else max_tracked_bans))
         # Bans refused because the ban table was full of live bans. Export it and alert on growth:
@@ -401,22 +404,38 @@ class SecurityGatewayEvaluator:
         self._sub_hits: dict[str, list[float]] = {}
         self._bans: dict[str, float] = {}
 
-    @staticmethod
-    def _parse_client_ip(ip: str):
+    # One shared key for every client value that is not an IP address. Using such a value as-is
+    # let a spoofed client "203.0.113.0/24" collide with that subnet's key and ban all of it.
+    INVALID_CLIENT_KEY = "invalid-client-ip"
+    _NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+
+    @classmethod
+    def _parse_client_ip(cls, ip: str):
+        text = (ip or "").strip()
+        if text.startswith("["):  # "[2001:db8::1]" or "[2001:db8::1]:51234"
+            text = text[1:].split("]", 1)[0]
+        elif text.count(":") == 1:  # "203.0.113.7:51234": some proxies forward the port too
+            text = text.split(":", 1)[0]
         try:
-            addr = ipaddress.ip_address((ip or "").strip().split("%", 1)[0])
+            addr = ipaddress.ip_address(text.split("%", 1)[0])  # drop a zone id (fe80::1%eth0)
         except ValueError:
             return None
-        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-            # Dual-stack listeners ([::]) report IPv4 clients as ::ffff:a.b.c.d
-            return addr.ipv4_mapped
+        if isinstance(addr, ipaddress.IPv6Address):
+            if addr.ipv4_mapped is not None:
+                # Dual-stack listeners ([::]) report IPv4 clients as ::ffff:a.b.c.d
+                return addr.ipv4_mapped
+            if addr in cls._NAT64_WELL_KNOWN:
+                # Behind a stateless IPv4->IPv6 translator (RFC 6052 well-known prefix) every IPv4
+                # client sits in 64:ff9b::/48 -- the same self-DoS as the ::ffff case.
+                return ipaddress.IPv4Address(int(addr) & 0xFFFF_FFFF)
         return addr
 
     @classmethod
     def client_key(cls, ip: str) -> str:
-        """Canonical per-client key, so `::ffff:203.0.113.7` and `203.0.113.7` share one bucket."""
+        """Canonical per-client key: `::ffff:203.0.113.7`, `203.0.113.7:51234`,
+        `64:ff9b::203.0.113.7` and `203.0.113.7` share one bucket."""
         addr = cls._parse_client_ip(ip)
-        return str(addr) if addr is not None else (ip or "")
+        return str(addr) if addr is not None else cls.INVALID_CLIENT_KEY
 
     @classmethod
     def subnet_key(cls, ip: str, ipv4_prefix: int = 24, ipv6_prefix: int = 48) -> str:
@@ -429,7 +448,7 @@ class SecurityGatewayEvaluator:
         """
         addr = cls._parse_client_ip(ip)
         if addr is None:
-            return ip or ""
+            return cls.INVALID_CLIENT_KEY
         prefix = ipv4_prefix if addr.version == 4 else ipv6_prefix
         return str(ipaddress.ip_network((addr, prefix), strict=False))
 

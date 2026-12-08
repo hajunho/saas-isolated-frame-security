@@ -227,7 +227,39 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
         self.assertEqual(g.subnet_key("2001:db8::1"), "2001:db8::/48")
         self.assertEqual(g.subnet_key("2001:db8:0:1::5"), "2001:db8::/48")
         self.assertEqual(g.subnet_key("2001:db8:0:1::5", ipv6_prefix=64), "2001:db8:0:1::/64")
-        self.assertEqual(g.subnet_key("unknown"), "unknown")
+        self.assertEqual(g.subnet_key("unknown"), g.INVALID_CLIENT_KEY)
+
+    def test_client_ip_spellings_with_port_brackets_zone_or_nat64_share_a_key(self) -> None:
+        g = SecurityGatewayEvaluator
+        for spelling in ("203.0.113.7", " 203.0.113.7 ", "203.0.113.7:51234", "::ffff:203.0.113.7", "64:ff9b::203.0.113.7"):
+            self.assertEqual(g.client_key(spelling), "203.0.113.7", spelling)
+            self.assertEqual(g.subnet_key(spelling), "203.0.113.0/24", spelling)
+        for spelling in ("2001:db8:1:2::1", "[2001:db8:1:2::1]", "[2001:db8:1:2::1]:443", "2001:db8:1:2::1%eth0"):
+            self.assertEqual(g.client_key(spelling), "2001:db8:1:2::1", spelling)
+            self.assertEqual(g.subnet_key(spelling), "2001:db8:1::/48", spelling)
+
+    def test_unparseable_client_ip_cannot_alias_a_subnet(self) -> None:
+        # Regression: an unparseable value was used as-is, so a spoofed client "203.0.113.0/24"
+        # got exactly the key of the real /24, and its ban fell on every client in that /24.
+        h = {"Host": "app.example.com"}
+        for _ in range(4):
+            self.gw.evaluate("GET", "/.env", "", h, "203.0.113.0/24")
+        self.assertEqual(self.gw.evaluate("GET", "/", "", h, "203.0.113.0/24").reason, "scanner_auto_banned")
+        self.assertTrue(self.gw.evaluate("GET", "/", "", h, "203.0.113.5").allowed)
+
+    def test_nat64_clients_do_not_share_one_ban(self) -> None:
+        # Behind a stateless translator every IPv4 client arrives inside 64:ff9b::/96, one /48.
+        h = {"Host": "app.example.com"}
+        for scanner in ("64:ff9b::198.51.100.7", "64:ff9b::203.0.113.9", "64:ff9b::192.0.2.44"):
+            for _ in range(4):
+                self.gw.evaluate("GET", "/.env", "", h, scanner)
+        bystander = self.gw.evaluate("GET", "/", "", h, "64:ff9b::198.18.0.20")
+        self.assertTrue(bystander.allowed, bystander)
+
+    def test_invalid_subnet_prefix_rejected_at_construction(self) -> None:
+        for kwargs in ({"ipv4_subnet_prefix": 33}, {"ipv4_subnet_prefix": 0}, {"ipv6_subnet_prefix": 129}):
+            with self.assertRaises(ValueError, msg=f"{kwargs}"):
+                SecurityGatewayEvaluator(allowed_hosts={"app.example.com"}, allowed_origins=set(), **kwargs)
 
     def test_dual_stack_ipv4_clients_do_not_share_one_ban(self) -> None:
         # Regression: on a [::] listener every IPv4 client arrives as ::ffff:a.b.c.d and the old
