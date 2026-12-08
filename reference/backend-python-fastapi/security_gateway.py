@@ -378,6 +378,7 @@ class SecurityGatewayEvaluator:
         ipv6_subnet_prefix: int = 48,
         max_tracked_keys: int = 50_000,
         path_decode_delimiters: bool = True,
+        max_tracked_bans: Optional[int] = None,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
@@ -389,6 +390,10 @@ class SecurityGatewayEvaluator:
         self.ipv4_subnet_prefix = ipv4_subnet_prefix
         self.ipv6_subnet_prefix = ipv6_subnet_prefix
         self.max_tracked_keys = max(16, int(max_tracked_keys))
+        self.max_tracked_bans = max(16, int(max_tracked_keys if max_tracked_bans is None else max_tracked_bans))
+        # Bans refused because the ban table was full of live bans. Export it and alert on growth:
+        # it means more banned networks than the table holds (block them at the edge as well).
+        self.ban_overflows = 0
         self.path_decode_delimiters = path_decode_delimiters  # see path_has_traversal()
         self._now = now_fn
         self._lock = threading.Lock()
@@ -437,14 +442,15 @@ class SecurityGatewayEvaluator:
         return within
 
     def _enforce_state_bounds(self, now: float) -> None:
-        """Cap per-key tracking state (CWE-770): one IPv6 /64 alone holds 2**64 source addresses."""
-        for table in (self._ip_hits, self._sub_hits, self._bans):
+        """Cap per-key tracking state (CWE-770): one IPv6 /64 alone holds 2**64 source addresses.
+
+        Hit counters may be dropped (a client's count restarts); live bans never are, see _ban().
+        """
+        self._prune_expired_bans(now)
+        for table in (self._ip_hits, self._sub_hits):
             if len(table) <= self.max_tracked_keys:
                 continue
-            if table is self._bans:
-                stale = [k for k, until in table.items() if now >= until]
-            else:
-                stale = [k for k, hits in table.items() if not hits or now - hits[-1] >= self.scan_window_sec]
+            stale = [k for k, hits in table.items() if not hits or now - hits[-1] >= self.scan_window_sec]
             for k in stale:
                 del table[k]
             # Still too big: drop the least recently seen keys down to 90% (amortised O(1) per hit).
@@ -452,6 +458,27 @@ class SecurityGatewayEvaluator:
             if excess > 0:
                 for k in list(itertools.islice(iter(table), excess)):
                     del table[k]
+
+    def _prune_expired_bans(self, now: float) -> None:
+        # Bans sit in expiry order (all last ban_duration_sec and are re-inserted when set), so
+        # expired ones are at the front: amortised O(1).
+        for k in list(itertools.takewhile(lambda key: self._bans[key] <= now, self._bans)):
+            del self._bans[k]
+
+    def _ban(self, key: str, now: float) -> None:
+        """Record a ban without ever evicting a live one (caller holds the lock).
+
+        Evicting the oldest ban to make room let anyone who can get more networks banned than
+        the table holds (cheap with IPv6 /48s) lift an earlier ban. A full table now refuses the
+        new ban and counts it in `ban_overflows`; that offender still gets 403 on scanner paths.
+        """
+        self._bans.pop(key, None)
+        if len(self._bans) >= self.max_tracked_bans:
+            self._prune_expired_bans(now)
+            if len(self._bans) >= self.max_tracked_bans:
+                self.ban_overflows += 1
+                return
+        self._bans[key] = now + self.ban_duration_sec
 
     def evaluate(
         self,
@@ -508,9 +535,9 @@ class SecurityGatewayEvaluator:
         if _EXPLOIT_PATH_RX.search(path) or _EXPLOIT_PATH_RX.search(unquote(path)):
             with self._lock:
                 if not self._hit_within_limit(self._ip_hits, ip_key, now, self.scan_ip_limit):
-                    self._bans[ip_key] = now + self.ban_duration_sec
+                    self._ban(ip_key, now)
                 elif not self._hit_within_limit(self._sub_hits, sub, now, self.scan_subnet_limit):
-                    self._bans[sub] = now + self.ban_duration_sec
+                    self._ban(sub, now)
                 self._enforce_state_bounds(now)
             return GatewayDecision(False, 403, "exploit_scanner_path")
 

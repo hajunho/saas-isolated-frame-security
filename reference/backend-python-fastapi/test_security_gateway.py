@@ -282,6 +282,32 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
         self.assertLessEqual(len(gw._sub_hits), 100)
         self.assertLessEqual(len(gw._bans), 100)
 
+    def test_live_ban_survives_a_full_ban_table(self) -> None:
+        # Regression: the size cap evicted the oldest ban even while it was live, so getting more
+        # /48s banned than the table holds lifted an earlier ban. A full table now refuses new bans.
+        h = {"Host": "app.example.com"}
+        gw = SecurityGatewayEvaluator(
+            allowed_hosts={"app.example.com"},
+            allowed_origins={"https://app.example.com"},
+            scan_ip_limit=1,
+            max_tracked_keys=16,
+            now_fn=lambda: self.clock[0],
+        )
+        for _ in range(2):
+            gw.evaluate("GET", "/.env", "", h, "2001:db8:ffff::1")
+        self.assertEqual(gw.evaluate("GET", "/", "", h, "2001:db8:ffff::1").reason, "scanner_auto_banned")
+        for i in range(40):  # 40 more banned /48s against a 16-entry table
+            for _ in range(2):
+                gw.evaluate("GET", "/.env", "", h, f"2001:db8:{i:x}::1")
+            self.clock[0] += 1
+        self.assertEqual(gw.evaluate("GET", "/", "", h, "2001:db8:ffff::1").reason, "scanner_auto_banned")
+        self.assertLessEqual(len(gw._bans), 16)
+        self.assertGreater(gw.ban_overflows, 0)
+        self.clock[0] += 1800  # every ban has expired, so new ones are recorded again
+        for _ in range(2):
+            gw.evaluate("GET", "/.env", "", h, "2001:db8:eeee::1")
+        self.assertEqual(gw.evaluate("GET", "/", "", h, "2001:db8:eeee::1").reason, "scanner_auto_banned")
+
     def test_mixed_encoding_traversal_400(self) -> None:
         h = {"Host": "app.example.com"}
         for p in (
