@@ -65,15 +65,20 @@ CISO와 보안 담당자가 과장 없이 도입 범위를 결정할 수 있도�
 외부 패키지 설치 없이 Node.js(v18+)만으로 **단위 테스트**와 **이중 출처(`localhost:4100` ↔ `127.0.0.1:4200`) 격리 데모**를 즉시 실행할 수 있습니다.
 
 ```bash
-# 1) Node.js 1회용 프레임 토큰 서명·만료·출처검증·재사용 차단 테스트
-node --test reference/backend-node/frameToken.test.js
+# 1) Node.js 1회용 프레임 토큰 + Fetch Metadata 정책 테스트
+node --test reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js
 
-# 2) Python 7계층 방어 레퍼런스(Strict JWS · Zero-Pickle CWE-502 · XXE · SSRF · ASGI 게이트웨이) 테스트
+# 2) Python 7계층 방어 레퍼런스(Strict JWS · Zero-Pickle CWE-502 · XXE · SSRF · ASGI 게이트웨이 · Fetch Metadata) 테스트
 python -m unittest discover -s reference/backend-python-fastapi -v
 
 # 3) 이중 출처(Parent <-> Cross-Origin Sandbox Frame) 데모 서버 실행
-node reference/backend-node/server.js
+LOG_FETCH_METADATA=1 node reference/backend-node/server.js
 # 브라우저에서 http://localhost:4100 접속 후 "SOP 차단 테스트" 및 제출 흐름 확인
+# http://127.0.0.1:4200/form 을 주소창에 직접 열면 403 (Fetch Metadata: 폼은 iframe 안에서만)
+
+# 4) (선택) 실제 브라우저 3종으로 Fetch Metadata 차단 재현 — Playwright 필요, CI 미포함
+#    npm i --no-save playwright && npx playwright install chromium firefox webkit
+node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 ```
 
 ---
@@ -85,13 +90,16 @@ node reference/backend-node/server.js
 | [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
 | [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`)** |
 | [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
-| [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 |
+| [reference/backend-node/fetchMetadata.js](reference/backend-node/fetchMetadata.js) | **Node.js 무의존성 Fetch Metadata 정책 (`Sec-Fetch-Site/Mode/Dest`): 리소스 격리 · iframe 전용 폼 문서 · 같은 출처 API · CORS API + 보고 전용 모드** (선택: Chromium·Firefox·WebKit E2E [fetchMetadata.e2e.js](reference/backend-node/fetchMetadata.e2e.js)) |
+| [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 (Fetch Metadata 적용, `unsafe-inline` 없는 격리 프레임 CSP) |
 | [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 |
 | [reference/backend-python-fastapi/security_gateway.py](reference/backend-python-fastapi/security_gateway.py) | **Python 무의존성 7계층 방어 레퍼런스 (Strict JWS · Zero-Pickle HMAC JSON · Safe XML · 5중 SSRF · Pure ASGI 게이트웨이 + 단위 테스트)** |
+| [reference/backend-python-fastapi/fetch_metadata.py](reference/backend-python-fastapi/fetch_metadata.py) | Python 표준 라이브러리 Fetch Metadata 정책 + 경로별 순수 ASGI 미들웨어 (FastAPI `add_middleware` 호환, WebSocket CSWSH 차단) |
 | [reference/frontend-react/IsolatedSecureFrame.jsx](reference/frontend-react/IsolatedSecureFrame.jsx) | React 부모 앱 `<IsolatedSecureFrame />` 래퍼 컴포넌트 (선택: jsdom 동작 확인 [IsolatedSecureFrame.check.js](reference/frontend-react/IsolatedSecureFrame.check.js)) |
 | [reference/frontend-react/SandboxFormBridge.js](reference/frontend-react/SandboxFormBridge.js) | 격리 프레임 내부용 `postMessage` 엄격 출처 검증 브릿지 |
 | [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
 | [docs/DEFENSE_IN_DEPTH_7_LAYERS.md](docs/DEFENSE_IN_DEPTH_7_LAYERS.md) | **7계층 SaaS 심층 방어 · 실시간 봇/스캐너/SSRF/CWE-502 대응 · 15분 IR 플레이북 총정리** |
+| [docs/FETCH_METADATA_ISOLATION.md](docs/FETCH_METADATA_ISOLATION.md) | **Fetch Metadata로 격리 프레임 굳히기 — 정책 4종, Chromium·Firefox·WebKit 실측 헤더 값, 도입 순서(PG·OAuth 콜백 예외), 정직한 한계** |
 | [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS v5.0 · NIST CSF 2.0 매핑 CISO 도입 체크리스트 |
 | [docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md) | **국내(KISA·CISO협의회·PIPC·FSI 등) 및 글로벌 CISO 보안 기관·가이드 총정리** |
 

@@ -14,6 +14,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] 격리 프레임 CSP에 `default-src 'none'; script-src 'self'`가 적용되어 있으며 `'unsafe-inline'`, `'unsafe-eval'`, 외부 분석/광고 스크립트가 **전혀 없다**.
 - [ ] 부모의 `<iframe sandbox="...">`에 `allow-top-navigation` 및 `allow-popups-to-escape-sandbox`가 **포함되지 않았다**.
 - [ ] 격리 프레임 응답에 `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`가 설정되어 있다.
+- [ ] **Fetch Metadata**: 격리 폼 문서는 `Sec-Fetch-Dest: iframe` 이동일 때만, 제출·토큰 발급 API는 `Sec-Fetch-Site: same-origin` `fetch()`일 때만 응답하고, 앱 전체에 리소스 격리 정책(다른 사이트의 POST·`no-cors` 탐지 거절)을 적용했다. PG 리턴 URL·OAuth `form_post` 콜백 같은 외부 POST 진입점은 보고 전용 기간에 찾아 별도 정책을 줬다. ([가이드](FETCH_METADATA_ISOLATION.md))
 
 ## 3. 인증 · 토큰 · `postMessage` 보안 점검
 - [ ] 메인 세션 JWT/쿠키를 격리 프레임에 넘기지 않고, **5분 이하 단기 · 1회용 · 특정 `purpose` 전용 프레임 토큰**만 발급한다.
