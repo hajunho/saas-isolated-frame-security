@@ -287,30 +287,54 @@ def validate_outbound_https_url(
 # ---------------------------------------------------------------------------
 _PATH_TRAVERSAL_RX = re.compile(r"(?i)(?:\.\.[/\\]|%2e%2e|%252e|\\|\x00)")
 _PATH_SEGMENT_SPLIT_RX = re.compile(r"[/\\]")
+# Once decoded, ';' starts a Servlet path parameter (`..;/` is normalised to `..`), and '?'
+# or '#' start a query or fragment when a proxy decodes before forwarding (`..%3F` -> `..`).
+_SEGMENT_NAME_END_RX = re.compile(r"[;?#]")
 
 
-def path_has_traversal(path: str, max_decode_rounds: int = 3) -> bool:
-    """Return True if `path` still carries a dot-dot segment after percent-decoding.
+def path_has_traversal(path: str, max_decode_rounds: int = 3, decode_delimiters: bool = True) -> bool:
+    """Return True if `path` holds a dot-dot segment once percent-encoding is undone.
 
-    A single regex over the raw path misses mixed encodings such as `..%2f`, `.%2e/`,
-    `%2e./` and a trailing `/..`. Browsers resolve every dot-segment spelling
-    ("..", ".%2e", "%2e.", "%2e%2e") before sending (WHATWG URL Standard), so a path
-    that still holds one came from a tool, not a page. Also flags the `..;/`
-    path-parameter form that Servlet containers normalise to `..`, and NUL bytes
-    hidden behind `%00`.
+    Pass the raw request path, still percent-encoded (ASGI `scope["raw_path"]`). A single
+    regex over it misses mixed spellings such as `..%2f`, `.%2e/`, `%2e./` and a trailing
+    `/..`. Flagged: a `..` segment, also with a `;` path parameter (`..;/`) or an encoded
+    `?`/`#` right after it; NUL, also behind `%25` layers; and percent-encoding that is
+    still changing after `max_decode_rounds` (layered-encoding evasion).
+
+    Trade-off: browsers resolve the literal and `%2e` dot-segment spellings before sending
+    (WHATWG URL Standard), but a page can legitimately put `..%2F` inside a path segment,
+    e.g. `'/search/' + encodeURIComponent('../utils')`. By default that is rejected too,
+    because a proxy or backend that decodes `%2F`, `%5C`, `%3B`, `%3F` or `%23` before
+    resolving the path would traverse. (Spring Security's StrictHttpFirewall is stricter
+    still: by default it rejects every URL holding an encoded slash, a semicolon, a
+    backslash or an encoded percent.) To accept such values in the path -- better: move
+    them to the query string -- pass `decode_delimiters=False`: only literal `/`, `\\` and
+    `;` then delimit segments and each segment is decoded on its own, so encoded
+    delimiters stay data while `%2e%2e`, `%252e%252e` and `..;/` are still caught. Do that
+    only when nothing in front of the app decodes delimiters before routing.
     """
-    candidate = path
-    for _ in range(max_decode_rounds + 1):
-        if "\x00" in candidate:
-            return True
-        for segment in _PATH_SEGMENT_SPLIT_RX.split(candidate):
-            if segment.split(";", 1)[0] == "..":
+    if decode_delimiters:
+        units = [path]
+    else:
+        units = [segment.split(";", 1)[0] for segment in _PATH_SEGMENT_SPLIT_RX.split(path)]
+    for unit in units:
+        candidate = unit
+        for _ in range(max_decode_rounds + 1):
+            if "\x00" in candidate:
                 return True
-        decoded = unquote(candidate)
-        if decoded == candidate:
-            return False
-        candidate = decoded
-    return True  # still changing after several decode rounds: layered-encoding evasion
+            if decode_delimiters:
+                for segment in _PATH_SEGMENT_SPLIT_RX.split(candidate):
+                    if _SEGMENT_NAME_END_RX.split(segment, 1)[0] == "..":
+                        return True
+            elif candidate == "..":
+                return True
+            decoded = unquote(candidate)
+            if decoded == candidate:
+                break
+            candidate = decoded
+        else:
+            return True  # still changing after max_decode_rounds: layered-encoding evasion
+    return False
 
 
 _EXPLOIT_PATH_RX = re.compile(
@@ -344,6 +368,7 @@ class SecurityGatewayEvaluator:
         ipv4_subnet_prefix: int = 24,
         ipv6_subnet_prefix: int = 48,
         max_tracked_keys: int = 50_000,
+        path_decode_delimiters: bool = True,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
@@ -355,6 +380,7 @@ class SecurityGatewayEvaluator:
         self.ipv4_subnet_prefix = ipv4_subnet_prefix
         self.ipv6_subnet_prefix = ipv6_subnet_prefix
         self.max_tracked_keys = max(16, int(max_tracked_keys))
+        self.path_decode_delimiters = path_decode_delimiters  # see path_has_traversal()
         self._now = now_fn
         self._lock = threading.Lock()
         self._ip_hits: dict[str, list[float]] = {}
@@ -426,6 +452,9 @@ class SecurityGatewayEvaluator:
         headers: Mapping[str, str],
         client_ip: str,
     ) -> GatewayDecision:
+        """Check one request. `path` should be the raw, still percent-encoded path (ASGI
+        `scope["raw_path"].decode("latin-1")`): the traversal check decodes it itself, and
+        scanner patterns are matched both as sent and decoded."""
         hdrs = {k.lower(): v for k, v in headers.items()}
         now = self._now()
 
@@ -442,7 +471,7 @@ class SecurityGatewayEvaluator:
             or "\x00" in path
             or "\x00" in query_string
             or _PATH_TRAVERSAL_RX.search(path)
-            or path_has_traversal(path)
+            or path_has_traversal(path, decode_delimiters=self.path_decode_delimiters)
         ):
             return GatewayDecision(False, 400, "path_traversal_or_uri_limit")
 
@@ -466,8 +495,8 @@ class SecurityGatewayEvaluator:
                     return GatewayDecision(False, 403, "scanner_auto_banned")
                 del self._bans[key]
 
-        # 5) Exploit Scanner Path Detection + Auto-30min Ban
-        if _EXPLOIT_PATH_RX.search(path):
+        # 5) Exploit Scanner Path Detection + Auto-30min Ban (also `/%2eenv` given a raw path)
+        if _EXPLOIT_PATH_RX.search(path) or _EXPLOIT_PATH_RX.search(unquote(path)):
             with self._lock:
                 if not self._hit_within_limit(self._ip_hits, ip_key, now, self.scan_ip_limit):
                     self._bans[ip_key] = now + self.ban_duration_sec

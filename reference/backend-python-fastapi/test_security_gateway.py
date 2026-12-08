@@ -286,6 +286,35 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
             d = self.gw.evaluate("GET", p, "", h, "203.0.113.10")
             self.assertTrue(d.allowed, p)
 
+    def test_encoded_query_or_fragment_after_dot_dot_is_traversal(self) -> None:
+        # A proxy that decodes before forwarding turns `/static/..%3F` into path `/static/..`.
+        h = {"Host": "app.example.com"}
+        for p in ("/static/..%3F", "/static/..%3fx/secret", "/static/..%23", "/static/..%253F"):
+            self.assertEqual(self.gw.evaluate("GET", p, "", h, "203.0.113.10").status_code, 400, p)
+
+    def test_encoded_delimiters_as_data_is_an_explicit_opt_out(self) -> None:
+        # Trade-off: '/search/' + encodeURIComponent('../utils') is legitimate page traffic, but a
+        # proxy or backend that decodes %2F before resolving would traverse. Strict by default.
+        h = {"Host": "app.example.com"}
+        legit = ("/search/..%2Futils", "/code/..%5Cwin", "/tags/..%3Bx", "/r/https%253A%252F%252Fa.example%252F..%252Fb")
+        for p in legit:
+            self.assertEqual(self.gw.evaluate("GET", p, "", h, "203.0.113.10").status_code, 400, p)
+        relaxed = SecurityGatewayEvaluator(
+            allowed_hosts={"app.example.com"},
+            allowed_origins={"https://app.example.com"},
+            path_decode_delimiters=False,
+        )
+        for p in legit:
+            self.assertTrue(relaxed.evaluate("GET", p, "", h, "203.0.113.10").allowed, p)
+        for p in ("/static/%2e%2e/secret", "/static/.%2E/secret", "/a/%252e%252e/b", "/api/..;/admin", "/static/..", "/a/%2500"):
+            self.assertEqual(relaxed.evaluate("GET", p, "", h, "203.0.113.10").status_code, 400, p)
+
+    def test_scanner_paths_are_matched_after_decoding(self) -> None:
+        # Given the raw path, `/%2eenv` must not slip past the `.env` pattern.
+        h = {"Host": "app.example.com"}
+        for p in ("/%2eenv", "/%2Egit/config", "/wp%2Dlogin"):
+            self.assertEqual(self.gw.evaluate("GET", p, "", h, "198.51.100.9").reason, "exploit_scanner_path", p)
+
     def test_route_tiered_headers(self) -> None:
         h_admin = self.gw.build_security_headers("/admin/users")
         self.assertEqual(h_admin["Cross-Origin-Resource-Policy"], "same-origin")
