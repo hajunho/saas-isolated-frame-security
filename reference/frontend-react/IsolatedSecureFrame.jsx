@@ -24,7 +24,10 @@ function createHandshakeNonce() {
  * a short-lived single-use frame token, and receives ONLY non-sensitive receipt events back.
  *
  * Callback props may be inline arrow functions: they are read through refs, so a parent
- * re-render does not mint a new frame token or reload the iframe.
+ * re-render does not mint a new frame token or reload the iframe. A token is fetched once per
+ * (sandboxOrigin, framePath): a new framePath loads a new document and gets a new token. To mint
+ * a token for another purpose on the SAME path, remount: <IsolatedSecureFrame key={purpose} ... />
+ * (a remount also gets a fresh handshake nonce).
  */
 export default function IsolatedSecureFrame({
   sandboxOrigin,
@@ -90,7 +93,9 @@ export default function IsolatedSecureFrame({
       cancelled = true;
       tokenRef.current = null;
     };
-  }, [normalizedOrigin, handshakeNonce]);
+    // framePath is a dependency: the new document behind a new path needs its own token
+    // (the previous one was handed off and cleared), else the frame waits forever.
+  }, [normalizedOrigin, framePath, handshakeNonce]);
 
   useEffect(() => {
     const handleMessage = (event) => {
