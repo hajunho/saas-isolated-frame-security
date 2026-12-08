@@ -22,6 +22,7 @@ jobs:
           node --check reference/backend-node/frameToken.js
           node --check reference/frontend-react/IsolatedSecureFrame.check.js
           node --check reference/backend-node/fetchMetadata.js
+          node --check reference/backend-node/fetchMetadata.e2e.js
 
   test-reference-python:
     runs-on: ubuntu-latest
