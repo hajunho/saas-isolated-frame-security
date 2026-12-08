@@ -20,6 +20,8 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] 부모와 자식 모두 `window.addEventListener('message', ...)`에서 **정확한 `event.origin`과 `event.source`** 를 검증한다 (`targetOrigin: '*'` 사용 금지).
 - [ ] 프레임 토큰은 URL 쿼리스트링이 아닌 `postMessage`로 전달하며, 격리 프레임 내 **메모리 변수에만 유지**(`localStorage`/`sessionStorage` 저장 금지)한다.
 - [ ] 백엔드 제출 API가 HTTP `Origin` 헤더를 검증하고 `jti`를 1회 소비(Replay 차단, 멀티노드 환경은 Redis `SET NX EX`)한다.
+- [ ] 토큰 검증 함수는 기대 `purpose`·`aud` 없이 호출되면 예외를 던지고(fail-closed), 헤더 `typ`까지 확인해 같은 키로 서명된 다른 토큰(세션 JWT 등)을 거부한다.
+- [ ] 핸드셰이크 `nonce`를 `crypto.randomUUID()`/`crypto.getRandomValues()`로만 만들며 `Math.random()` 대체 경로가 없다.
 - [ ] 제출 완료 시 부모 앱으로 민감 입력값 원문을 되돌려 보내지 않고, 비민감 영수증 ID(`receiptId`)만 반환한다.
 
 ## 4. 보완 통제 (Defense-in-Depth)
@@ -35,6 +37,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] **Strict 3-Segment JWS & 제어면 인증**: 미유지보수 JWT 라이브러리(`python-jose` 등)를 제거하고 5-세그먼트 JWE 폭탄(`CVE-2024-33664`)·`alg: none`을 사전 차단하며, Kill-Switch·정책 변경·통계 API에 무인증 기본 폴백이 전혀 없다.
 - [ ] **Zero-Pickle (CWE-502)**: 워커·캐시 직렬화에서 `pickle`을 완전히 제거하고 `HMAC-SHA256` 서명 JSON(`hmac.compare_digest` + 원자적 교체)을 사용하며 CI AST 검사로 재도입을 차단한다.
 - [ ] **XXE & 5중 아웃바운드 SSRF 방어**: 외부 XML 파서에서 `<!DOCTYPE`/`<!ENTITY`를 차단하고, 웹훅·Web Push 아웃바운드 요청에 `https://`+`443`+도메인 화이트리스트+공인 IP 검증+소켓 DNS Pinning+`allow_redirects=False`를 적용한다.
+- [ ] **자동 밴·레이트 리밋 키 정규화**: 클라이언트 IP를 IP 파서로 정규화(`::ffff:` IPv4-mapped 해제, IPv6는 `/48`~`/64` 집계)하고, IP·서브넷 차단 만료를 각각 판정하며, 추적 테이블에 최대 키 수 상한이 있다.
 - [ ] **Docker 호스트 포트스캔 함정**: 미사용 미끼 포트(UFW 로깅) + Fail2Ban + `nftables` `input`·`forward` 이중 체인 `drop`을 적용하고 CDN 공식 CIDR을 `ignoreip`로 보호한다.
 - [ ] **컨테이너 최소 권한 & 배포 자동 회귀 게이트**: `cap_drop: ALL`, `no-new-privileges:true`, `pids_limit` 적용 및 배포 직후 보안 헤더·`421`/`403`/`401`/`400` 보안 회귀 테스트를 자동 실행한다.
 

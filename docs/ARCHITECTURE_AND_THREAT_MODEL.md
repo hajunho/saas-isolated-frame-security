@@ -49,8 +49,13 @@ Safari(ITP)와 최신 브라우저는 Cross-Site iframe 내부에서 쿠키 전�
    - `aud`: 허용된 격리 프레임 출처 (`https://sandbox.example-secure.net`)
    - `jti`: 1회용 고유 식별자 (제출 시 즉시 소비하여 Replay 차단)
 3. 부모 앱은 난수 `nonce`를 쿼리로 붙여 iframe을 열고, `SANDBOX_READY` 수신 시 **정확한 `event.origin`과 `event.source === iframe.contentWindow`를 검증한 뒤** `postMessage`로 토큰을 전달합니다.
+   - `nonce`는 `crypto.randomUUID()` 또는 `crypto.getRandomValues()`로만 만듭니다. `randomUUID()`는 보안 컨텍스트(HTTPS)에서만 있으므로 그 밖에서는 `getRandomValues()`를 쓰고, `Math.random()` 대체 경로는 두지 않습니다(둘 다 없으면 프레임을 열지 않음).
+   - React 등에서 콜백 prop이 effect 의존성에 들어가면 부모가 다시 그려질 때마다 토큰이 새로 발급되고 프레임이 다시 로드됩니다. 콜백은 ref로 읽어 토큰 발급은 마운트(또는 출처 변경)당 한 번으로 묶습니다.
 4. 격리 프레임은 토큰을 **메모리 변수에만 보관**(`localStorage`/`sessionStorage` 저장 금지)하고, 실제 제출 시 `X-Frame-Token` 헤더로 백엔드에 직접 전송합니다.
 5. 백엔드는 ① HTTP `Origin` 헤더 == `aud`, ② 서명·만료, ③ `purpose` 일치, ④ `jti` 미사용 여부를 원자적으로 검증(`Redis SET NX EX`)한 뒤 요청을 처리합니다.
+   - 검증 함수는 기대 `purpose`·`aud`를 **필수 인자**로 받습니다. 인자를 빠뜨렸을 때 검사를 건너뛰는(fail-open) 구현은 저위험 폼용 토큰으로 고위험 작업을 통과시킵니다(Confused Deputy).
+   - 헤더의 `typ`까지 확인해, 같은 비밀키로 서명된 다른 HS256 토큰(세션 JWT 등)이 프레임 토큰으로 통과하지 못하게 합니다.
+   - 거절 사유(만료·재사용·용도 불일치)는 서버 로그에만 남기고, 클라이언트에는 하나의 일반 오류 코드만 돌려줍니다.
 
 ---
 

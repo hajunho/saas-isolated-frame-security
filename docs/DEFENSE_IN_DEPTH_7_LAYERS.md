@@ -62,6 +62,12 @@ Docker를 사용하는 Linux 서버에서 흔히 놓치는 함정은 **Docker가
 4. **익스플로잇 스캐너 30분 자동 밴**: `/.env`, `/.git`, `/.aws`, `/.kube`, `/wp-admin`, `/actuator`, `/graphql`, `/swagger`, `/debug/pprof`, `*.php`, `*.bak`, `*.sql` 등 탐지 시 단일 IP(5회/10분) 또는 `/24` 서브넷(15회/10분)을 30분 자동 격리.
 5. **스트리밍 본문 크기 제한 (`413 Payload Too Large`)**: `Content-Length` 헤더뿐 아니라 `Transfer-Encoding: chunked` 실제 누적 바이트를 함께 감시해 메모리 고갈 DoS 차단.
 
+> **구현 함정 — 레퍼런스 코드 리뷰에서 실제로 발견해 고친 것들** (회귀 테스트: [test_security_gateway.py](../reference/backend-python-fastapi/test_security_gateway.py))
+> - **IP 키는 문자열 분할이 아니라 IP 파서로 만드세요.** 듀얼 스택(`[::]`) 리스너는 IPv4 클라이언트를 `::ffff:203.0.113.7` 형태로 넘깁니다. `:` 기준 분할로 서브넷 키를 만들면 모든 IPv4 사용자가 `::ffff` 한 키로 묶여, 기본 설정에서 **10분 안에 스캐너 IP 4개만 걸려도 전체 IPv4 사용자가 30분간 차단**됩니다(스스로 일으키는 DoS). `::ffff:`를 풀고 IPv4는 `/24`, IPv6는 `/48`~`/64`로 정규화해 집계합니다. 같은 `/48`인데 `::` 압축 위치 때문에 문자열이 달라지는 문제도 파서가 함께 해결합니다.
+> - **IP 차단과 서브넷 차단의 만료는 따로 판정하세요.** `bans[ip] or bans[subnet]`처럼 하나만 읽고 둘 다 지우면, 먼저 만료된 IP 차단이 아직 유효한 서브넷 차단까지 풀어 버립니다.
+> - **추적 테이블에 상한을 두세요 (CWE-770).** IPv6 `/64` 하나에 2⁶⁴개 주소가 있어, IP별 카운터를 무제한 저장하면 주소를 바꿔 가며 메모리를 고갈시킬 수 있습니다. 오래된 키부터 정리하고 최대 키 수를 제한합니다.
+> - **경로 탐색 검사는 디코딩한 뒤 세그먼트 단위로 하세요.** 원문 정규식만으로는 `..%2f`, `.%2e/`, `%2e./`, 끝의 `/..`를 놓칩니다. 브라우저는 모든 dot-segment 표기를 보내기 전에 해석하므로(WHATWG URL Standard), 디코딩 뒤에도 `..` 세그먼트가 남은 요청은 페이지가 아닌 도구가 보낸 것입니다. Servlet 컨테이너가 `..`로 정규화하는 `..;/`도 함께 막습니다.
+
 ### Layer 4 · 2026 HTTP 보안 헤더 & 경로별 CORP 차등 정책
 정상(`200`)뿐 아니라 조기 차단(`400`/`403`/`421`/`429`)과 서버 오류(`500`) 응답까지 빠짐없이 보안 헤더를 주입하고 `Server` 배너를 제거합니다:
 - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
@@ -88,6 +94,8 @@ Docker를 사용하는 Linux 서버에서 흔히 놓치는 함정은 **Docker가
    - ③ DNS 조회된 **모든** A/AAAA 레코드가 RFC1918·루프백·링크로컬(`169.254.169.254`)·CGNAT(`100.64/10`)·IPv6 ULA·IPv4-mapped IPv6(`::ffff:127.0.0.1`)가 아닌 **엄격 공인 IP**인지 확인
    - ④ 검증된 `(host -> pinned_ip)`를 소켓 레벨에 고정(**DNS Pinning**)해 TOCTOU DNS Rebinding 차단
    - ⑤ `allow_redirects=False` 강제 (302 리다이렉트를 이용한 내부망 우회 차단)
+   - **접미사 허용 목록은 라벨 경계(`.`)에서만 일치시키세요**: `host.endswith("example.com")`은 누구나 등록할 수 있는 `evilexample.com`도 통과시킵니다. 접미사 앞에 `.`을 붙여 비교하고, 최상위(apex) 도메인은 정확 일치 목록으로 따로 허용합니다.
+   - **IP 판정은 런타임 패치 수준에 달려 있습니다**: Python `ipaddress`는 CVE-2024-4032 수정 전까지 6to4(`2002::/16`) 같은 IPv6 전환 대역을 공인 주소로 판정했습니다. 레퍼런스 테스트 `test_transition_addresses_embedding_private_ipv4_rejected`는 패치되지 않은 인터프리터에서 실패하므로 배포 런타임 점검용으로도 쓸 수 있습니다.
 
 ### Layer 7 · 컨테이너 최소 권한 & 배포 자동 보안 회귀 게이트
 - **컨테이너 하드닝**: `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `pids_limit: 256`, 읽기 전용 루트 또는 최소 쓰기 볼륨, 비권한 환경변수 파일(`chmod 600 .env`).
