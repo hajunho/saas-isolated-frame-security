@@ -122,6 +122,33 @@ class TestOutboundSsrfGuard(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_outbound_https_url("https://user:pass@hooks.example.com/v1", allowed_exact_hosts={"hooks.example.com"}, resolver=lambda _h: ["93.184.216.34"])
 
+    def test_suffix_allowlist_requires_label_boundary(self) -> None:
+        # Regression: suffix "example.com" used to accept "evilexample.com" (registrable by anyone).
+        def resolve(_h: str) -> list[str]:
+            return ["93.184.216.34"]
+
+        for sfx in ("example.com", ".example.com", "EXAMPLE.COM."):
+            _, host, _ = validate_outbound_https_url(
+                "https://hooks.example.com/x", allowed_host_suffixes=[sfx], resolver=resolve
+            )
+            self.assertEqual(host, "hooks.example.com")
+            for lookalike in ("https://evilexample.com/x", "https://example.com.evil.net/x", "https://example.com/x"):
+                with self.assertRaises(ValueError, msg=f"{lookalike} must not match suffix {sfx!r}"):
+                    validate_outbound_https_url(lookalike, allowed_host_suffixes=[sfx], resolver=resolve)
+
+    def test_transition_addresses_embedding_private_ipv4_rejected(self) -> None:
+        # 6to4, Teredo, NAT64 and IPv4-compatible literals can carry a private IPv4 inside IPv6.
+        # Fails on interpreters without the CVE-2024-4032 ipaddress fix (they call 2002::/16 global).
+        for ip in (
+            "2002:a9fe:a9fe::1",                     # 6to4 wrapping 169.254.169.254
+            "2002:a00:5::1",                         # 6to4 wrapping 10.0.0.5
+            "2001:0:4136:e378:8000:63bf:f5ff:fffa",  # Teredo, client 10.0.0.5
+            "64:ff9b::a9fe:a9fe",                    # NAT64 well-known prefix
+            "64:ff9b:1::a00:5",                      # local-use NAT64
+            "::a9fe:a9fe",                           # deprecated IPv4-compatible
+        ):
+            self.assertFalse(is_strictly_global_ip(ip), f"Should block {ip}")
+
 
 class TestSecurityGatewayEvaluator(unittest.TestCase):
     def setUp(self) -> None:
@@ -173,6 +200,91 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
         self.clock[0] += 1805.0
         unbanned = self.gw.evaluate("GET", "/", "", {"Host": "app.example.com"}, "198.51.100.7")
         self.assertTrue(unbanned.allowed)
+
+    def test_client_and_subnet_keys_are_canonical(self) -> None:
+        g = SecurityGatewayEvaluator
+        self.assertEqual(g.client_key("::ffff:203.0.113.7"), "203.0.113.7")
+        self.assertEqual(g.subnet_key("::ffff:203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(g.subnet_key("203.0.113.7"), "203.0.113.0/24")
+        # Same /48 regardless of where '::' compression lands
+        self.assertEqual(g.subnet_key("2001:db8::1"), "2001:db8::/48")
+        self.assertEqual(g.subnet_key("2001:db8:0:1::5"), "2001:db8::/48")
+        self.assertEqual(g.subnet_key("2001:db8:0:1::5", ipv6_prefix=64), "2001:db8:0:1::/64")
+        self.assertEqual(g.subnet_key("unknown"), "unknown")
+
+    def test_dual_stack_ipv4_clients_do_not_share_one_ban(self) -> None:
+        # Regression: on a [::] listener every IPv4 client arrives as ::ffff:a.b.c.d and the old
+        # text split keyed them all as '::ffff' -- three scanners banned every IPv4 user.
+        h = {"Host": "app.example.com"}
+        scanners = ("::ffff:198.51.100.7", "::ffff:203.0.113.9", "::ffff:192.0.2.44")
+        for scanner in scanners:
+            for _ in range(4):
+                self.gw.evaluate("GET", "/.env", "", h, scanner)
+        for scanner in scanners:
+            self.assertEqual(self.gw.evaluate("GET", "/", "", h, scanner).reason, "scanner_auto_banned")
+        bystander = self.gw.evaluate("GET", "/", "", h, "::ffff:203.0.113.200")
+        self.assertTrue(bystander.allowed, bystander)
+
+    def test_subnet_ban_counts_both_ip_spellings(self) -> None:
+        h = {"Host": "app.example.com"}
+        for scanner in ("::ffff:203.0.113.1", "203.0.113.2"):  # 3 counted hits each -> 6 = subnet limit
+            for _ in range(4):
+                self.gw.evaluate("GET", "/.env", "", h, scanner)
+        self.gw.evaluate("GET", "/.git/config", "", h, "203.0.113.3")  # trips the /24 ban
+        self.assertEqual(self.gw.evaluate("GET", "/", "", h, "203.0.113.200").reason, "scanner_auto_banned")
+        self.assertTrue(self.gw.evaluate("GET", "/", "", h, "198.51.100.200").allowed)
+
+    def test_expired_ip_ban_does_not_lift_live_subnet_ban(self) -> None:
+        # Regression: the old check read `bans[ip] or bans[subnet]`, saw the expired IP ban
+        # and deleted BOTH entries, reopening the whole subnet early.
+        h = {"Host": "app.example.com"}
+        t0 = self.clock[0]
+        for _ in range(4):
+            self.gw.evaluate("GET", "/.env", "", h, "203.0.113.1")  # IP ban until t0+1800
+        self.clock[0] = t0 + 100
+        for _ in range(4):
+            self.gw.evaluate("GET", "/.env", "", h, "203.0.113.2")
+        self.gw.evaluate("GET", "/.env", "", h, "203.0.113.3")  # subnet ban until t0+1900
+        self.clock[0] = t0 + 1850
+        first = self.gw.evaluate("GET", "/", "", h, "203.0.113.1")
+        self.assertEqual(first.reason, "scanner_auto_banned")  # its subnet is still banned
+        self.assertEqual(self.gw.evaluate("GET", "/", "", h, "203.0.113.50").reason, "scanner_auto_banned")
+        self.clock[0] = t0 + 1901
+        self.assertTrue(self.gw.evaluate("GET", "/", "", h, "203.0.113.50").allowed)
+
+    def test_tracking_state_stays_bounded_under_address_rotation(self) -> None:
+        gw = SecurityGatewayEvaluator(
+            allowed_hosts={"app.example.com"},
+            allowed_origins={"https://app.example.com"},
+            max_tracked_keys=100,
+            now_fn=lambda: self.clock[0],
+        )
+        for i in range(2_000):  # a fresh /48 for every probe
+            gw.evaluate("GET", "/.env", "", {"Host": "app.example.com"}, f"2001:db8:{i:x}::1")
+        self.assertLessEqual(len(gw._ip_hits), 100)
+        self.assertLessEqual(len(gw._sub_hits), 100)
+        self.assertLessEqual(len(gw._bans), 100)
+
+    def test_mixed_encoding_traversal_400(self) -> None:
+        h = {"Host": "app.example.com"}
+        for p in (
+            "/static/..%2fsecret",
+            "/static/.%2e/secret",
+            "/static/%2E./secret",
+            "/static/..",
+            "/api/..;/admin",          # Servlet path-parameter normalisation
+            "/files/..%5cwin.ini",     # encoded backslash separator
+            "/a/%25252e%25252e/b",     # triple-encoded dots
+            "/a/%2500",                # NUL behind a double encoding
+        ):
+            d = self.gw.evaluate("GET", p, "", h, "203.0.113.10")
+            self.assertEqual(d.status_code, 400, p)
+
+    def test_ordinary_paths_are_not_traversal(self) -> None:
+        h = {"Host": "app.example.com"}
+        for p in ("/files/report..final.pdf", "/discount/50%25off", "/.well-known/security.txt", "/search/%2Fslash", "/a/b/"):
+            d = self.gw.evaluate("GET", p, "", h, "203.0.113.10")
+            self.assertTrue(d.allowed, p)
 
     def test_route_tiered_headers(self) -> None:
         h_admin = self.gw.build_security_headers("/admin/users")

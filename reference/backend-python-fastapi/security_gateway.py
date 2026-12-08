@@ -19,6 +19,7 @@ import datetime
 import hashlib
 import hmac
 import ipaddress
+import itertools
 import json
 import os
 import re
@@ -28,7 +29,7 @@ import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping, Optional, Sequence
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +198,11 @@ def is_strictly_global_ip(ip_str: str) -> bool:
     Explicitly unwraps IPv4-mapped IPv6 addresses (e.g., `::ffff:127.0.0.1` or
     `::ffff:169.254.169.254`) and blocks RFC1918, loopback, link-local, cloud
     metadata, CGNAT (100.64.0.0/10), multicast, and reserved ranges.
+
+    Relies on the stdlib `ipaddress` special-purpose registry. Interpreters built
+    before the CVE-2024-4032 fix (2024) still report IPv6 transition ranges such
+    as 6to4 `2002::/16` as global, so keep the runtime patched;
+    `test_transition_addresses_embedding_private_ipv4_rejected` fails on them.
     """
     try:
         addr = ipaddress.ip_address(ip_str.strip())
@@ -241,7 +247,13 @@ def validate_outbound_https_url(
         raise ValueError("Blocked internal or invalid hostname.")
 
     exact_set = {h.lower().rstrip(".") for h in (allowed_exact_hosts or ())}
-    suffix_list = [s.lower() for s in (allowed_host_suffixes or ())]
+    # A suffix only matches at a label boundary: "example.com" allows
+    # "hooks.example.com" but never "evilexample.com" (anyone can register that).
+    suffix_list = []
+    for sfx in allowed_host_suffixes or ():
+        sfx = sfx.strip().lower().strip(".")
+        if sfx:
+            suffix_list.append("." + sfx)
     if exact_set or suffix_list:
         host_ok = (host in exact_set) or any(
             host.endswith(sfx) and len(host) > len(sfx) for sfx in suffix_list
@@ -274,6 +286,33 @@ def validate_outbound_https_url(
 # 5. Pure ASGI Security Gateway Primitives & 2026 Security Headers
 # ---------------------------------------------------------------------------
 _PATH_TRAVERSAL_RX = re.compile(r"(?i)(?:\.\.[/\\]|%2e%2e|%252e|\\|\x00)")
+_PATH_SEGMENT_SPLIT_RX = re.compile(r"[/\\]")
+
+
+def path_has_traversal(path: str, max_decode_rounds: int = 3) -> bool:
+    """Return True if `path` still carries a dot-dot segment after percent-decoding.
+
+    A single regex over the raw path misses mixed encodings such as `..%2f`, `.%2e/`,
+    `%2e./` and a trailing `/..`. Browsers resolve every dot-segment spelling
+    ("..", ".%2e", "%2e.", "%2e%2e") before sending (WHATWG URL Standard), so a path
+    that still holds one came from a tool, not a page. Also flags the `..;/`
+    path-parameter form that Servlet containers normalise to `..`, and NUL bytes
+    hidden behind `%00`.
+    """
+    candidate = path
+    for _ in range(max_decode_rounds + 1):
+        if "\x00" in candidate:
+            return True
+        for segment in _PATH_SEGMENT_SPLIT_RX.split(candidate):
+            if segment.split(";", 1)[0] == "..":
+                return True
+        decoded = unquote(candidate)
+        if decoded == candidate:
+            return False
+        candidate = decoded
+    return True  # still changing after several decode rounds: layered-encoding evasion
+
+
 _EXPLOIT_PATH_RX = re.compile(
     r"(?i)(?:^|/)(?:\.env|\.git|\.svn|\.aws|\.ssh|\.kube|\.github|\.gitlab|\.npmrc|\.htaccess|"
     r"id_rsa|wp-admin|wp-login|wp-json|xmlrpc\.php|phpmyadmin|adminer|actuator|"
@@ -302,6 +341,9 @@ class SecurityGatewayEvaluator:
         scan_window_sec: int = 600,
         ban_duration_sec: int = 1800,
         now_fn: Callable[[], float] = time.time,
+        ipv4_subnet_prefix: int = 24,
+        ipv6_subnet_prefix: int = 48,
+        max_tracked_keys: int = 50_000,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
@@ -310,6 +352,9 @@ class SecurityGatewayEvaluator:
         self.scan_subnet_limit = scan_subnet_limit
         self.scan_window_sec = scan_window_sec
         self.ban_duration_sec = ban_duration_sec
+        self.ipv4_subnet_prefix = ipv4_subnet_prefix
+        self.ipv6_subnet_prefix = ipv6_subnet_prefix
+        self.max_tracked_keys = max(16, int(max_tracked_keys))
         self._now = now_fn
         self._lock = threading.Lock()
         self._ip_hits: dict[str, list[float]] = {}
@@ -317,20 +362,61 @@ class SecurityGatewayEvaluator:
         self._bans: dict[str, float] = {}
 
     @staticmethod
-    def subnet_key(ip: str) -> str:
-        if ":" in ip:
-            return ":".join(ip.split(":")[:3])
-        parts = ip.split(".")
-        return ".".join(parts[:3]) if len(parts) == 4 else ip
+    def _parse_client_ip(ip: str):
+        try:
+            addr = ipaddress.ip_address((ip or "").strip().split("%", 1)[0])
+        except ValueError:
+            return None
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            # Dual-stack listeners ([::]) report IPv4 clients as ::ffff:a.b.c.d
+            return addr.ipv4_mapped
+        return addr
+
+    @classmethod
+    def client_key(cls, ip: str) -> str:
+        """Canonical per-client key, so `::ffff:203.0.113.7` and `203.0.113.7` share one bucket."""
+        addr = cls._parse_client_ip(ip)
+        return str(addr) if addr is not None else (ip or "")
+
+    @classmethod
+    def subnet_key(cls, ip: str, ipv4_prefix: int = 24, ipv6_prefix: int = 48) -> str:
+        """Aggregate a client address into its network (IPv4 /24, IPv6 /48 by default).
+
+        Parses the address instead of splitting text. Splitting on ':' put every
+        IPv4-mapped client of a dual-stack listener into one key ('::ffff'), so a few
+        scanners banned all IPv4 users; it also gave two addresses of the same IPv6 /48
+        different keys whenever their '::' compression differed.
+        """
+        addr = cls._parse_client_ip(ip)
+        if addr is None:
+            return ip or ""
+        prefix = ipv4_prefix if addr.version == 4 else ipv6_prefix
+        return str(ipaddress.ip_network((addr, prefix), strict=False))
 
     def _hit_within_limit(self, bucket: dict[str, list[float]], key: str, now: float, limit: int) -> bool:
-        arr = [t for t in bucket.get(key, ()) if now - t < self.scan_window_sec]
-        if len(arr) >= limit:
-            bucket[key] = arr
-            return False
-        arr.append(now)
-        bucket[key] = arr
-        return True
+        arr = [t for t in bucket.pop(key, ()) if now - t < self.scan_window_sec]
+        within = len(arr) < limit
+        if within:
+            arr.append(now)
+        bucket[key] = arr  # re-insert last: dict order doubles as least-recently-seen order
+        return within
+
+    def _enforce_state_bounds(self, now: float) -> None:
+        """Cap per-key tracking state (CWE-770): one IPv6 /64 alone holds 2**64 source addresses."""
+        for table in (self._ip_hits, self._sub_hits, self._bans):
+            if len(table) <= self.max_tracked_keys:
+                continue
+            if table is self._bans:
+                stale = [k for k, until in table.items() if now >= until]
+            else:
+                stale = [k for k, hits in table.items() if not hits or now - hits[-1] >= self.scan_window_sec]
+            for k in stale:
+                del table[k]
+            # Still too big: drop the least recently seen keys down to 90% (amortised O(1) per hit).
+            excess = len(table) - (self.max_tracked_keys * 9) // 10
+            if excess > 0:
+                for k in list(itertools.islice(iter(table), excess)):
+                    del table[k]
 
     def evaluate(
         self,
@@ -350,7 +436,14 @@ class SecurityGatewayEvaluator:
             return GatewayDecision(False, 421, "untrusted_host")
 
         # 2) URI / Query length, Null-byte & Path Traversal Guard (400 Bad Request)
-        if len(path) > 1024 or len(query_string) > 4096 or "\x00" in path or "\x00" in query_string or _PATH_TRAVERSAL_RX.search(path):
+        if (
+            len(path) > 1024
+            or len(query_string) > 4096
+            or "\x00" in path
+            or "\x00" in query_string
+            or _PATH_TRAVERSAL_RX.search(path)
+            or path_has_traversal(path)
+        ):
             return GatewayDecision(False, 400, "path_traversal_or_uri_limit")
 
         # 3) Cross-Site CSRF / Origin Guard (403 Forbidden)
@@ -360,23 +453,27 @@ class SecurityGatewayEvaluator:
             if (origin and origin not in self.allowed_origins) or (path.startswith("/api/") and sfs == "cross-site"):
                 return GatewayDecision(False, 403, "cross_site_csrf_blocked")
 
-        # 4) Active Auto-Ban Check (IP or /24 subnet)
-        sub = self.subnet_key(client_ip)
+        # 4) Active Auto-Ban Check (client IP or its subnet). Each ban expires on its own:
+        #    an expired IP ban must not lift a still-active ban on its subnet.
+        ip_key = self.client_key(client_ip)
+        sub = self.subnet_key(client_ip, self.ipv4_subnet_prefix, self.ipv6_subnet_prefix)
         with self._lock:
-            ban_until = self._bans.get(client_ip) or self._bans.get(sub)
-            if ban_until:
-                if now < ban_until:
+            for key in (ip_key, sub):
+                until = self._bans.get(key)
+                if until is None:
+                    continue
+                if now < until:
                     return GatewayDecision(False, 403, "scanner_auto_banned")
-                self._bans.pop(client_ip, None)
-                self._bans.pop(sub, None)
+                del self._bans[key]
 
         # 5) Exploit Scanner Path Detection + Auto-30min Ban
         if _EXPLOIT_PATH_RX.search(path):
             with self._lock:
-                if not self._hit_within_limit(self._ip_hits, client_ip, now, self.scan_ip_limit):
-                    self._bans[client_ip] = now + self.ban_duration_sec
+                if not self._hit_within_limit(self._ip_hits, ip_key, now, self.scan_ip_limit):
+                    self._bans[ip_key] = now + self.ban_duration_sec
                 elif not self._hit_within_limit(self._sub_hits, sub, now, self.scan_subnet_limit):
                     self._bans[sub] = now + self.ban_duration_sec
+                self._enforce_state_bounds(now)
             return GatewayDecision(False, 403, "exploit_scanner_path")
 
         return GatewayDecision(True, 200, "ok")
