@@ -10,11 +10,19 @@
  * Run:
  *   node reference/backend-node/server.js
  * Then open http://localhost:4100 in your browser.
+ * Set LOG_FETCH_METADATA=1 to print the Sec-Fetch-* headers of every request.
  */
 
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { ScopedFrameTokenService } = require('./frameToken');
+const {
+  readFetchMetadata,
+  resourceIsolationPolicy,
+  framedDocumentPolicy,
+  sameOriginApiPolicy,
+  enforceFetchMetadata,
+} = require('./fetchMetadata');
 
 const PARENT_PORT = Number(process.env.PARENT_PORT || 4100);
 const SANDBOX_PORT = Number(process.env.SANDBOX_PORT || 4200);
@@ -25,6 +33,31 @@ const tokenService = new ScopedFrameTokenService({
   secret: process.env.FRAME_TOKEN_SECRET || crypto.randomBytes(32).toString('hex'),
   defaultTtlSec: 300,
 });
+
+// Fetch Metadata policy per route (see docs/FETCH_METADATA_ISOLATION.md).
+// localhost and 127.0.0.1 are different sites, so the frame load arrives as cross-site.
+const PARENT_POLICIES = {
+  '/api/frame-token': sameOriginApiPolicy(), // only the app's own fetch() may mint a token
+};
+const PARENT_DEFAULT_POLICY = resourceIsolationPolicy();
+const SANDBOX_POLICIES = {
+  '/form': framedDocumentPolicy(), // the form renders only inside a frame
+  '/api/submit': sameOriginApiPolicy(), // only the frame's own fetch() may submit
+};
+const SANDBOX_DEFAULT_POLICY = resourceIsolationPolicy({ allowSameSite: false });
+
+function guard(label, policies, fallback, req, res, pathname) {
+  if (process.env.LOG_FETCH_METADATA) {
+    const m = readFetchMetadata(req.headers);
+    console.log(`[${label}] ${req.method} ${pathname} site=${m.site || '-'} mode=${m.mode || '-'} dest=${m.dest || '-'}`);
+  }
+  const reportOnly = Boolean(process.env.FETCH_METADATA_REPORT_ONLY); // rollout step 1: log, do not block
+  return enforceFetchMetadata(policies[pathname] || fallback, req, res, {
+    reportOnly,
+    onDeny: (decision) =>
+      console.warn(`[${label}] Fetch Metadata ${reportOnly ? 'would reject' : 'rejected'} ${req.method} ${pathname}: ${decision.reason}`),
+  });
+}
 
 function bodyError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -140,13 +173,15 @@ const parentHtml = `<!doctype html>
 const parentServer = http.createServer((req, res) => {
   res.setHeader('Content-Security-Policy', `default-src 'self' 'unsafe-inline'; frame-src ${SANDBOX_ORIGIN}; frame-ancestors 'none';`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  const { pathname } = new URL(req.url, PARENT_ORIGIN);
+  if (!guard('Parent SaaS', PARENT_POLICIES, PARENT_DEFAULT_POLICY, req, res, pathname)) return;
 
-  if (req.method === 'GET' && req.url === '/') {
+  if (req.method === 'GET' && pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(parentHtml);
     return;
   }
-  if (req.method === 'POST' && req.url === '/api/frame-token') {
+  if (req.method === 'POST' && pathname === '/api/frame-token') {
     const issued = tokenService.issue({
       userId: 'demo-user-001',
       purpose: 'sensitive_support_ticket',
@@ -161,18 +196,13 @@ const parentServer = http.createServer((req, res) => {
 });
 
 // ── 2) Cross-Origin Isolated Sandbox Frame Server (:4200) ────────────────────
+// Script and styles are separate files so the CSP needs no 'unsafe-inline' (as in the nginx template).
 const sandboxHtml = `<!doctype html>
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
   <title>Isolated Sandbox Frame</title>
-  <style>
-    body { font-family: system-ui, sans-serif; background: #020617; color: #e2e8f0; margin: 0; padding: 18px; }
-    label { display: block; font-size: 13px; margin: 10px 0 4px; color: #94a3b8; }
-    input, textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; }
-    button { margin-top: 12px; background: #10b981; color: #022c22; font-weight: 700; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; }
-    .badge { display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(16,185,129,.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,.4); }
-  </style>
+  <link rel="stylesheet" href="/form.css" />
 </head>
 <body>
   <span class="badge">Cross-Origin Isolated Frame (${SANDBOX_ORIGIN})</span>
@@ -181,66 +211,88 @@ const sandboxHtml = `<!doctype html>
     <textarea id="secretNote" rows="3" required placeholder="이 입력값은 부모 페이지(${PARENT_ORIGIN})와 격리되어 있습니다."></textarea>
     <button type="submit">격리 프레임에서 직접 제출</button>
   </form>
-  <p id="msg" style="font-size:12px;color:#7dd3fc;"></p>
-  <script>
-    const PARENT_ORIGIN = ${JSON.stringify(PARENT_ORIGIN)};
-    const nonce = new URLSearchParams(window.location.search).get('nonce') || '';
-    let frameToken = null;
-
-    window.addEventListener('message', (event) => {
-      if (event.origin !== PARENT_ORIGIN || event.source !== window.parent) return;
-      if (event.data?.type === 'INIT_FRAME_TOKEN' && event.data?.nonce === nonce) {
-        frameToken = event.data.token;
-        document.getElementById('msg').textContent = '1회용 프레임 토큰 수신 완료. 안전하게 제출할 수 있습니다.';
-      }
-    });
-
-    window.parent.postMessage({ type: 'SANDBOX_READY', nonce }, PARENT_ORIGIN);
-
-    document.getElementById('sensitiveForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!frameToken) {
-        document.getElementById('msg').textContent = '토큰이 아직 준비되지 않았습니다.';
-        return;
-      }
-      const note = document.getElementById('secretNote').value;
-      const resp = await fetch('/api/submit', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Frame-Token': frameToken,
-        },
-        body: JSON.stringify({ note }),
-      });
-      const result = await resp.json();
-      if (!resp.ok) {
-        document.getElementById('msg').textContent = '오류: ' + (result.error || resp.status);
-        return;
-      }
-      frameToken = null; // single-use consumed
-      document.getElementById('secretNote').value = '';
-      document.getElementById('msg').textContent = '제출 완료! 영수증 ID: ' + result.receiptId;
-      // NEVER send raw sensitive fields back to parent — send receipt ID only!
-      window.parent.postMessage({ type: 'SANDBOX_SUBMITTED', nonce, receipt: { receiptId: result.receiptId } }, PARENT_ORIGIN);
-    });
-  </script>
+  <p id="msg"></p>
+  <script src="/form.js"></script>
 </body>
 </html>`;
 
+const sandboxCss = `body { font-family: system-ui, sans-serif; background: #020617; color: #e2e8f0; margin: 0; padding: 18px; }
+label { display: block; font-size: 13px; margin: 10px 0 4px; color: #94a3b8; }
+input, textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; }
+button { margin-top: 12px; background: #10b981; color: #022c22; font-weight: 700; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; }
+.badge { display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(16,185,129,.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,.4); }
+#msg { font-size: 12px; color: #7dd3fc; }
+`;
+
+const sandboxJs = `'use strict';
+const PARENT_ORIGIN = ${JSON.stringify(PARENT_ORIGIN)};
+const nonce = new URLSearchParams(window.location.search).get('nonce') || '';
+let frameToken = null;
+
+window.addEventListener('message', (event) => {
+  if (event.origin !== PARENT_ORIGIN || event.source !== window.parent) return;
+  if (event.data?.type === 'INIT_FRAME_TOKEN' && event.data?.nonce === nonce) {
+    frameToken = event.data.token;
+    document.getElementById('msg').textContent = '1회용 프레임 토큰 수신 완료. 안전하게 제출할 수 있습니다.';
+  }
+});
+
+window.parent.postMessage({ type: 'SANDBOX_READY', nonce }, PARENT_ORIGIN);
+
+document.getElementById('sensitiveForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!frameToken) {
+    document.getElementById('msg').textContent = '토큰이 아직 준비되지 않았습니다.';
+    return;
+  }
+  const note = document.getElementById('secretNote').value;
+  const resp = await fetch('/api/submit', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Frame-Token': frameToken,
+    },
+    body: JSON.stringify({ note }),
+  });
+  const result = await resp.json();
+  if (!resp.ok) {
+    document.getElementById('msg').textContent = '오류: ' + (result.error || resp.status);
+    return;
+  }
+  frameToken = null; // single-use consumed
+  document.getElementById('secretNote').value = '';
+  document.getElementById('msg').textContent = '제출 완료! 영수증 ID: ' + result.receiptId;
+  // NEVER send raw sensitive fields back to parent — send receipt ID only!
+  window.parent.postMessage({ type: 'SANDBOX_SUBMITTED', nonce, receipt: { receiptId: result.receiptId } }, PARENT_ORIGIN);
+});
+`;
+
 const sandboxServer = http.createServer(async (req, res) => {
-  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors ${PARENT_ORIGIN}; base-uri 'none';`);
+  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors ${PARENT_ORIGIN}; base-uri 'none';`);
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  const { pathname } = new URL(req.url, SANDBOX_ORIGIN);
+  if (!guard('Sandbox Frame', SANDBOX_POLICIES, SANDBOX_DEFAULT_POLICY, req, res, pathname)) return;
 
-  if (req.method === 'GET' && req.url.startsWith('/form')) {
+  if (req.method === 'GET' && pathname === '/form') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(sandboxHtml);
     return;
   }
-  if (req.method === 'POST' && req.url === '/api/submit') {
+  if (req.method === 'GET' && pathname === '/form.css') {
+    res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
+    res.end(sandboxCss);
+    return;
+  }
+  if (req.method === 'GET' && pathname === '/form.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+    res.end(sandboxJs);
+    return;
+  }
+  if (req.method === 'POST' && pathname === '/api/submit') {
     const reqOrigin = req.headers.origin;
     if (reqOrigin !== SANDBOX_ORIGIN) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
