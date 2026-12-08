@@ -20,7 +20,8 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] 부모와 자식 모두 `window.addEventListener('message', ...)`에서 **정확한 `event.origin`과 `event.source`** 를 검증한다 (`targetOrigin: '*'` 사용 금지).
 - [ ] 프레임 토큰은 URL 쿼리스트링이 아닌 `postMessage`로 전달하며, 격리 프레임 내 **메모리 변수에만 유지**(`localStorage`/`sessionStorage` 저장 금지)한다.
 - [ ] 백엔드 제출 API가 HTTP `Origin` 헤더를 검증하고 `jti`를 1회 소비(Replay 차단, 멀티노드 환경은 Redis `SET NX EX`)한다.
-- [ ] 토큰 검증 함수는 기대 `purpose`·`aud` 없이 호출되면 예외를 던지고(fail-closed), 헤더 `typ`까지 확인해 같은 키로 서명된 다른 토큰(세션 JWT 등)을 거부한다.
+- [ ] 프레임 토큰은 세션 JWT와 **다른 전용 비밀키**로 서명한다. 헤더 `typ` 검사는 세션 JWT가 프레임 토큰으로 쓰이는 방향만 막고, 반대 방향은 세션 검증기가 `typ`·`aud`를 보지 않으면 막지 못한다.
+- [ ] 토큰 검증 함수는 기대 `purpose`·`aud` 없이 호출되면 예외를 던지고(fail-closed), 헤더 `typ`까지 확인해 같은 키로 서명된 다른 종류의 토큰을 거부한다.
 - [ ] 핸드셰이크 `nonce`를 `crypto.randomUUID()`/`crypto.getRandomValues()`로만 만들며 `Math.random()` 대체 경로가 없다.
 - [ ] 제출 완료 시 부모 앱으로 민감 입력값 원문을 되돌려 보내지 않고, 비민감 영수증 ID(`receiptId`)만 반환한다.
 

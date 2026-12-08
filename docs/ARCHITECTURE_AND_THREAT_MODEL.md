@@ -54,7 +54,7 @@ Safari(ITP)와 최신 브라우저는 Cross-Site iframe 내부에서 쿠키 전�
 4. 격리 프레임은 토큰을 **메모리 변수에만 보관**(`localStorage`/`sessionStorage` 저장 금지)하고, 실제 제출 시 `X-Frame-Token` 헤더로 백엔드에 직접 전송합니다.
 5. 백엔드는 ① HTTP `Origin` 헤더 == `aud`, ② 서명·만료, ③ `purpose` 일치, ④ `jti` 미사용 여부를 원자적으로 검증(`Redis SET NX EX`)한 뒤 요청을 처리합니다.
    - 검증 함수는 기대 `purpose`·`aud`를 **필수 인자**로 받습니다. 인자를 빠뜨렸을 때 검사를 건너뛰는(fail-open) 구현은 저위험 폼용 토큰으로 고위험 작업을 통과시킵니다(Confused Deputy).
-   - 헤더의 `typ`까지 확인해, 같은 비밀키로 서명된 다른 HS256 토큰(세션 JWT 등)이 프레임 토큰으로 통과하지 못하게 합니다.
+   - **프레임 토큰은 세션 JWT와 다른 전용 비밀키로 서명합니다. 이것이 실제 통제입니다.** 헤더 `typ` 검사는 한 방향만 막습니다. 같은 키로 서명된 세션 JWT가 프레임 토큰으로 통과하는 것은 막지만, 반대 방향은 못 막습니다. 세션 쪽 검증기가 `typ`·`aud`를 보지 않으면 같은 키로 서명된 프레임 토큰이 세션 JWT로 통과합니다. 예컨대 [`jsonwebtoken`의 `verify()`](https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback)는 `typ`를 보지 않고, `aud`는 `audience` 옵션을 줄 때만 확인합니다. 그래서 `typ` 검사는 전용 키 위에 겹치는 방어로만 둡니다.
    - 거절 사유(만료·재사용·용도 불일치)는 서버 로그에만 남기고, 클라이언트에는 하나의 일반 오류 코드만 돌려줍니다.
 
 ---
