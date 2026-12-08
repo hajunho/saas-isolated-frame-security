@@ -136,6 +136,23 @@ class TestOutboundSsrfGuard(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=f"{lookalike} must not match suffix {sfx!r}"):
                     validate_outbound_https_url(lookalike, allowed_host_suffixes=[sfx], resolver=resolve)
 
+    def test_allowlist_that_normalises_to_nothing_fails_closed(self) -> None:
+        # Regression: suffixes such as "." or " " normalised to nothing and switched the whole
+        # allowlist off; [""] is what os.environ.get("X", "").split(",") yields when X is unset.
+        def resolve(_h: str) -> list[str]:
+            return ["93.184.216.34"]
+
+        for bad in (["."], [" "], [""], ["hooks.example.com", ""]):
+            for kwargs in ({"allowed_host_suffixes": bad}, {"allowed_exact_hosts": bad}):
+                with self.assertRaises(ValueError, msg=f"{kwargs}"):
+                    validate_outbound_https_url("https://attacker.example.net/x", resolver=resolve, **kwargs)
+        # An explicitly empty allowlist allows nothing; None means "no allowlist".
+        for kwargs in ({"allowed_host_suffixes": []}, {"allowed_exact_hosts": set()}):
+            with self.assertRaises(ValueError, msg=f"{kwargs}"):
+                validate_outbound_https_url("https://attacker.example.net/x", resolver=resolve, **kwargs)
+        _, host, _ = validate_outbound_https_url("https://attacker.example.net/x", resolver=resolve)
+        self.assertEqual(host, "attacker.example.net")
+
     def test_transition_addresses_embedding_private_ipv4_rejected(self) -> None:
         # 6to4, Teredo, NAT64 and IPv4-compatible literals can carry a private IPv4 inside IPv6.
         # Fails on interpreters without the CVE-2024-4032 ipaddress fix (they call 2002::/16 global).

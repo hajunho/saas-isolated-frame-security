@@ -221,6 +221,17 @@ def is_strictly_global_ip(ip_str: str) -> bool:
     )
 
 
+def _normalized_allowlist(entries: Optional[Iterable[str]], name: str) -> list[str]:
+    out = []
+    for raw in entries or ():
+        entry = (raw or "").strip().lower().strip(".")
+        if not entry:
+            # e.g. os.environ.get("X", "").split(",") == [""]: a config error, not "allow any host"
+            raise ValueError(f"{name} has an empty entry; refusing to treat it as an open allowlist.")
+        out.append(entry)
+    return out
+
+
 def validate_outbound_https_url(
     raw_url: str,
     allowed_exact_hosts: Optional[Iterable[str]] = None,
@@ -246,15 +257,13 @@ def validate_outbound_https_url(
     if not host or "." not in host or host == "localhost" or host.endswith(_BLOCKED_HOST_SUFFIXES):
         raise ValueError("Blocked internal or invalid hostname.")
 
-    exact_set = {h.lower().rstrip(".") for h in (allowed_exact_hosts or ())}
+    exact_set = set(_normalized_allowlist(allowed_exact_hosts, "allowed_exact_hosts"))
     # A suffix only matches at a label boundary: "example.com" allows
     # "hooks.example.com" but never "evilexample.com" (anyone can register that).
-    suffix_list = []
-    for sfx in allowed_host_suffixes or ():
-        sfx = sfx.strip().lower().strip(".")
-        if sfx:
-            suffix_list.append("." + sfx)
-    if exact_set or suffix_list:
+    suffix_list = ["." + sfx for sfx in _normalized_allowlist(allowed_host_suffixes, "allowed_host_suffixes")]
+    # Passing an allowlist at all -- even an empty one -- means "only these hosts". Deciding by
+    # the normalised contents instead let entries such as "." switch the allowlist off.
+    if allowed_exact_hosts is not None or allowed_host_suffixes is not None:
         host_ok = (host in exact_set) or any(
             host.endswith(sfx) and len(host) > len(sfx) for sfx in suffix_list
         )

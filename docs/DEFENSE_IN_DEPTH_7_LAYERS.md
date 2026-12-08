@@ -94,7 +94,7 @@ Docker를 사용하는 Linux 서버에서 흔히 놓치는 함정은 **Docker가
    - ③ DNS 조회된 **모든** A/AAAA 레코드가 RFC1918·루프백·링크로컬(`169.254.169.254`)·CGNAT(`100.64/10`)·IPv6 ULA·IPv4-mapped IPv6(`::ffff:127.0.0.1`)가 아닌 **엄격 공인 IP**인지 확인
    - ④ 검증된 `(host -> pinned_ip)`를 소켓 레벨에 고정(**DNS Pinning**)해 TOCTOU DNS Rebinding 차단
    - ⑤ `allow_redirects=False` 강제 (302 리다이렉트를 이용한 내부망 우회 차단)
-   - **접미사 허용 목록은 라벨 경계(`.`)에서만 일치시키세요**: `host.endswith("example.com")`은 누구나 등록할 수 있는 `evilexample.com`도 통과시킵니다. 접미사 앞에 `.`을 붙여 비교하고, 최상위(apex) 도메인은 정확 일치 목록으로 따로 허용합니다.
+   - **접미사 허용 목록은 라벨 경계(`.`)에서만 일치시키세요**: `host.endswith("example.com")`은 누구나 등록할 수 있는 `evilexample.com`도 통과시킵니다. 접미사 앞에 `.`을 붙여 비교하고, 최상위(apex) 도메인은 정확 일치 목록으로 따로 허용합니다. 허용 목록을 켤지는 **목록을 넘겼는지**로 정하세요. 정규화한 결과가 비었는지로 정하면 `"."`나 공백 항목, 환경 변수가 없을 때 `"".split(",")`이 만드는 `[""]` 하나가 허용 목록 전체를 꺼 버립니다(fail-open). 빈 항목은 설정 오류로 보고 거절합니다.
    - **IP 판정은 런타임 패치 수준에 달려 있습니다**: Python `ipaddress`는 CVE-2024-4032 수정 전까지 6to4(`2002::/16`) 같은 IPv6 전환 대역을 공인 주소로 판정했습니다. 레퍼런스 테스트 `test_transition_addresses_embedding_private_ipv4_rejected`는 패치되지 않은 인터프리터에서 실패하므로 배포 런타임 점검용으로도 쓸 수 있습니다.
 
 ### Layer 7 · 컨테이너 최소 권한 & 배포 자동 보안 회귀 게이트
