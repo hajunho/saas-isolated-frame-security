@@ -30,33 +30,38 @@ function bodyError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-function readJsonBody(req, limitBytes = 16_384) {
+function readJsonBody(req, limitBytes = 16_384, drainCapBytes = 1_048_576) {
   return new Promise((resolve, reject) => {
-    if (Number(req.headers['content-length']) > limitBytes) {
-      reject(bodyError(413, 'Payload too large'));
-      return;
-    }
     let total = 0;
+    let tooLarge = Number(req.headers['content-length']) > limitBytes;
     const chunks = [];
-    const onData = (chunk) => {
+    req.on('data', (chunk) => {
       total += chunk.length;
-      if (total > limitBytes) {
-        // Stop reading instead of destroying the socket, so the client still gets a 413.
-        req.off('data', onData);
-        req.pause();
+      if (total > limitBytes) tooLarge = true;
+      if (!tooLarge) {
+        chunks.push(chunk);
+        return;
+      }
+      // Lingering drain (as nginx does): read and discard the rest so the client can finish
+      // sending and then read the 413. Closing with unread data makes the kernel send a TCP
+      // RST, and the client may see ECONNRESET instead of the status. Never drain more than
+      // drainCapBytes.
+      chunks.length = 0;
+      if (total > drainCapBytes) req.destroy();
+    });
+    req.on('end', () => {
+      if (tooLarge) {
         reject(bodyError(413, 'Payload too large'));
         return;
       }
-      chunks.push(chunk);
-    };
-    req.on('data', onData);
-    req.on('end', () => {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
       } catch {
         reject(bodyError(400, 'Invalid JSON'));
       }
     });
+    // Destroyed past the drain cap, or the client went away (no-op once settled)
+    req.on('close', () => reject(tooLarge ? bodyError(413, 'Payload too large') : bodyError(400, 'Request aborted')));
     req.on('error', reject);
   });
 }
@@ -250,7 +255,7 @@ const sandboxServer = http.createServer(async (req, res) => {
       const tooLarge = err.status === 413;
       res.writeHead(tooLarge ? 413 : 400, {
         'Content-Type': 'application/json',
-        ...(tooLarge ? { Connection: 'close' } : {}), // the rest of the body is never read
+        ...(tooLarge ? { Connection: 'close' } : {}), // body already drained; do not reuse the connection
       });
       res.end(JSON.stringify({ error: tooLarge ? 'body_too_large' : 'invalid_body' }));
       return;
