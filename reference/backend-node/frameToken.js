@@ -71,8 +71,18 @@ class ScopedFrameTokenService {
   /**
    * Verify and optionally consume (single-use) a frame token.
    * Always verify the HTTP `Origin` header matches `expectedSandboxOrigin` on sensitive POST endpoints.
+   *
+   * `expectedPurpose` and `expectedSandboxOrigin` are mandatory. Skipping a binding when the
+   * caller forgets to pass it (fail-open) would let a token minted for a low-risk form unlock
+   * a high-risk endpoint (confused deputy). Argument errors are thrown before anything is consumed.
    */
-  verifyAndConsume({ token, expectedPurpose, expectedSandboxOrigin, consume = true }) {
+  verifyAndConsume({ token, expectedPurpose, expectedSandboxOrigin, consume = true } = {}) {
+    if (typeof expectedPurpose !== 'string' || expectedPurpose.length === 0) {
+      throw new Error('expectedPurpose is required (fail-closed purpose binding).');
+    }
+    if (typeof expectedSandboxOrigin !== 'string' || expectedSandboxOrigin.length === 0) {
+      throw new Error('expectedSandboxOrigin is required (fail-closed origin binding).');
+    }
     this._sweepExpired();
 
     if (!token || typeof token !== 'string') {
@@ -91,10 +101,20 @@ class ScopedFrameTokenService {
       throw new Error('Invalid frame token signature.');
     }
 
+    let header;
     let payload;
     try {
+      header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
       payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     } catch {
+      throw new Error('Corrupted frame token payload.');
+    }
+    // Accept only the exact header issue() writes, so another HS256 token that happens to be
+    // signed with the same secret (e.g. a session JWT) can never pass as a frame token.
+    if (!header || header.alg !== 'HS256' || header.typ !== 'ZFT') {
+      throw new Error('Unexpected frame token type.');
+    }
+    if (!payload || typeof payload !== 'object') {
       throw new Error('Corrupted frame token payload.');
     }
 
@@ -102,14 +122,14 @@ class ScopedFrameTokenService {
     if (typeof payload.exp !== 'number' || nowSec > payload.exp) {
       throw new Error('Frame token has expired.');
     }
-    if (expectedPurpose && payload.pur !== expectedPurpose) {
-      throw new Error(`Frame token purpose mismatch: expected ${expectedPurpose}.`);
+    // Keep the expected purpose out of the message: callers often echo errors to clients.
+    if (payload.pur !== expectedPurpose) {
+      throw new Error('Frame token purpose mismatch.');
     }
-    const normalizedExpectedAud = expectedSandboxOrigin ? String(expectedSandboxOrigin).replace(/\/+$/, '') : null;
-    if (normalizedExpectedAud && payload.aud !== normalizedExpectedAud) {
+    if (payload.aud !== expectedSandboxOrigin.replace(/\/+$/, '')) {
       throw new Error('Frame token origin binding mismatch.');
     }
-    if (!payload.jti || this.consumedJtis.has(payload.jti)) {
+    if (typeof payload.jti !== 'string' || !payload.jti || this.consumedJtis.has(payload.jti)) {
       throw new Error('Frame token has already been used (replay rejected).');
     }
 

@@ -102,7 +102,7 @@ const parentHtml = `<!doctype html>
         frame.contentWindow.postMessage({ type: 'INIT_FRAME_TOKEN', token: pendingToken, nonce: handshakeNonce }, SANDBOX_ORIGIN);
         pendingToken = null;
         log('샌드박스 프레임 핸드셰이크 완료 (민감 입력값은 부모와 공유되지 않음)');
-      } else if (event.data?.type === 'SANDBOX_SUBMITTED') {
+      } else if (event.data?.type === 'SANDBOX_SUBMITTED' && event.data?.nonce === handshakeNonce) {
         log('✅ 제출 완료 이벤트 수신 (원문 미포함): ' + JSON.stringify(event.data.receipt));
       }
     });
@@ -205,7 +205,7 @@ const sandboxHtml = `<!doctype html>
       document.getElementById('secretNote').value = '';
       document.getElementById('msg').textContent = '제출 완료! 영수증 ID: ' + result.receiptId;
       // NEVER send raw sensitive fields back to parent — send receipt ID only!
-      window.parent.postMessage({ type: 'SANDBOX_SUBMITTED', receipt: { receiptId: result.receiptId } }, PARENT_ORIGIN);
+      window.parent.postMessage({ type: 'SANDBOX_SUBMITTED', nonce, receipt: { receiptId: result.receiptId } }, PARENT_ORIGIN);
     });
   </script>
 </body>
@@ -231,22 +231,33 @@ const sandboxServer = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: 'Forbidden origin' }));
       return;
     }
+    let verified;
     try {
       const token = req.headers['x-frame-token'];
-      const verified = tokenService.verifyAndConsume({
+      verified = tokenService.verifyAndConsume({
         token: typeof token === 'string' ? token : '',
         expectedPurpose: 'sensitive_support_ticket',
         expectedSandboxOrigin: SANDBOX_ORIGIN,
         consume: true,
       });
-      await readJsonBody(req);
-      const receiptId = 'TKT-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, receiptId, userId: verified.userId }));
     } catch (err) {
+      // Keep the precise reason (expired / replayed / wrong purpose) in the server log only;
+      // echoing it turns the endpoint into an oracle for whoever holds a stolen token.
+      console.warn('[Sandbox Frame] frame token rejected:', err.message);
       res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: err.message }));
+      res.end(JSON.stringify({ error: 'invalid_frame_token' }));
+      return;
     }
+    try {
+      await readJsonBody(req);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_body' }));
+      return;
+    }
+    const receiptId = 'TKT-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, receiptId, userId: verified.userId }));
     return;
   }
   res.writeHead(404);
