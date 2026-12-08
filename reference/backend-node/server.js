@@ -26,24 +26,35 @@ const tokenService = new ScopedFrameTokenService({
   defaultTtlSec: 300,
 });
 
+function bodyError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
 function readJsonBody(req, limitBytes = 16_384) {
   return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length']) > limitBytes) {
+      reject(bodyError(413, 'Payload too large'));
+      return;
+    }
     let total = 0;
     const chunks = [];
-    req.on('data', (chunk) => {
+    const onData = (chunk) => {
       total += chunk.length;
       if (total > limitBytes) {
-        reject(new Error('Payload too large'));
-        req.destroy();
+        // Stop reading instead of destroying the socket, so the client still gets a 413.
+        req.off('data', onData);
+        req.pause();
+        reject(bodyError(413, 'Payload too large'));
         return;
       }
       chunks.push(chunk);
-    });
+    };
+    req.on('data', onData);
     req.on('end', () => {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
       } catch {
-        reject(new Error('Invalid JSON'));
+        reject(bodyError(400, 'Invalid JSON'));
       }
     });
     req.on('error', reject);
@@ -231,6 +242,19 @@ const sandboxServer = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: 'Forbidden origin' }));
       return;
     }
+    // Read and validate the body BEFORE consuming the single-use token: a malformed or
+    // oversized body must not burn the user's token (the retry would then get 401).
+    try {
+      await readJsonBody(req);
+    } catch (err) {
+      const tooLarge = err.status === 413;
+      res.writeHead(tooLarge ? 413 : 400, {
+        'Content-Type': 'application/json',
+        ...(tooLarge ? { Connection: 'close' } : {}), // the rest of the body is never read
+      });
+      res.end(JSON.stringify({ error: tooLarge ? 'body_too_large' : 'invalid_body' }));
+      return;
+    }
     let verified;
     try {
       const token = req.headers['x-frame-token'];
@@ -246,13 +270,6 @@ const sandboxServer = http.createServer(async (req, res) => {
       console.warn('[Sandbox Frame] frame token rejected:', err.message);
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_frame_token' }));
-      return;
-    }
-    try {
-      await readJsonBody(req);
-    } catch {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid_body' }));
       return;
     }
     const receiptId = 'TKT-' + crypto.randomBytes(4).toString('hex').toUpperCase();
