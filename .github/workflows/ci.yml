@@ -20,6 +20,7 @@ jobs:
         run: |
           node --check reference/backend-node/server.js
           node --check reference/backend-node/frameToken.js
+          node --check reference/frontend-react/IsolatedSecureFrame.check.js
 
   test-reference-python:
     runs-on: ubuntu-latest

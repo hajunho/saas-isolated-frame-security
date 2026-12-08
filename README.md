@@ -88,7 +88,7 @@ node reference/backend-node/server.js
 | [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 |
 | [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 |
 | [reference/backend-python-fastapi/security_gateway.py](reference/backend-python-fastapi/security_gateway.py) | **Python 무의존성 7계층 방어 레퍼런스 (Strict JWS · Zero-Pickle HMAC JSON · Safe XML · 5중 SSRF · Pure ASGI 게이트웨이 + 단위 테스트)** |
-| [reference/frontend-react/IsolatedSecureFrame.jsx](reference/frontend-react/IsolatedSecureFrame.jsx) | React 부모 앱 `<IsolatedSecureFrame />` 래퍼 컴포넌트 |
+| [reference/frontend-react/IsolatedSecureFrame.jsx](reference/frontend-react/IsolatedSecureFrame.jsx) | React 부모 앱 `<IsolatedSecureFrame />` 래퍼 컴포넌트 (선택: jsdom 동작 확인 [IsolatedSecureFrame.check.js](reference/frontend-react/IsolatedSecureFrame.check.js)) |
 | [reference/frontend-react/SandboxFormBridge.js](reference/frontend-react/SandboxFormBridge.js) | 격리 프레임 내부용 `postMessage` 엄격 출처 검증 브릿지 |
 | [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
 | [docs/DEFENSE_IN_DEPTH_7_LAYERS.md](docs/DEFENSE_IN_DEPTH_7_LAYERS.md) | **7계층 SaaS 심층 방어 · 실시간 봇/스캐너/SSRF/CWE-502 대응 · 15분 IR 플레이북 총정리** |
