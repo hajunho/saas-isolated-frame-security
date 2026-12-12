@@ -811,3 +811,122 @@ class SecurityGatewayEvaluator:
         elif path.startswith("/api/"):
             out["Cache-Control"] = "no-store"
         return out
+
+
+# ---------------------------------------------------------------------------
+# 6. Multi-Worker Zero-Pickle JWT jti Revocation, __Host- Cookies & Safe Redirects
+# ---------------------------------------------------------------------------
+class SignedJtiRevocationStore:
+    """Multi-worker, zero-pickle HMAC-SHA256 signed JSON denylist for stateless JWT revocation (ASVS V7.4/V9.2)."""
+
+    def __init__(
+        self,
+        secret: str,
+        store_path: str,
+        max_entries: int = 20_000,
+        now_fn: Callable[[], float] = time.time,
+    ) -> None:
+        self._store = SignedJsonStore(secret, domain_prefix=b"jti1:")
+        self._path = store_path
+        self._max = max(16, int(max_entries))
+        self._now = now_fn
+        self._lock = threading.Lock()
+        self._entries: dict[str, float] = {}
+        self._mtime: float = -1.0
+
+    def _sync_from_disk_locked(self, now: float) -> None:
+        try:
+            st = os.stat(self._path)
+        except OSError:
+            return
+        if st.st_mtime <= self._mtime:
+            return
+        data = self._store.read_file(self._path)
+        if not isinstance(data, dict):
+            return
+        for k, v in data.items():
+            if isinstance(k, str) and isinstance(v, (int, float)) and float(v) > now:
+                self._entries[k] = float(v)
+        for k in [k for k, exp in list(self._entries.items()) if exp <= now]:
+            self._entries.pop(k, None)
+        self._mtime = st.st_mtime
+
+    def revoke(self, jti: str, exp_ts: float) -> bool:
+        key = (jti or "").strip()
+        if not key or len(key) > 128:
+            return False
+        now = self._now()
+        until = max(now + 60.0, float(exp_ts))
+        with self._lock:
+            self._sync_from_disk_locked(now)
+            self._entries[key] = until
+            for k in [k for k, exp in list(self._entries.items()) if exp <= now]:
+                self._entries.pop(k, None)
+            if len(self._entries) > self._max:
+                drop_n = len(self._entries) - self._max
+                for k, _ in sorted(self._entries.items(), key=lambda kv: kv[1])[:drop_n]:
+                    self._entries.pop(k, None)
+            self._store.write_file(self._path, dict(self._entries))
+            try:
+                self._mtime = os.stat(self._path).st_mtime
+            except OSError:
+                pass
+        return True
+
+    def is_revoked(self, jti: Optional[str]) -> bool:
+        key = (jti or "").strip()
+        if not key:
+            return False
+        now = self._now()
+        with self._lock:
+            self._sync_from_disk_locked(now)
+            exp = self._entries.get(key)
+            if exp is None:
+                return False
+            if exp <= now:
+                self._entries.pop(key, None)
+                return False
+            return True
+
+
+_COOKIE_TOKEN_RX = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def build_host_cookie_header(
+    base_name: str,
+    value: str,
+    max_age: int = 86400,
+    is_https: bool = True,
+    samesite: str = "Lax",
+) -> str:
+    """Build an RFC 6265bis __Host- cookie header (Secure, HttpOnly, Path=/, no Domain) to defeat cookie tossing."""
+    if not _COOKIE_TOKEN_RX.fullmatch(base_name or ""):
+        raise ValueError("Invalid cookie base name.")
+    if any(c in (value or "") for c in ("\r", "\n", ";", "\x00")):
+        raise ValueError("Cookie value contains forbidden characters.")
+    ss = samesite if samesite in ("Strict", "Lax", "None") else "Lax"
+    name = f"__Host-{base_name}" if is_https else base_name
+    parts = [f"{name}={value}", f"Max-Age={max(0, int(max_age))}", "Path=/", "HttpOnly", f"SameSite={ss}"]
+    if is_https:
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def read_host_cookie(cookies: Mapping[str, str], base_name: str) -> str:
+    """Read __Host-<name> first so a tossed sibling-subdomain cookie can never shadow a host-locked cookie."""
+    return cookies.get(f"__Host-{base_name}") or cookies.get(base_name) or ""
+
+
+def safe_internal_redirect(raw_target: str, fallback: str = "/") -> str:
+    """Validate relative internal redirect paths against CWE-601 Open Redirect and header injection."""
+    target = (raw_target or "").strip()
+    if not target or len(target) > 512:
+        return fallback
+    if any(c in target for c in ("\r", "\n", "\x00", "\\")):
+        return fallback
+    if not target.startswith("/") or target.startswith("//"):
+        return fallback
+    parsed = urlsplit(target)
+    if parsed.scheme or parsed.netloc:
+        return fallback
+    return target

@@ -11,10 +11,14 @@ import unittest
 from security_gateway import (
     SecurityGatewayEvaluator,
     SignedJsonStore,
+    SignedJtiRevocationStore,
     audit_html_external_sri,
+    build_host_cookie_header,
     compute_sri_hash,
     detect_browser_client_hints_incoherence,
     is_strictly_global_ip,
+    read_host_cookie,
+    safe_internal_redirect,
     safe_xml_fromstring,
     validate_outbound_https_url,
     validate_strict_jws_structure,
@@ -84,6 +88,51 @@ class TestSubresourceIntegrityAudit(unittest.TestCase):
         weak_html = '<link rel="stylesheet" href="https://cdn.example.net/a.css" integrity="sha256-AAAA" crossorigin="anonymous">'
         findings_w = audit_html_external_sri(weak_html)
         self.assertEqual(len(findings_w), 1)
+
+
+class TestSessionRevocationCookiesAndRedirects(unittest.TestCase):
+    def test_multi_worker_signed_jti_revocation_and_expiry(self) -> None:
+        clock = [1_700_000_000.0]
+        secret = "unit-test-jti-revocation-secret-32b"
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "revoked_jti.json")
+            worker1 = SignedJtiRevocationStore(secret, fp, now_fn=lambda: clock[0])
+            worker2 = SignedJtiRevocationStore(secret, fp, now_fn=lambda: clock[0])
+            self.assertFalse(worker1.is_revoked("jti-abc"))
+            self.assertTrue(worker1.revoke("jti-abc", clock[0] + 300.0))
+            # Worker 2 sees the revocation immediately via signed shared file
+            self.assertTrue(worker2.is_revoked("jti-abc"))
+            self.assertFalse(worker2.is_revoked("jti-other"))
+            # After expiration, entry is automatically pruned
+            clock[0] += 305.0
+            self.assertFalse(worker2.is_revoked("jti-abc"))
+
+    def test_host_cookie_prefix_and_tossing_priority(self) -> None:
+        hdr = build_host_cookie_header("session_id", "tok123", max_age=3600, is_https=True, samesite="Lax")
+        self.assertTrue(hdr.startswith("__Host-session_id=tok123;"))
+        self.assertIn("Secure", hdr)
+        self.assertIn("HttpOnly", hdr)
+        self.assertIn("Path=/", hdr)
+        self.assertNotIn("Domain=", hdr)
+        # __Host- cookie always wins over a tossed legacy cookie
+        self.assertEqual(
+            read_host_cookie({"session_id": "tossed-attacker", "__Host-session_id": "legit-host"}, "session_id"),
+            "legit-host",
+        )
+        with self.assertRaises(ValueError):
+            build_host_cookie_header("session_id", "bad\r\nSet-Cookie: x=1")
+
+    def test_safe_internal_redirect_blocks_open_redirects(self) -> None:
+        for bad in (
+            "//evil.example.net",
+            "/\\evil.example.net",
+            "https://evil.example.net/login",
+            "javascript:alert(1)",
+            "/ok\r\nLocation: https://evil.example.net",
+            "",
+        ):
+            self.assertEqual(safe_internal_redirect(bad), "/", bad)
+        self.assertEqual(safe_internal_redirect("/settings/profile?tab=security#2fa"), "/settings/profile?tab=security#2fa")
 
 
 class TestSignedJsonStoreCwe502(unittest.TestCase):
