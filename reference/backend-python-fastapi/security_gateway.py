@@ -365,6 +365,8 @@ class SecurityGatewayEvaluator:
     """Stateless + sliding-window L7 gateway checks suitable for Pure ASGI middleware."""
 
     FORBIDDEN_OVERRIDE_HEADERS = ("x-original-url", "x-rewrite-url", "x-override-url")
+    FORBIDDEN_METHOD_OVERRIDE_HEADERS = ("x-http-method-override", "x-method-override", "x-http-method")
+    ALLOWED_HTTP_METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
 
     def __init__(
         self,
@@ -382,7 +384,11 @@ class SecurityGatewayEvaluator:
         path_decode_delimiters: bool = True,
         max_tracked_bans: Optional[int] = None,
         reject_override_headers: bool = True,
+        reject_method_override_headers: bool = True,
         validate_forwarded_host: bool = True,
+        allowed_methods: Optional[Iterable[str]] = None,
+        max_header_count: int = 100,
+        max_header_bytes: int = 16_384,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
@@ -403,7 +409,15 @@ class SecurityGatewayEvaluator:
         self.ban_overflows = 0
         self.path_decode_delimiters = path_decode_delimiters  # see path_has_traversal()
         self.reject_override_headers = reject_override_headers
+        self.reject_method_override_headers = reject_method_override_headers
         self.validate_forwarded_host = validate_forwarded_host
+        self.allowed_methods = (
+            frozenset(m.upper() for m in allowed_methods)
+            if allowed_methods is not None
+            else self.ALLOWED_HTTP_METHODS
+        )
+        self.max_header_count = max(8, int(max_header_count))
+        self.max_header_bytes = max(512, int(max_header_bytes))
         self._now = now_fn
         self._lock = threading.Lock()
         self._ip_hits: dict[str, list[float]] = {}
@@ -510,25 +524,81 @@ class SecurityGatewayEvaluator:
         method: str,
         path: str,
         query_string: str,
-        headers: Mapping[str, str],
+        headers: Mapping[str, str] | Sequence[tuple[bytes | str, bytes | str]],
         client_ip: str,
     ) -> GatewayDecision:
-        """Check one request. `path` should be the raw, still percent-encoded path (ASGI
-        `scope["raw_path"].decode("latin-1")`): the traversal check decodes it itself, and
-        scanner patterns are matched both as sent and decoded."""
-        hdrs = {k.lower(): v for k, v in headers.items()}
+        """Check one request.
+
+        `path` should be the raw, still percent-encoded path (ASGI
+        `scope["raw_path"].decode("latin-1")`). `headers` may be a mapping OR raw ASGI
+        `(name, value)` pairs; passing raw pairs additionally enables duplicate-Host,
+        conflicting Content-Length / Transfer-Encoding (CL.TE / TE.CL), CRLF/NUL, and
+        header-bomb detection.
+        """
+        method_u = (method or "GET").upper()
         now = self._now()
 
-        # 1) Trusted Host & X-Forwarded-Host Header Validation (421 Misdirected Request)
-        raw_host = (hdrs.get("host") or "").strip().lower()
+        # 0) Unsafe HTTP Method Guard (TRACE/TRACK/CONNECT/non-standard -> 405)
+        if method_u not in self.allowed_methods:
+            return GatewayDecision(False, 405, "method_not_allowed")
+
+        # Normalize headers (preserving duplicates when raw ASGI header pairs are passed)
+        raw_pairs: list[tuple[str, str]] = []
+        if isinstance(headers, Mapping):
+            for k, v in headers.items():
+                raw_pairs.append((str(k), str(v)))
+        else:
+            for k, v in headers:
+                ks = k.decode("latin-1") if isinstance(k, (bytes, bytearray)) else str(k)
+                vs = v.decode("latin-1") if isinstance(v, (bytes, bytearray)) else str(v)
+                raw_pairs.append((ks, vs))
+
+        # 0b) Header-Bomb (431) & Raw Smuggling / CRLF / Duplicate-Host / CL.TE Guard (400)
+        if len(raw_pairs) > self.max_header_count:
+            return GatewayDecision(False, 431, "header_count_limit_exceeded")
+
+        hdrs: dict[str, str] = {}
+        host_vals: list[str] = []
+        xfh_vals: list[str] = []
+        cl_vals: list[str] = []
+        has_te = False
+        for k_raw, v_raw in raw_pairs:
+            if len(k_raw) + len(v_raw) > self.max_header_bytes:
+                return GatewayDecision(False, 431, "header_size_limit_exceeded")
+            if any(c in k_raw for c in ("\r", "\n", "\x00")) or any(c in v_raw for c in ("\r", "\n", "\x00")):
+                return GatewayDecision(False, 400, "header_crlf_or_nul_injection")
+            kl = k_raw.lower()
+            if kl == "host":
+                host_vals.append(v_raw.strip().lower())
+            elif kl == "x-forwarded-host":
+                xfh_vals.append(v_raw.strip().lower())
+            elif kl == "content-length":
+                cl_s = v_raw.strip()
+                if not cl_s.isdigit():
+                    return GatewayDecision(False, 400, "malformed_content_length")
+                cl_vals.append(cl_s)
+            elif kl == "transfer-encoding" and v_raw.strip():
+                has_te = True
+            if self.reject_override_headers and kl in self.FORBIDDEN_OVERRIDE_HEADERS and v_raw.strip():
+                return GatewayDecision(False, 400, "forbidden_routing_override_header")
+            if self.reject_method_override_headers and kl in self.FORBIDDEN_METHOD_OVERRIDE_HEADERS and v_raw.strip():
+                return GatewayDecision(False, 400, "forbidden_method_override_header")
+            hdrs[kl] = v_raw
+
+        if len(host_vals) > 1:
+            return GatewayDecision(False, 400, "duplicate_host_header")
+        if (has_te and cl_vals) or (len(cl_vals) > 1 and len(set(cl_vals)) > 1):
+            return GatewayDecision(False, 400, "http_request_smuggling_cl_te")
+
+        # 1) Trusted Host & Multi-Value X-Forwarded-Host Header Validation (421 Misdirected Request)
+        raw_host = host_vals[0] if host_vals else ""
         norm_host = raw_host.split(":", 1)[0] if not raw_host.startswith("[") else raw_host.split("]", 1)[0] + "]"
         if norm_host and norm_host not in self.allowed_hosts:
             return GatewayDecision(False, 421, "untrusted_host")
         if self.validate_forwarded_host:
-            raw_xfh = (hdrs.get("x-forwarded-host") or "").strip().lower()
-            if raw_xfh:
-                # Reject spoofed or comma-appended X-Forwarded-Host values used in Web Cache Poisoning
-                # and password-reset link hijacking.
+            for raw_xfh in xfh_vals:
+                if not raw_xfh:
+                    continue
                 for part in raw_xfh.split(","):
                     item = part.strip()
                     if not item:
@@ -536,13 +606,6 @@ class SecurityGatewayEvaluator:
                     norm_xfh = item.split(":", 1)[0] if not item.startswith("[") else item.split("]", 1)[0] + "]"
                     if norm_xfh not in self.allowed_hosts:
                         return GatewayDecision(False, 421, "untrusted_forwarded_host")
-
-        # 1b) Unkeyed Routing-Override Header Guard (400 Bad Request)
-        # Blocks ACL bypass and Web Cache Poisoning via X-Original-URL / X-Rewrite-URL / X-Override-URL.
-        if self.reject_override_headers:
-            for ov_hdr in self.FORBIDDEN_OVERRIDE_HEADERS:
-                if (hdrs.get(ov_hdr) or "").strip():
-                    return GatewayDecision(False, 400, "forbidden_routing_override_header")
 
         # 2) URI / Query length, Null-byte & Path Traversal Guard (400 Bad Request)
         if (

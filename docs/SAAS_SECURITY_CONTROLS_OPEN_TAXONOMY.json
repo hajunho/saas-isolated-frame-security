@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "license": "MIT",
   "updated": "2026-12-12",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -152,6 +152,34 @@
       "kisa_ismsp": "2.10.4",
       "nist_csf": "PR.AA-05",
       "verification": "Send cross-origin POST with untrusted Origin header; assert HTTP 403.",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L3-07",
+      "layer": "L3",
+      "name": "Raw ASGI HTTP Request Smuggling (Duplicate Host, CL.TE/TE.CL, CRLF/NUL) & Header-Bomb Guard",
+      "threat_vector": "Proxy-to-ASGI parser differentials (CVE-2025-43859 class), duplicate Host desync, simultaneous Content-Length + Transfer-Encoding smuggling, header CRLF/NUL injection, and excessive header count/size DoS",
+      "implementation_pattern": "Run patched HTTP parsers (e.g., h11>=0.16.0) and inspect raw ASGI scope['headers'] in a single pass: reject duplicate Host, simultaneous CL+TE, conflicting/non-digit CL, or CR/LF/NUL with HTTP 400, and reject header count (>100) or single header (>16KB) with HTTP 431.",
+      "owasp": "A01:2025 Broken Access Control",
+      "cwe": ["CWE-444", "CWE-113", "CWE-400"],
+      "asvs_v5": "V4.1",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "PR.PS-05",
+      "verification": "Send raw socket duplicate-Host and CL+TE requests plus >100 headers; assert HTTP 400 and 431.",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L3-08",
+      "layer": "L3",
+      "name": "HTTP Method-Tunneling Override Header (400) & Unsafe Verb (TRACE/TRACK/CONNECT 405) Guard",
+      "threat_vector": "Proxy ACL bypass via X-HTTP-Method-Override / X-Method-Override / X-HTTP-Method and Cross-Site Tracing (XST) via TRACE/TRACK",
+      "implementation_pattern": "Reject any non-empty method-override header with HTTP 400 and enforce a strict allowlist of standard HTTP methods (GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS), returning HTTP 405 for TRACE, TRACK, CONNECT, or non-standard verbs.",
+      "owasp": "A01:2025 Broken Access Control",
+      "cwe": ["CWE-436", "CWE-749"],
+      "asvs_v5": "V4.1",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "PR.PS-01",
+      "verification": "Probe X-HTTP-Method-Override: DELETE (assert 400) and TRACE / (assert 405).",
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {

@@ -35,7 +35,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 ---
 
 ## 5. 백엔드 · API · 역직렬화 · SSRF · 호스트 스캐너 방어 점검 (7계층 심층 방어)
-- [ ] **Trusted Proxy & Host/Override Header 검증**: 리버스 프록시가 공식 CDN CIDR만 `trusted_proxies`로 신뢰하고 `X-Real-IP`를 매 요청 덮어씌우며, 앱 게이트웨이가 비인가 `Host` 및 `X-Forwarded-Host`(콤마 주입 포함)를 `421`, 라우팅 오버라이드 헤더(`X-Original-URL`, `X-Rewrite-URL`, `X-Override-URL`)를 `400`으로 거부한다. ([2026 위협 매트릭스](MODERN_2026_THREAT_MATRIX.md))
+- [ ] **Trusted Proxy & Host/Override Header 검증**: 리버스 프록시가 공식 CDN CIDR만 `trusted_proxies`로 신뢰하고 `X-Real-IP`를 매 요청 덮어씌우며, 앱 게이트웨이가 비인가 `Host` 및 `X-Forwarded-Host`(콤마 주입 포함)를 `421`, 라우팅·메서드 오버라이드 헤더(`X-Original-URL`, `X-Rewrite-URL`, `X-Override-URL`, `X-HTTP-Method-Override`, `X-Method-Override`)와 요청 밀수(중복 `Host`, `CL`+`TE` 동시 전송, CRLF/NUL)를 `400`, 비표준 `TRACE`/`TRACK`을 `405`, 헤더 폭탄을 `431`로 거부한다. ([2026 위협 매트릭스](MODERN_2026_THREAT_MATRIX.md))
 - [ ] **Strict 3-Segment JWS & 제어면 인증**: 미유지보수 JWT 라이브러리(`python-jose` 등)를 제거하고 5-세그먼트 JWE 폭탄(`CVE-2024-33664`)·`alg: none`을 사전 차단하며, Kill-Switch·정책 변경·통계 API에 무인증 기본 폴백이 전혀 없다.
 - [ ] **Zero-Pickle (CWE-502)**: 워커·캐시 직렬화에서 `pickle`을 완전히 제거하고 `HMAC-SHA256` 서명 JSON(`hmac.compare_digest` + 원자적 교체)을 사용하며 CI AST 검사로 재도입을 차단한다.
 - [ ] **XXE & 5중 아웃바운드 SSRF 방어**: 외부 XML 파서에서 `<!DOCTYPE`/`<!ENTITY`를 차단하고, 웹훅·Web Push 아웃바운드 요청에 `https://`+`443`+도메인 화이트리스트+공인 IP 검증+소켓 DNS Pinning+`allow_redirects=False`를 적용한다.

@@ -217,6 +217,80 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
         )
         self.assertTrue(ok.allowed)
 
+    def test_http_smuggling_raw_asgi_headers_400_and_431(self) -> None:
+        # Duplicate Host headers -> 400
+        d_dup = self.gw.evaluate(
+            "GET", "/", "",
+            [(b"host", b"app.example.com"), (b"host", b"evil.example.net")],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_dup.status_code, d_dup.reason), (400, "duplicate_host_header"))
+
+        # Simultaneous Content-Length + Transfer-Encoding (CL.TE) -> 400
+        d_clte = self.gw.evaluate(
+            "POST", "/api/items", "",
+            [(b"host", b"app.example.com"), (b"content-length", b"12"), (b"transfer-encoding", b"chunked")],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_clte.status_code, d_clte.reason), (400, "http_request_smuggling_cl_te"))
+
+        # Conflicting multiple Content-Length headers -> 400
+        d_cl2 = self.gw.evaluate(
+            "POST", "/api/items", "",
+            [(b"host", b"app.example.com"), (b"content-length", b"4"), (b"content-length", b"8")],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_cl2.status_code, d_cl2.reason), (400, "http_request_smuggling_cl_te"))
+
+        # Non-digit Content-Length -> 400
+        d_cl_bad = self.gw.evaluate(
+            "POST", "/api/items", "",
+            [(b"host", b"app.example.com"), (b"content-length", b"12, 12")],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_cl_bad.status_code, d_cl_bad.reason), (400, "malformed_content_length"))
+
+        # CRLF / NUL inside header value -> 400
+        d_crlf = self.gw.evaluate(
+            "GET", "/", "",
+            [(b"host", b"app.example.com"), (b"x-custom", b"ok\r\nX-Injected: 1")],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_crlf.status_code, d_crlf.reason), (400, "header_crlf_or_nul_injection"))
+
+        # Duplicate X-Forwarded-Host headers with one poisoned -> 421
+        d_xfh2 = self.gw.evaluate(
+            "GET", "/", "",
+            [(b"host", b"app.example.com"), (b"x-forwarded-host", b"app.example.com"), (b"x-forwarded-host", b"evil.example.net")],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_xfh2.status_code, d_xfh2.reason), (421, "untrusted_forwarded_host"))
+
+        # Header count bomb (>100) and single header size bomb (>16KB) -> 431
+        too_many = [(b"host", b"app.example.com")] + [(f"x-h-{i}".encode(), b"1") for i in range(105)]
+        d_cnt = self.gw.evaluate("GET", "/", "", too_many, "203.0.113.10")
+        self.assertEqual((d_cnt.status_code, d_cnt.reason), (431, "header_count_limit_exceeded"))
+
+        d_big = self.gw.evaluate(
+            "GET", "/", "",
+            [(b"host", b"app.example.com"), (b"x-huge", b"A" * 17_000)],
+            "203.0.113.10",
+        )
+        self.assertEqual((d_big.status_code, d_big.reason), (431, "header_size_limit_exceeded"))
+
+    def test_method_override_headers_400_and_unsafe_verbs_405(self) -> None:
+        for hdr_name in ("X-HTTP-Method-Override", "X-Method-Override", "X-HTTP-Method"):
+            d = self.gw.evaluate(
+                "POST", "/api/account", "",
+                {"Host": "app.example.com", "Origin": "https://app.example.com", hdr_name: "DELETE"},
+                "203.0.113.10",
+            )
+            self.assertEqual((d.status_code, d.reason), (400, "forbidden_method_override_header"), hdr_name)
+
+        for bad_verb in ("TRACE", "TRACK", "CONNECT", "DEBUG", "PROPFIND"):
+            d = self.gw.evaluate(bad_verb, "/", "", {"Host": "app.example.com"}, "203.0.113.10")
+            self.assertEqual((d.status_code, d.reason), (405, "method_not_allowed"), bad_verb)
+
     def test_path_traversal_and_null_byte_400(self) -> None:
         d1 = self.gw.evaluate("GET", "/static/%2e%2e/secret", "", {"Host": "app.example.com"}, "203.0.113.10")
         d2 = self.gw.evaluate("GET", "/search", "q=a\x00b", {"Host": "app.example.com"}, "203.0.113.10")
