@@ -1,0 +1,51 @@
+# 2025–2026 Modern SaaS Threat Matrix & Defense Engineering Guide
+
+> **최신 SaaS 공격 벡터(2025–2026)와 실전 방어 설계 매트릭스**
+>
+> 본 문서는 2025–2026년 실제 클라우드 SaaS 운영 환경에서 집중 관측되는 고도화 공격 기법(HTTP 요청 밀수·비키 헤더 캐시 포이즈닝, Fetch Metadata XS-Leaks, OWASP A01 통합 SSRF, 듀얼스택 IPv6/NAT64 방화벽 우회 및 CWE-770 밴 테이블 축출, 다중 인코딩 경로 탐색, 자율형 AI 에이전트 스캐너, 역직렬화 CWE-502 및 JWT 폭탄)과 이에 대한 **벤더 중립적(Vendor-Neutral) 방어 아키텍처·검증 기준**을 정리합니다.
+
+---
+
+## 1. 2025–2026 핵심 위협-방어 매트릭스 (Executive Matrix)
+
+| # | 위협 카테고리 (2025–2026) | 대표 공격 메커니즘 / 관련 표준·CVE | 핵심 방어 통제 (Defense Pattern) | 레퍼런스 구현 & 검증 |
+|---|---|---|---|---|
+| **T1** | **Unkeyed-Header Web Cache Poisoning & ACL Bypass** | CDN 캐시 키에 포함되지 않는 `X-Original-URL`, `X-Rewrite-URL`, `X-Override-URL`, 스푸핑·콤마 주입 `X-Forwarded-Host`를 이용해 관리자 경로 우회, 비밀번호 재설정 링크 탈취, 캐시 오염 유도 (CWE-444 / CWE-644) | 엣지 프록시 + 앱 Pure ASGI 게이트웨이 양단에서 라우팅 오버라이드 헤더 3종 즉시 `400 Bad Request` 거부, `X-Forwarded-Host` 콤마 분리 전 항목 `allowed_hosts` 대조 후 불일치 시 `421 Misdirected Request` 반환 | [security_gateway.py](../reference/backend-python-fastapi/security_gateway.py) (`evaluate()`) |
+| **T2** | **HTTP Request Smuggling & Proxy Parser Differentials** | 앞단 프록시와 백엔드 서버 간 `Content-Length` / `Transfer-Encoding` 파싱 불일치(예: 2026년 Netty `CVE-2026-42585`, Squid `CVE-2026-61642` 계열)로 타 사용자 세션·응답 가로채기 (CWE-444) | 엄격한 단일 홉 정규화(HTTP/2-to-HTTP/1.1 다운그레이드 검증), 업스트림 스트리밍 바이트 상한(`413`) 강제, `Host`·`X-Forwarded-Host` 엄격 대조, 민감 엔드포인트 `Cache-Control: no-store, private` | [DEFENSE_IN_DEPTH_7_LAYERS.md](DEFENSE_IN_DEPTH_7_LAYERS.md) |
+| **T3** | **Cross-Site Request Forgery & XS-Leaks via Fetch Metadata** | `GET`·`HEAD` 포함 교차 출처 타이밍·상태 프로빙, `<form>`·`<img>`·`<script>` 기반 사이드채널 정보 유출, WebSocket CSWSH (CWE-352 / CWE-346) | 모든 HTTP 메서드에 대해 민감 경로(`/api/admin/*`, `/api/auth/*`, 폼 제출 API)에 `Sec-Fetch-Site: cross-site` 즉시 `403` 차단 + 캐시 분리 헤더 `Vary: Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site` 강제 | [fetch_metadata.py](../reference/backend-python-fastapi/fetch_metadata.py), [FETCH_METADATA_ISOLATION.md](FETCH_METADATA_ISOLATION.md) |
+| **T4** | **OWASP Top 10 (2025/2026) A01 Convergence: Broken Access Control + SSRF** | OWASP Top 10 최신판에서 SSRF가 A01(접근 통제 실패)으로 통합. 웹훅·Web Push·메타데이터 수집 경로를 통해 `169.254.169.254`, 내부망, IPv4-mapped IPv6(`::ffff:127.0.0.1`), 6to4(`2002::/16`), NAT64(`64:ff9b::/96`), 302 리다이렉트 피벗, TOCTOU DNS Rebinding 악용 (CWE-918) | 5중 아웃바운드 검증: ① `https://` + 포트 `443` + 자격증명 금지 ② 라벨 경계(`.`) 기반 허용 도메인(빈 목록 fail-closed) ③ 모든 A/AAAA 응답의 엄격 공인 IP 검증(런타임 CVE-2024-4032 패치 검증 포함) ④ 소켓 DNS Pinning ⑤ `allow_redirects=False` | [security_gateway.py](../reference/backend-python-fastapi/security_gateway.py) (`validate_outbound_https_url()`) |
+| **T5** | **Dual-Stack IPv6 / NAT64 Ban Key Collision & CWE-770 Ban Table Eviction** | ① 듀얼스택 `[::]` 환경의 `::ffff:a.b.c.d` 및 NAT64 `64:ff9b::/96` 문자열 분할 버그로 전체 IPv4 사용자 자가 DoS ② IPv6 `/64`·`/48` 대량 주소 회전으로 인메모리 추적 테이블 메모리 고갈(CWE-770) 및 오래된 차단 강제 축출(Ban Eviction) | ① IP 파서 기반 정규화(포트·대괄호·Zone ID 제거, `::ffff:`·NAT64 언래핑, 해석 불가 값은 단일 센티널 키) ② IP 차단과 서브넷 차단 만료 독립 판정 ③ 최대 키 수 상한 적용하되 **유효한 활성 차단은 절대 축출하지 않고** 초과 시 `ban_overflows` 경보 발행 후 엣지 WAF 연동 | [security_gateway.py](../reference/backend-python-fastapi/security_gateway.py) (`_parse_client_ip()`, `_ban()`) |
+| **T6** | **Multi-Round Encoded Path Traversal & Delimiter Differentials** | 단일 정규식을 우회하는 혼합·다중 퍼센트 인코딩(`..%2f`, `.%2e/`, `%2e./`, `%25252e`, `%2500`), Servlet 파라미터(`..;/`), 프록시 선디코딩 구분자(`..%3F`, `..%23`), 인코딩된 익스플로잇 경로(`/%2eenv`, `/wp%2Dlogin`) (CWE-22) | ASGI 원문 `raw_path`와 디코딩 `path` 모두에 최대 3회 반복 `unquote()` + 세그먼트 단위 검사 수행(3회 초과 변화 시 다중 인코딩 우회로 간주해 `400` 거부) + 디코딩 후 스캐너 패턴 이중 매칭 | [security_gateway.py](../reference/backend-python-fastapi/security_gateway.py) (`path_has_traversal()`) |
+| **T7** | **2026 Autonomous AI Agentic Scanners & Offensive Frameworks** | 단순 정규식 봇이 아닌, LLM/에이전트 기반 자율 정찰·취약점 체이닝·주거용 프록시 회전 스크래퍼가 API 스키마, 숨겨진 관리자 라우트, 저비용 엔드포인트를 고속 탐색 (OWASP API4 / CWE-799) | ① 프로덕션 OpenAPI(`/docs`, `/openapi.json`) 비활성화 및 비정보 오류(`500 error_id`) ② Docker `input`+`forward` 이중 체인 `nftables` 미끼 포트 함정(24h~7d 전 포트 `drop`) ③ IP+`/24`+`/48` 슬라이딩 스로틀 + 고비용 연산(`bcrypt`) 세마포어 격리 ④ 정상 검색/AI 봇과 악성 스크래퍼의 출처·행위 기반 분리 | [templates/host-firewall/](../templates/host-firewall/README.md) |
+| **T8** | **Deserialization RCE (CWE-502) & Strict JWS Compression Bombs** | IPC·공유 메모리·캐시에 남은 `pickle.load()` 원격 코드 실행 및 미유지보수 JWT 라이브러리의 5-세그먼트 JWE 압축 폭탄(`CVE-2024-33664`)·알고리즘 혼동(`CVE-2024-33663`) | 코드베이스 전체 `pickle` 완전 제거 → 도메인 분리 `HMAC-SHA256` 서명 JSON(`hmac.compare_digest` + 원자적 `os.replace`) + CI AST 검사 영구 금지; JWT 검증 전 2KB·3-세그먼트 JWS·헤더 `alg` 사전 검증 | `SignedJsonStore`, `validate_strict_jws_structure()` |
+| **T9** | **Browser Extension / Third-Party Script / Agentic DOM Exfiltration** | 메인 SaaS 앱 DOM에 삽입된 서드파티 스크립트·브라우저 확장·출처 제한 AI 브라우저 에이전트가 관리자 권한 조정·API 키·결제 민감 폼 입력값을 직접 탈취 | 민감 폼을 별도 출처(eTLD+1 권장) `sandbox` iframe으로 격리 + 5분 만료·1회용 `jti`·`purpose`·`Origin` 바인딩 프레임 토큰 + `Fetch Metadata` 문서/API 분리 + 부모-자식 엄격 `postMessage` 검증 | [ARCHITECTURE_AND_THREAT_MODEL.md](ARCHITECTURE_AND_THREAT_MODEL.md) |
+
+---
+
+## 2. 2026 실무 도입 우선순위 로드맵 (P0 → P2)
+
+모든 조직이 하루 만에 7계층을 전부 구현할 필요는 없습니다. 공격 ROI(비용 대비 방어 효과)가 가장 큰 순서대로 적용하세요:
+
+### Phase P0 (당일 적용 — 즉각적 침해 차단)
+1. **Trusted Proxy & Host/Override Header 봉쇄**: 리버스 프록시 `trusted_proxies`를 CDN/LB 공식 CIDR로 고정하고, 앱 게이트웨이에서 비인가 `Host`/`X-Forwarded-Host` → `421`, `X-Original-URL`/`X-Rewrite-URL`/`X-Override-URL` → `400` 차단.
+2. **제어면 무인증 폴백 제거 & 프로덕션 OpenAPI 비활성화**: 관리자·웹훅·정책 API에 무인증 기본값 제거, `/docs`·`/openapi.json` 비활성화.
+3. **Zero-Pickle (CWE-502) & Strict 3-Segment JWS**: `pickle` 호출을 `SignedJsonStore`로 교체하고 CI AST 게이트에 `pickle` 금지 추가.
+
+### Phase P1 (1주 내 적용 — 자동화 스캐너·SSRF·XS-Leaks 차단)
+4. **Fetch Metadata (`Sec-Fetch-*`) 리소스 격리**: 먼저 Report-Only(로그 수집)로 PG 리턴·OAuth `form_post` 콜백만 예외 목록에 등록한 뒤, 민감 경로(`GET`/`POST` 포함 전 메서드)에 차단 모드 + `Vary` 헤더 활성화.
+5. **5중 아웃바운드 SSRF + 소켓 DNS Pinning**: 외부 URL을 호출하는 모든 웹훅·Push·미리보기 기능에 `validate_outbound_https_url()` + `allow_redirects=False` 적용.
+6. **Docker 호스트 L3/L4 포트스캔 함정**: UFW 미끼 포트 로깅 + Fail2Ban + `nftables` `input`·`forward` 이중 체인 `drop` 적용(CDN 공식 CIDR `ignoreip` 필수).
+
+### Phase P2 (지속 운영 — 민감 폼 격리 & 배포 회귀 자동화)
+7. **교차 출처 격리 프레임(Isolated Sandbox Frame)**: 관리자 권한·결제·시크릿 입력 폼을 별도 도메인 격리 프레임 + 1회용 프레임 토큰으로 분리.
+8. **배포 전/후 자동 보안 회귀 게이트(CI/CD Security Gate)**: 모든 배포 직후 `421`/`400`/`403`/`401`/보안 헤더/OPSEC 무유출을 실제 엔드포인트에서 자동 검증해 보안 회귀를 원천 차단.
+
+---
+
+## 3. 기계 판독형 오픈 보안 통제 택소노미 (Open Controls Taxonomy)
+
+기업 보안팀, CISO, GRC 도구에서 바로 불러와 내부 점검표·감사 매트릭스·대시보드로 활용할 수 있도록 모든 일반화 통제 항목을 MIT 라이선스 JSON으로 제공합니다:
+
+- **[SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](./SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json)**
+
+> **투명성과 책임(Responsible Transparency)**: 본 매트릭스와 JSON 택소노미는 특정 기업의 비공개 인프라·시크릿·내부 엔드포인트를 포함하지 않으며, 전 세계 SaaS 운영자가 자사 자산을 안전하게 방어할 수 있도록 설계된 오픈소스 방어 기준선입니다.

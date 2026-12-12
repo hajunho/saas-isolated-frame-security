@@ -99,6 +99,8 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | [reference/frontend-react/SandboxFormBridge.js](reference/frontend-react/SandboxFormBridge.js) | 격리 프레임 내부용 `postMessage` 엄격 출처 검증 브릿지 |
 | [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
 | [docs/DEFENSE_IN_DEPTH_7_LAYERS.md](docs/DEFENSE_IN_DEPTH_7_LAYERS.md) | **7계층 SaaS 심층 방어 · 실시간 봇/스캐너/SSRF/CWE-502 대응 · 15분 IR 플레이북 총정리** |
+| [docs/MODERN_2026_THREAT_MATRIX.md](docs/MODERN_2026_THREAT_MATRIX.md) | **2025–2026 최신 SaaS 해킹 기법(WCP/오버라이드 헤더 · 요청 밀수 · Fetch Metadata · OWASP A01 통합 SSRF · AI 에이전트 스캐너) 대응 매트릭스 & P0–P2 로드맵** |
+| [docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json) | **기계 판독형 오픈 SaaS 7계층 보안 통제 택소노미 JSON (OWASP 2025/2026 · CWE · ASVS v5.0 · KISA ISMS-P · NIST CSF 2.0 매핑, MIT)** |
 | [docs/FETCH_METADATA_ISOLATION.md](docs/FETCH_METADATA_ISOLATION.md) | **Fetch Metadata로 격리 프레임 굳히기 — 정책 4종, Chromium·Firefox·WebKit 실측 헤더 값, 도입 순서(PG·OAuth 콜백 예외), 정직한 한계** |
 | [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS v5.0 · NIST CSF 2.0 매핑 CISO 도입 체크리스트 |
 | [docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md) | **국내(KISA·CISO협의회·PIPC·FSI 등) 및 글로벌 CISO 보안 기관·가이드 총정리** |

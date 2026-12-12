@@ -364,6 +364,8 @@ class GatewayDecision:
 class SecurityGatewayEvaluator:
     """Stateless + sliding-window L7 gateway checks suitable for Pure ASGI middleware."""
 
+    FORBIDDEN_OVERRIDE_HEADERS = ("x-original-url", "x-rewrite-url", "x-override-url")
+
     def __init__(
         self,
         allowed_hosts: Iterable[str],
@@ -379,6 +381,8 @@ class SecurityGatewayEvaluator:
         max_tracked_keys: int = 50_000,
         path_decode_delimiters: bool = True,
         max_tracked_bans: Optional[int] = None,
+        reject_override_headers: bool = True,
+        validate_forwarded_host: bool = True,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
@@ -398,6 +402,8 @@ class SecurityGatewayEvaluator:
         # it means more banned networks than the table holds (block them at the edge as well).
         self.ban_overflows = 0
         self.path_decode_delimiters = path_decode_delimiters  # see path_has_traversal()
+        self.reject_override_headers = reject_override_headers
+        self.validate_forwarded_host = validate_forwarded_host
         self._now = now_fn
         self._lock = threading.Lock()
         self._ip_hits: dict[str, list[float]] = {}
@@ -513,11 +519,30 @@ class SecurityGatewayEvaluator:
         hdrs = {k.lower(): v for k, v in headers.items()}
         now = self._now()
 
-        # 1) Trusted Host Header Validation (421 Misdirected Request)
+        # 1) Trusted Host & X-Forwarded-Host Header Validation (421 Misdirected Request)
         raw_host = (hdrs.get("host") or "").strip().lower()
         norm_host = raw_host.split(":", 1)[0] if not raw_host.startswith("[") else raw_host.split("]", 1)[0] + "]"
         if norm_host and norm_host not in self.allowed_hosts:
             return GatewayDecision(False, 421, "untrusted_host")
+        if self.validate_forwarded_host:
+            raw_xfh = (hdrs.get("x-forwarded-host") or "").strip().lower()
+            if raw_xfh:
+                # Reject spoofed or comma-appended X-Forwarded-Host values used in Web Cache Poisoning
+                # and password-reset link hijacking.
+                for part in raw_xfh.split(","):
+                    item = part.strip()
+                    if not item:
+                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
+                    norm_xfh = item.split(":", 1)[0] if not item.startswith("[") else item.split("]", 1)[0] + "]"
+                    if norm_xfh not in self.allowed_hosts:
+                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
+
+        # 1b) Unkeyed Routing-Override Header Guard (400 Bad Request)
+        # Blocks ACL bypass and Web Cache Poisoning via X-Original-URL / X-Rewrite-URL / X-Override-URL.
+        if self.reject_override_headers:
+            for ov_hdr in self.FORBIDDEN_OVERRIDE_HEADERS:
+                if (hdrs.get(ov_hdr) or "").strip():
+                    return GatewayDecision(False, 400, "forbidden_routing_override_header")
 
         # 2) URI / Query length, Null-byte & Path Traversal Guard (400 Bad Request)
         if (

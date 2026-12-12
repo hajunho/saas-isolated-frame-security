@@ -184,6 +184,39 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
         self.assertFalse(d.allowed)
         self.assertEqual(d.status_code, 421)
 
+    def test_unkeyed_override_headers_and_forwarded_host_poisoning(self) -> None:
+        for hdr_name in ("X-Original-URL", "X-Rewrite-URL", "X-Override-URL"):
+            d = self.gw.evaluate(
+                "GET", "/public", "",
+                {"Host": "app.example.com", hdr_name: "/admin"},
+                "203.0.113.10",
+            )
+            self.assertFalse(d.allowed, hdr_name)
+            self.assertEqual(d.status_code, 400, hdr_name)
+            self.assertEqual(d.reason, "forbidden_routing_override_header", hdr_name)
+
+        for bad_xfh in (
+            "evil.example.net",
+            "app.example.com, evil.example.net",
+            "app.example.com,",
+            "evil.example.net:8443",
+        ):
+            d = self.gw.evaluate(
+                "GET", "/", "",
+                {"Host": "app.example.com", "X-Forwarded-Host": bad_xfh},
+                "203.0.113.10",
+            )
+            self.assertFalse(d.allowed, bad_xfh)
+            self.assertEqual(d.status_code, 421, bad_xfh)
+            self.assertEqual(d.reason, "untrusted_forwarded_host", bad_xfh)
+
+        ok = self.gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "X-Forwarded-Host": "app.example.com:443"},
+            "203.0.113.10",
+        )
+        self.assertTrue(ok.allowed)
+
     def test_path_traversal_and_null_byte_400(self) -> None:
         d1 = self.gw.evaluate("GET", "/static/%2e%2e/secret", "", {"Host": "app.example.com"}, "203.0.113.10")
         d2 = self.gw.evaluate("GET", "/search", "q=a\x00b", {"Host": "app.example.com"}, "203.0.113.10")

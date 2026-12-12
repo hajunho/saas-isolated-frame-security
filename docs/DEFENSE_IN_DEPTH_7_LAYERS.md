@@ -56,7 +56,7 @@ Docker를 사용하는 Linux 서버에서 흔히 놓치는 함정은 **Docker가
 
 ### Layer 3 · 단일 Pure ASGI / 엣지 게이트웨이
 애플리케이션 라우터와 DB 연결 풀에 도달하기 전에 단일 경량 게이트웨이에서 아래 순서로 즉시 차단합니다:
-1. **Trusted Host (`421 Misdirected Request`)**: 허용 도메인 목록 외 `Host` 헤더 즉시 거부(웹 캐시 포이즈닝·비밀번호 재설정 링크 변조 차단).
+1. **Trusted Host & Unkeyed Override Header 차단 (`421` / `400`)**: 허용 도메인 목록 외 `Host` 및 `X-Forwarded-Host`(콤마 다중 값 포함)는 즉시 `421` 거부하고, 캐시 포이즈닝·ACL 우회에 악용되는 `X-Original-URL`·`X-Rewrite-URL`·`X-Override-URL`은 `400`으로 즉시 차단합니다. (상세: [2025–2026 최신 위협 매트릭스](./MODERN_2026_THREAT_MATRIX.md))
 2. **URI / Path Traversal / Null-byte (`400 Bad Request`)**: 과도한 경로/쿼리 길이, `\x00`, `../`, `%2e%2e`, `%252e`, `\` 즉시 차단.
 3. **Cross-Site CSRF / Origin Guard (`403 Forbidden`)**: 상태 변경 메서드(`POST`/`PUT`/`PATCH`/`DELETE`)의 비인가 `Origin` 또는 `/api/*` 대상 `Sec-Fetch-Site: cross-site` 차단. (CORS 개방 B2B API 경로라 하더라도 **쿠키 기반 인증을 허용하는 제어면 엔드포인트는 반드시 자체 `Origin`/`Sec-Fetch-Site` 검증**을 강제해야 합니다.)
 4. **익스플로잇 스캐너 30분 자동 밴**: `/.env`, `/.git`, `/.aws`, `/.kube`, `/wp-admin`, `/actuator`, `/graphql`, `/swagger`, `/debug/pprof`, `*.php`, `*.bak`, `*.sql` 등 탐지 시 단일 IP(5회/10분) 또는 `/24` 서브넷(15회/10분)을 30분 자동 격리.
