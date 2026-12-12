@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "license": "MIT",
   "updated": "2026-12-12",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -180,6 +180,20 @@
       "kisa_ismsp": "2.10.4",
       "nist_csf": "PR.PS-01",
       "verification": "Probe X-HTTP-Method-Override: DELETE (assert 400) and TRACE / (assert 405).",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L3-09",
+      "layer": "L3",
+      "name": "Browser Client-Hints (Sec-CH-UA*) Coherence & 2026 AI Agentic / MCP Recon Defense",
+      "threat_vector": "Headless browsers, residential-proxy AI scrapers (spoofed Chrome UA contradicting Sec-CH-UA brand/platform/mobile/version), and autonomous scanners probing /.mcp.json or /v1/chat/completions",
+      "implementation_pattern": "When Sec-CH-UA* headers are present on non-search-bot traffic, block HeadlessChrome/PhantomJS/Electron brand leaks, UA vs Sec-CH-UA-Platform OS contradictions, desktop UA vs Sec-CH-UA-Mobile=?1 mismatches, and >10 major-version drifts with HTTP 403 + auto-ban, while preserving legitimate search/AI bots and zero-FP Firefox/Safari users.",
+      "owasp": "A04:2025 Insecure Design",
+      "cwe": ["CWE-799"],
+      "asvs_v5": "V15.2",
+      "kisa_ismsp": "2.10.2",
+      "nist_csf": "DE.CM-01",
+      "verification": "Unit test HeadlessChrome CH leak, OS/version/mobile contradiction (403), coherent Chrome/Firefox/Safari (200), and /.mcp.json canary (403).",
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {

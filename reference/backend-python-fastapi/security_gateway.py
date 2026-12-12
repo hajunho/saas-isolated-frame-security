@@ -428,11 +428,55 @@ def path_has_traversal(path: str, max_decode_rounds: int = 3, decode_delimiters:
 
 
 _EXPLOIT_PATH_RX = re.compile(
-    r"(?i)(?:^|/)(?:\.env|\.git|\.svn|\.aws|\.ssh|\.kube|\.github|\.gitlab|\.npmrc|\.htaccess|"
+    r"(?i)(?:^|/)(?:\.env(?:\.[a-z0-9_-]+)?|\.git|\.svn|\.hg|\.aws|\.ssh|\.kube|\.github|\.gitlab|\.npmrc|\.htaccess|"
+    r"\.mcp\.json|mcp|api/mcp|v1/chat/completions|v1/models|metrics|phpinfo\.php|wp-config\.php|backup\.zip|dump\.sql|db\.sql|"
     r"id_rsa|wp-admin|wp-login|wp-json|xmlrpc\.php|phpmyadmin|adminer|actuator|"
     r"graphql|swagger|openapi\.json|debug/pprof|jolokia|solr|manager/html)"
     r"|\.(?:src\.js|map|php|asp|aspx|jsp|cgi|bak|sql|swp|old)$"
 )
+
+_UA_CHROME_VER_RX = re.compile(r"(?i)(?:chrome|crios|edg)/(\d{2,3})\.")
+_CH_CHROME_VER_RX = re.compile(r'(?i)"(?:google chrome|chromium|microsoft edge)"\s*;\s*v="(\d{2,3})"')
+_CH_HEADLESS_RX = re.compile(r"(?i)headlesschrome|phantomjs|electron")
+
+
+def detect_browser_client_hints_incoherence(
+    user_agent: str,
+    headers: Mapping[str, str],
+) -> Optional[str]:
+    """Detect provably self-contradictory Sec-CH-UA* vs User-Agent headers from headless/proxy bots.
+
+    Only evaluates when Sec-CH-UA* headers are actually present, guaranteeing zero false
+    positives on Firefox, Safari, mobile WebViews, and standard API clients.
+    """
+    low = {k.lower(): (v or "").strip() for k, v in headers.items()}
+    ch_ua = low.get("sec-ch-ua", "")
+    ch_full = low.get("sec-ch-ua-full-version-list", "")
+    ch_plat = low.get("sec-ch-ua-platform", "").strip('"').lower()
+    ch_mob = low.get("sec-ch-ua-mobile", "")
+    if not (ch_ua or ch_full or ch_plat or ch_mob):
+        return None
+    if _CH_HEADLESS_RX.search(ch_ua) or _CH_HEADLESS_RX.search(ch_full):
+        return "headless_client_hints_brand"
+    ua_l = (user_agent or "").lower()
+    if ch_plat:
+        if "windows nt" in ua_l and ch_plat not in ("windows", "unknown", ""):
+            return "client_hints_platform_mismatch"
+        if "macintosh" in ua_l and "iphone" not in ua_l and "ipad" not in ua_l and ch_plat not in ("macos", "unknown", ""):
+            return "client_hints_platform_mismatch"
+        if "android" in ua_l and ch_plat in ("windows", "macos", "chrome os"):
+            return "client_hints_platform_mismatch"
+    if ch_mob == "?1" and ("windows nt" in ua_l or ("macintosh" in ua_l and "mobile" not in ua_l)):
+        return "client_hints_mobile_mismatch"
+    if ch_ua:
+        m_ua = _UA_CHROME_VER_RX.search(user_agent or "")
+        m_ch = _CH_CHROME_VER_RX.findall(ch_ua)
+        if m_ua and m_ch:
+            ua_v = int(m_ua.group(1))
+            ch_vs = [int(x) for x in m_ch]
+            if all(abs(ua_v - cv) > 10 for cv in ch_vs):
+                return "client_hints_version_mismatch"
+    return None
 
 
 @dataclass(frozen=True)
@@ -470,6 +514,7 @@ class SecurityGatewayEvaluator:
         allowed_methods: Optional[Iterable[str]] = None,
         max_header_count: int = 100,
         max_header_bytes: int = 16_384,
+        check_client_hints_coherence: bool = True,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
@@ -499,6 +544,7 @@ class SecurityGatewayEvaluator:
         )
         self.max_header_count = max(8, int(max_header_count))
         self.max_header_bytes = max(512, int(max_header_bytes))
+        self.check_client_hints_coherence = check_client_hints_coherence
         self._now = now_fn
         self._lock = threading.Lock()
         self._ip_hits: dict[str, list[float]] = {}
@@ -728,6 +774,12 @@ class SecurityGatewayEvaluator:
                     self._ban(sub, now)
                 self._enforce_state_bounds(now)
             return GatewayDecision(False, 403, "exploit_scanner_path")
+
+        # 6) Browser Client-Hints (Sec-CH-UA*) Coherence Guard (Headless & Proxy-Spoofed AI Scrapers)
+        if self.check_client_hints_coherence:
+            anom = detect_browser_client_hints_incoherence(hdrs.get("user-agent", ""), hdrs)
+            if anom:
+                return GatewayDecision(False, 403, anom)
 
         return GatewayDecision(True, 200, "ok")
 

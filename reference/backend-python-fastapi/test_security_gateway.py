@@ -13,6 +13,7 @@ from security_gateway import (
     SignedJsonStore,
     audit_html_external_sri,
     compute_sri_hash,
+    detect_browser_client_hints_incoherence,
     is_strictly_global_ip,
     safe_xml_fromstring,
     validate_outbound_https_url,
@@ -532,8 +533,51 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
     def test_scanner_paths_are_matched_after_decoding(self) -> None:
         # Given the raw path, `/%2eenv` must not slip past the `.env` pattern.
         h = {"Host": "app.example.com"}
-        for p in ("/%2eenv", "/%2Egit/config", "/wp%2Dlogin"):
-            self.assertEqual(self.gw.evaluate("GET", p, "", h, "198.51.100.9").reason, "exploit_scanner_path", p)
+        for idx, p in enumerate(("/%2eenv", "/%2Egit/config", "/wp%2Dlogin", "/.mcp.json", "/v1/chat/completions")):
+            self.assertEqual(self.gw.evaluate("GET", p, "", h, f"198.51.100.{10 + idx}").reason, "exploit_scanner_path", p)
+
+    def test_client_hints_coherence_blocks_spoofed_bots_without_false_positives(self) -> None:
+        win_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+        # HeadlessChrome leaked in Sec-CH-UA
+        d1 = self.gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "User-Agent": win_ua, "Sec-CH-UA": '"HeadlessChrome";v="131", "Not_A Brand";v="24"'},
+            "203.0.113.10",
+        )
+        self.assertEqual((d1.status_code, d1.reason), (403, "headless_client_hints_brand"))
+
+        # Windows UA contradicting Linux Sec-CH-UA-Platform
+        d2 = self.gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "User-Agent": win_ua, "Sec-CH-UA-Platform": '"Linux"'},
+            "203.0.113.10",
+        )
+        self.assertEqual((d2.status_code, d2.reason), (403, "client_hints_platform_mismatch"))
+
+        # Desktop Windows UA claiming mobile ?1
+        d3 = self.gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "User-Agent": win_ua, "Sec-CH-UA-Mobile": "?1"},
+            "203.0.113.10",
+        )
+        self.assertEqual((d3.status_code, d3.reason), (403, "client_hints_mobile_mismatch"))
+
+        # Chrome/131 UA contradicting Chromium v="90" in Sec-CH-UA
+        d4 = self.gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "User-Agent": win_ua, "Sec-CH-UA": '"Chromium";v="90", "Google Chrome";v="90"'},
+            "203.0.113.10",
+        )
+        self.assertEqual((d4.status_code, d4.reason), (403, "client_hints_version_mismatch"))
+
+        # Coherent Chrome desktop, Firefox (no Sec-CH-UA), and Safari (no Sec-CH-UA) all pass
+        for ok_hdrs in (
+            {"Host": "app.example.com", "User-Agent": win_ua, "Sec-CH-UA": '"Chromium";v="131", "Google Chrome";v="131"', "Sec-CH-UA-Platform": '"Windows"', "Sec-CH-UA-Mobile": "?0"},
+            {"Host": "app.example.com", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"},
+            {"Host": "app.example.com", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 Safari/605.1.15"},
+        ):
+            self.assertTrue(self.gw.evaluate("GET", "/", "", ok_hdrs, "203.0.113.10").allowed, ok_hdrs)
+            self.assertIsNone(detect_browser_client_hints_incoherence(ok_hdrs["User-Agent"], ok_hdrs))
 
     def test_route_tiered_headers(self) -> None:
         h_admin = self.gw.build_security_headers("/admin/users")

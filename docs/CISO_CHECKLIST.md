@@ -40,7 +40,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] **서드파티 CDN SRI(SHA-384/512) & 런타임 CVE 하한선**: 모든 정적 외부 CDN `<script>`/`<link>`에 SHA-384/512 `integrity` + `crossorigin="anonymous"`를 적용하고(동적 CDN은 자가 호스팅), 배포 게이트에서 핵심 의존성(`PyJWT`, `h11`, `Starlette`, `urllib3`)의 CVE 패치 최소 버전을 자동 검증한다.
 - [ ] **Zero-Pickle (CWE-502)**: 워커·캐시 직렬화에서 `pickle`을 완전히 제거하고 `HMAC-SHA256` 서명 JSON(`hmac.compare_digest` + 원자적 교체)을 사용하며 CI AST 검사로 재도입을 차단한다.
 - [ ] **XXE & 5중 아웃바운드 SSRF 방어**: 외부 XML 파서에서 `<!DOCTYPE`/`<!ENTITY`를 차단하고, 웹훅·Web Push 아웃바운드 요청에 `https://`+`443`+도메인 화이트리스트+공인 IP 검증+소켓 DNS Pinning+`allow_redirects=False`를 적용한다.
-- [ ] **자동 밴·레이트 리밋 키 정규화**: 클라이언트 IP를 IP 파서로 정규화(포트·대괄호 제거, `::ffff:` IPv4-mapped와 NAT64 `64:ff9b::/96` 해제, IPv6는 `/48`~`/64` 집계, 해석 불가 값은 센티널 키 하나)하고, IP·서브넷 차단 만료를 각각 판정하며, 추적 테이블에 최대 키 수 상한이 있되 상한 때문에 유효한 차단을 지우지 않는다(가득 차면 새 차단을 거절하고 경보).
+- [ ] **자동 밴·레이트 리밋 키 정규화 & `Sec-CH-UA` 정합성**: 클라이언트 IP를 IP 파서로 정규화(포트·대괄호 제거, `::ffff:` IPv4-mapped와 NAT64 `64:ff9b::/96` 해제, IPv6는 `/48`~`/64` 집계, 해석 불가 값은 센티널 키 하나)하고, IP·서브넷 차단 만료를 각각 판정하며, 추적 테이블에 최대 키 수 상한이 있되 상한 때문에 유효한 차단을 지우지 않는다. 추가로 `Sec-CH-UA` 내 `HeadlessChrome` 유출 및 `User-Agent`↔`Sec-CH-UA-Platform`/버전 모순을 무오탐 탐지해 주거용 프록시 위장 스크래퍼를 차단한다.
 - [ ] **Docker 호스트 포트스캔 함정**: 미사용 미끼 포트(UFW 로깅) + Fail2Ban + `nftables` `input`·`forward` 이중 체인 `drop`을 적용하고 CDN 공식 CIDR을 `ignoreip`로 보호한다.
 - [ ] **컨테이너 최소 권한 & 배포 자동 회귀 게이트**: `cap_drop: ALL`, `no-new-privileges:true`, `pids_limit` 적용 및 배포 직후 보안 헤더·`421`/`403`/`401`/`400` 보안 회귀 테스트를 자동 실행한다.
 
