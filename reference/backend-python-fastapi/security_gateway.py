@@ -18,6 +18,7 @@ import base64
 import datetime
 import hashlib
 import hmac
+from html.parser import HTMLParser
 import ipaddress
 import itertools
 import json
@@ -36,6 +37,8 @@ from urllib.parse import unquote, urlsplit
 # 1. Strict 3-Segment JWS Pre-Validation (CVE-2024-33663 / 33664 Defense)
 # ---------------------------------------------------------------------------
 _JWT_STRICT_RX = re.compile(r"^[A-Za-z0-9_-]{8,512}\.[A-Za-z0-9_-]{8,1400}\.[A-Za-z0-9_-]{16,512}$")
+_JWT_DEFAULT_HEADER_KEYS = frozenset(("alg", "typ"))
+_SRI_HASH_RX = re.compile(r"^(?:sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)$")
 
 
 def _b64url_decode(segment: str) -> bytes:
@@ -47,13 +50,17 @@ def validate_strict_jws_structure(
     token: str,
     expected_alg: str = "HS256",
     max_bytes: int = 2048,
+    allowed_header_keys: Iterable[str] = _JWT_DEFAULT_HEADER_KEYS,
+    expected_typ: Optional[str] = "JWT",
 ) -> dict:
-    """Validate JWS size, 3-segment structure, and header `alg` BEFORE cryptographic verification.
+    """Validate JWS size, 3-segment structure, flat JSON header, and RFC 7515 header allowlist BEFORE verification.
 
     Blocks:
     - Oversized token CPU/memory exhaustion (> max_bytes)
     - 5-segment JWE compression bombs (CVE-2024-33664)
-    - `alg: none` and asymmetric/symmetric key confusion (CVE-2024-33663)
+    - Deeply nested JSON header RecursionError DoS (CVE-2026-102265)
+    - Unknown RFC 7515 `crit` extensions (CVE-2026-32597) & remote key injection (`jku`/`jwk`/`x5u`/`x5c`)
+    - `alg: none` and asymmetric/symmetric key confusion (CVE-2024-33663 / CVE-2026-102268)
     """
     if not isinstance(token, str) or not token or len(token) > max_bytes:
         raise ValueError("Invalid or oversized JWT token.")
@@ -61,17 +68,91 @@ def validate_strict_jws_structure(
         raise ValueError("Token is not a strict 3-segment base64url JWS.")
     header_seg = token.split(".", 1)[0]
     try:
-        header = json.loads(_b64url_decode(header_seg).decode("utf-8"))
+        raw_hdr = _b64url_decode(header_seg)
+    except Exception as exc:
+        raise ValueError("Malformed JWT header encoding.") from exc
+    if not raw_hdr or len(raw_hdr) > 256 or raw_hdr.count(b"{") != 1 or raw_hdr.count(b"}") != 1 or b"[" in raw_hdr:
+        raise ValueError("Nested or oversized JWT header rejected (CVE-2026-102265 guard).")
+    try:
+        header = json.loads(raw_hdr.decode("utf-8"))
     except Exception as exc:
         raise ValueError("Malformed JWT header.") from exc
     if not isinstance(header, dict):
         raise ValueError("JWT header must be a JSON object.")
+    if "zip" in header or "enc" in header:
+        raise ValueError("Encrypted/compressed JWE headers are not permitted.")
+    allowed_keys = set(allowed_header_keys)
+    extra = set(header.keys()) - allowed_keys
+    if extra:
+        raise ValueError(f"Forbidden or unrecognized JWT header parameter(s): {sorted(extra)}.")
     alg = header.get("alg")
     if not isinstance(alg, str) or alg != expected_alg:
         raise ValueError(f"Rejected JWT algorithm: expected {expected_alg}.")
-    if "zip" in header or "enc" in header:
-        raise ValueError("Encrypted/compressed JWE headers are not permitted.")
+    typ = header.get("typ")
+    if expected_typ is not None and typ is not None and typ != expected_typ:
+        raise ValueError(f"Rejected JWT typ: expected {expected_typ}.")
+    for k, v in header.items():
+        if not isinstance(v, str) or len(v) > 64:
+            raise ValueError(f"JWT header '{k}' must be a short scalar string.")
     return header
+
+
+def compute_sri_hash(data: bytes, algorithm: str = "sha512") -> str:
+    """Compute a W3C Subresource Integrity (SRI) digest (`sha384-...` or `sha512-...`)."""
+    alg = algorithm.lower().strip()
+    if alg not in ("sha384", "sha512"):
+        raise ValueError("Use 'sha384' or 'sha512' for W3C Subresource Integrity.")
+    digest = hashlib.new(alg, data).digest()
+    return f"{alg}-{base64.b64encode(digest).decode('ascii')}"
+
+
+class _ExternalSriAuditor(HTMLParser):
+    def __init__(self, dynamic_exempt_hosts: set[str]) -> None:
+        super().__init__(convert_charrefs=True)
+        self._exempt = dynamic_exempt_hosts
+        self.findings: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v or "").strip() for k, v in attrs}
+        url = ""
+        if tag_l == "script":
+            url = attr_map.get("src", "")
+        elif tag_l == "link":
+            rel = {r.lower() for r in attr_map.get("rel", "").split()}
+            as_attr = attr_map.get("as", "").lower()
+            if "stylesheet" in rel or ("preload" in rel and as_attr in ("style", "script")):
+                url = attr_map.get("href", "")
+        if not url:
+            return
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return
+        host = parsed.hostname.lower().rstrip(".")
+        if host in self._exempt or any(host.endswith("." + e) for e in self._exempt):
+            return
+        integrity = attr_map.get("integrity", "")
+        crossorigin = attr_map.get("crossorigin", "").lower()
+        if not integrity:
+            self.findings.append(f"<{tag_l}> missing SRI integrity attribute: {url}")
+        else:
+            tokens = [t for t in integrity.split() if t]
+            if not tokens or not any(_SRI_HASH_RX.fullmatch(t) for t in tokens):
+                self.findings.append(f"<{tag_l}> weak or malformed SRI integrity hash: {url}")
+        if crossorigin not in ("anonymous", "use-credentials"):
+            self.findings.append(f"<{tag_l}> missing crossorigin='anonymous' for SRI: {url}")
+
+
+def audit_html_external_sri(
+    html: str,
+    dynamic_exempt_hosts: Iterable[str] = (),
+) -> list[str]:
+    """Audit rendered HTML for external CDN <script>/<link> tags missing SHA-384/512 SRI or crossorigin."""
+    exempt = {h.strip().lower().lstrip(".") for h in dynamic_exempt_hosts if (h or "").strip()}
+    auditor = _ExternalSriAuditor(exempt)
+    auditor.feed(html)
+    auditor.close()
+    return auditor.findings
 
 
 # ---------------------------------------------------------------------------

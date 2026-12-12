@@ -11,6 +11,8 @@ import unittest
 from security_gateway import (
     SecurityGatewayEvaluator,
     SignedJsonStore,
+    audit_html_external_sri,
+    compute_sri_hash,
     is_strictly_global_ip,
     safe_xml_fromstring,
     validate_outbound_https_url,
@@ -45,6 +47,42 @@ class TestStrictJwsValidation(unittest.TestCase):
         tok = f"{_b64u({'alg': 'HS256'})}.{'B' * 2100}.{'A' * 43}"
         with self.assertRaises(ValueError):
             validate_strict_jws_structure(tok)
+
+    def test_2026_rfc7515_crit_remote_key_and_nested_header_rejected(self) -> None:
+        # CVE-2026-32597 (crit bypass), jku/jwk/x5u/x5c remote key SSRF/injection, CVE-2026-102265 nested header DoS
+        for bad_hdr in (
+            {"alg": "HS256", "typ": "JWT", "crit": ["exp"]},
+            {"alg": "HS256", "jku": "https://evil.example.net/jwks.json"},
+            {"alg": "HS256", "jwk": {"kty": "oct", "k": "AA"}},
+            {"alg": "HS256", "x5u": "https://evil.example.net/cert.pem"},
+            {"alg": "HS256", "kid": "../../etc/passwd"},
+            {"alg": "HS256", "a": {"b": {"c": 1}}},
+        ):
+            tok = f"{_b64u(bad_hdr)}.{_b64u({'sub': 'u-1'})}.{'A' * 43}"
+            with self.assertRaises(ValueError, msg=f"Should reject {bad_hdr}"):
+                validate_strict_jws_structure(tok, expected_alg="HS256")
+
+
+class TestSubresourceIntegrityAudit(unittest.TestCase):
+    def test_compute_sri_hash_and_html_audit(self) -> None:
+        h512 = compute_sri_hash(b"body{color:#000}", "sha512")
+        self.assertTrue(h512.startswith("sha512-"))
+        clean_html = (
+            f'<link rel="stylesheet" href="https://cdn.example.net/ui.min.css" integrity="{h512}" crossorigin="anonymous">'
+            '<script src="/static/app.js" defer></script>'
+            '<script src="https://analytics.example.org/tag.js" async></script>'
+        )
+        self.assertEqual(audit_html_external_sri(clean_html, dynamic_exempt_hosts=("analytics.example.org",)), [])
+
+        # Missing integrity & crossorigin flagged
+        bad_html = '<script src="https://cdn.example.net/lib.js"></script>'
+        findings = audit_html_external_sri(bad_html)
+        self.assertEqual(len(findings), 2)
+
+        # Weak sha256-only hash flagged
+        weak_html = '<link rel="stylesheet" href="https://cdn.example.net/a.css" integrity="sha256-AAAA" crossorigin="anonymous">'
+        findings_w = audit_html_external_sri(weak_html)
+        self.assertEqual(len(findings_w), 1)
 
 
 class TestSignedJsonStoreCwe502(unittest.TestCase):

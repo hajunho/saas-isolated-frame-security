@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "license": "MIT",
   "updated": "2026-12-12",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -225,6 +225,20 @@
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {
+      "id": "SEC-L4-04",
+      "layer": "L4",
+      "name": "Third-Party CDN Subresource Integrity (SHA-384/SHA-512 SRI) & CI HTML SRI Audit",
+      "threat_vector": "Polyfill.io/Magecart-style third-party CDN hijacking or edge tampering injecting malicious scripts/stylesheets into user browsers",
+      "implementation_pattern": "Pin every static external CDN <script> and <link> (preload/stylesheet/noscript) with SHA-384/SHA-512 integrity and crossorigin='anonymous' plus referrerpolicy='no-referrer', self-host dynamic dependencies, and run automated HTML SRI audits in CI.",
+      "owasp": "A08:2025 Software or Data Integrity Failures",
+      "cwe": ["CWE-353", "CWE-829"],
+      "asvs_v5": "V3.6",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "PR.DS-06",
+      "verification": "Run audit_html_external_sri() on rendered HTML and confirm zero unpinned static CDN tags.",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
       "id": "SEC-L5-01",
       "layer": "L5",
       "name": "Single-Use Origin- & Purpose-Bound Scoped Frame Tokens",
@@ -241,15 +255,15 @@
     {
       "id": "SEC-L5-02",
       "layer": "L5",
-      "name": "Strict 3-Segment JWS Pre-Validation (CVE-2024-33663 / 33664)",
-      "threat_vector": "5-segment JWE compression bombs, oversized JWT CPU exhaustion, and alg:none / RS256-HS256 key confusion",
-      "implementation_pattern": "Use actively maintained JWT libraries (e.g., PyJWT>=2.9) and pre-validate max length (<=2KB), strict 3-segment base64url JWS regex, absence of enc/zip headers, and exact expected alg before cryptographic verification.",
+      "name": "Strict 3-Segment JWS & RFC 7515 Header Allowlist Pre-Validation (2024-2026 CVE Guard)",
+      "threat_vector": "5-segment JWE compression bombs (CVE-2024-33664), alg/PEM key confusion (CVE-2024-33663/CVE-2026-102268), RFC 7515 crit bypass (CVE-2026-32597), deeply nested JSON header RecursionError DoS (CVE-2026-102265), and jku/jwk/x5u remote key injection",
+      "implementation_pattern": "Enforce patched JWT runtimes (e.g., PyJWT>=2.14.0) and pre-validate max length (<=2KB), 3-segment base64url JWS regex, flat single-object raw header bytes (blocking nested JSON bombs before json.loads), strict RFC 7515 header allowlist ({alg, typ}), and exact expected algorithm before cryptographic verification.",
       "owasp": "A07:2025 Authentication Failures",
       "cwe": ["CWE-347", "CWE-400"],
       "asvs_v5": "V9.1",
       "kisa_ismsp": "2.5.3",
       "nist_csf": "PR.AA-03",
-      "verification": "Test 5-segment JWE, alg:none, alg mismatch, and >2KB tokens; assert immediate ValueError.",
+      "verification": "Unit test 5-segment JWE, alg:none, crit, jku/jwk/x5u, nested JSON headers, and >2KB tokens; assert immediate ValueError.",
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {
@@ -377,6 +391,20 @@
       "nist_csf": "RS.MA-01",
       "verification": "Review IR playbook quarterly and test zero-downtime secret rotation in staging.",
       "reference": "docs/DEFENSE_IN_DEPTH_7_LAYERS.md"
+    },
+    {
+      "id": "SEC-L7-04",
+      "layer": "L7",
+      "name": "Automated Runtime Dependency CVE Floor Gate",
+      "threat_vector": "Silent reintroduction of vulnerable HTTP parser, ASGI framework, or JWT library versions (e.g., h11<0.16.0 CVE-2025-43859, Starlette<1.1.0 CVE-2026-48817, PyJWT<2.14.0 CVE-2026-32597/102265/102268) during container rebuilds",
+      "implementation_pattern": "Pin patched minimum dependency floors in requirements/lockfiles and assert live container package versions via importlib.metadata inside post-deploy verification gates.",
+      "owasp": "A03:2025 Software Supply Chain Failures",
+      "cwe": ["CWE-1104", "CWE-1395"],
+      "asvs_v5": "V15.1",
+      "kisa_ismsp": "2.10.5",
+      "nist_csf": "GV.SC-07",
+      "verification": "Assert importlib.metadata versions for critical crypto/parser packages meet patched CVE floors on every deploy.",
+      "reference": "docs/MODERN_2026_THREAT_MATRIX.md"
     }
   ]
 }
