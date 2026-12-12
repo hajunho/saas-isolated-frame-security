@@ -13,6 +13,7 @@ from security_gateway import (
     SecurityGatewayEvaluator,
     SignedJsonStore,
     SignedJtiRevocationStore,
+    audit_container_cis_inspect,
     audit_html_external_sri,
     build_host_cookie_header,
     compute_sri_hash,
@@ -167,6 +168,40 @@ class TestApi4DosPrimitives(unittest.TestCase):
     def test_escape_sql_like_wildcards(self) -> None:
         self.assertEqual(escape_sql_like(r"100%_a\b"), r"100\%\_a\\b")
         self.assertEqual(len(escape_sql_like("a" * 100, max_len=20)), 20)
+
+
+class TestContainerCisAuditor(unittest.TestCase):
+    def test_hardened_container_passes_and_weak_container_flagged(self) -> None:
+        good = {
+            "Config": {"User": "1000:1000"},
+            "HostConfig": {
+                "Privileged": False,
+                "ReadonlyRootfs": True,
+                "CapDrop": ["ALL"],
+                "CapAdd": [],
+                "SecurityOpt": ["no-new-privileges:true"],
+                "PidsLimit": 256,
+                "Memory": 1073741824,
+                "NetworkMode": "edge_internal",
+            },
+        }
+        self.assertEqual(audit_container_cis_inspect(good, require_non_root=True), [])
+
+        weak = {
+            "Config": {"User": ""},
+            "HostConfig": {
+                "Privileged": True,
+                "ReadonlyRootfs": False,
+                "CapDrop": [],
+                "CapAdd": ["NET_ADMIN"],
+                "SecurityOpt": [],
+                "PidsLimit": 0,
+                "Memory": 0,
+                "NetworkMode": "host",
+            },
+        }
+        findings = audit_container_cis_inspect(weak, require_non_root=True)
+        self.assertEqual(len(findings), 9)
 
 
 class TestSignedJsonStoreCwe502(unittest.TestCase):

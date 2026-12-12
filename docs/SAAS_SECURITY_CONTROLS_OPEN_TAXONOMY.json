@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "license": "MIT",
   "updated": "2026-12-12",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -69,6 +69,20 @@
       "nist_csf": "PR.PS-01",
       "verification": "Inspect docker inspect HostConfig for CapDrop=ALL, SecurityOpt, and PidsLimit.",
       "reference": "docs/DEFENSE_IN_DEPTH_7_LAYERS.md"
+    },
+    {
+      "id": "SEC-L2-03",
+      "layer": "L2",
+      "name": "Read-Only Container Rootfs, noexec/nosuid/nodev tmpfs & Automated CIS Docker v1.7 Inspect Gate",
+      "threat_vector": "Post-exploitation rootfs tampering, malware drop-off execution in /tmp, and silent container security flag drift across deployments (CIS 5.12 / CWE-732)",
+      "implementation_pattern": "Mount container rootfs read_only: true with ephemeral /tmp:rw,noexec,nosuid,nodev tmpfs, enforce multi-stage non-root images where compatible, and run audit_container_cis_inspect() against live docker inspect JSON in post-deploy gates.",
+      "owasp": "A02:2025 Security Misconfiguration",
+      "cwe": ["CWE-732", "CWE-250"],
+      "asvs_v5": "V13.4",
+      "kisa_ismsp": "2.10.2",
+      "nist_csf": "PR.PS-01",
+      "verification": "Run audit_container_cis_inspect(docker_inspect_json) after every rollout and assert zero CIS findings.",
+      "reference": "templates/container-hardening/README.md"
     },
     {
       "id": "SEC-L3-01",

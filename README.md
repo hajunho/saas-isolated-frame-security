@@ -89,6 +89,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 |---|---|
 | [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
 | [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`)** |
+| [templates/container-hardening/](templates/container-hardening/README.md) | **CIS Docker Benchmark v1.7 컨테이너 하드닝 템플릿 (비루트 멀티스테이지 Dockerfile + `read_only` + `noexec` tmpfs + `cap_drop ALL` + CI 자동 감사기)** |
 | [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
 | [reference/backend-node/fetchMetadata.js](reference/backend-node/fetchMetadata.js) | **Node.js 무의존성 Fetch Metadata 정책 (`Sec-Fetch-Site/Mode/Dest`): 리소스 격리 · iframe 전용 폼 문서 · 같은 출처 API · CORS API + 보고 전용 모드** (선택: Chromium·Firefox·WebKit E2E [fetchMetadata.e2e.js](reference/backend-node/fetchMetadata.e2e.js)) |
 | [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 (Fetch Metadata 적용, `unsafe-inline` 없는 격리 프레임 CSP) |

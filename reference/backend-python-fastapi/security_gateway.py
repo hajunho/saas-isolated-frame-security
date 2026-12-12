@@ -991,3 +991,47 @@ def escape_sql_like(raw: str, max_len: int = 60) -> str:
     """
     cleaned = (raw or "").strip()[: max(1, int(max_len))]
     return cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# ---------------------------------------------------------------------------
+# 8. CIS Docker Benchmark v1.7 Container Runtime Posture Auditor
+# ---------------------------------------------------------------------------
+def audit_container_cis_inspect(
+    inspect_obj: Mapping[str, object],
+    require_non_root: bool = False,
+    max_pids: int = 512,
+) -> list[str]:
+    """Audit a `docker inspect <container>` JSON object against CIS Docker Benchmark v1.7 controls.
+
+    Returns an empty list when all runtime hardening checks pass.
+    """
+    findings: list[str] = []
+    hc = inspect_obj.get("HostConfig") if isinstance(inspect_obj.get("HostConfig"), Mapping) else {}
+    cfg = inspect_obj.get("Config") if isinstance(inspect_obj.get("Config"), Mapping) else {}
+
+    if hc.get("Privileged") is True:
+        findings.append("CIS 5.4: container runs in privileged mode")
+    if hc.get("ReadonlyRootfs") is not True:
+        findings.append("CIS 5.12: root filesystem is not mounted read-only")
+    cap_drop = [str(c).upper() for c in (hc.get("CapDrop") or ())]
+    if "ALL" not in cap_drop:
+        findings.append("CIS 5.3: CapDrop does not include ALL")
+    cap_add = [str(c).upper() for c in (hc.get("CapAdd") or ())]
+    if cap_add:
+        findings.append(f"CIS 5.3: unnecessary Linux capabilities added ({', '.join(cap_add)})")
+    sec_opt = [str(s).lower() for s in (hc.get("SecurityOpt") or ())]
+    if not any("no-new-privileges" in s and "false" not in s for s in sec_opt):
+        findings.append("CIS 5.25: no-new-privileges:true security_opt missing")
+    pids = hc.get("PidsLimit")
+    if not isinstance(pids, int) or pids <= 0 or pids > max_pids:
+        findings.append(f"CIS 5.28: PidsLimit must be between 1 and {max_pids} (got {pids!r})")
+    mem = hc.get("Memory")
+    if not isinstance(mem, int) or mem <= 0:
+        findings.append("CIS 5.10: container memory limit is not configured")
+    if str(hc.get("NetworkMode") or "").lower() == "host":
+        findings.append("CIS 5.15: container shares host network namespace")
+    if require_non_root:
+        user = str(cfg.get("User") or "").strip().lower()
+        if not user or user in ("0", "root", "0:0", "root:root"):
+            findings.append("CIS 4.1: container runs as root user")
+    return findings
