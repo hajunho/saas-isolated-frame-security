@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.4.0",
+  "schema_version": "1.5.0",
   "license": "MIT",
   "updated": "2026-12-12",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -197,6 +197,20 @@
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {
+      "id": "SEC-L3-10",
+      "layer": "L3",
+      "name": "OWASP API4 Slow-POST Timeout (408), Streaming JSON Depth Cap (400) & HPP Query-Param Bomb Guard",
+      "threat_vector": "Slow-POST coroutine exhaustion, deep JSON nesting parser RecursionError/CPU spikes (CWE-674), HTTP Parameter Pollution query-param bombs (CWE-235), and retry storms lacking Retry-After",
+      "implementation_pattern": "Enforce per-chunk and total ASGI body receive timeouts (HTTP 408), track JSON nesting depth in O(n) across chunks while skipping string literals (reject >32 depth with HTTP 400), cap query parameter count (<=40 -> HTTP 400), and emit RFC 9110 Retry-After on HTTP 429.",
+      "owasp": "A04:2025 Insecure Design / OWASP API4",
+      "cwe": ["CWE-400", "CWE-674", "CWE-235"],
+      "asvs_v5": "V15.2",
+      "kisa_ismsp": "2.10.2",
+      "nist_csf": "PR.IR-04",
+      "verification": "Send 45-param query bomb (assert 400), 40-deep JSON payload (assert 400), and string-braces JSON (assert pass).",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
       "id": "SEC-L4-01",
       "layer": "L4",
       "name": "Cross-Origin Isolated Sandbox Frame for Sensitive SaaS Forms",
@@ -391,6 +405,20 @@
       "nist_csf": "PR.DS-01",
       "verification": "Run automated privacy/PII audit suite and XSS escaping tests before every release.",
       "reference": "docs/DEFENSE_IN_DEPTH_7_LAYERS.md"
+    },
+    {
+      "id": "SEC-L6-05",
+      "layer": "L6",
+      "name": "SQL LIKE Wildcard Scan-Amplification Escaping Guard",
+      "threat_vector": "High-cardinality wildcard injection (%_%_%) into SQL LIKE/ILIKE search endpoints causing full-table scan DB DoS (OWASP API4)",
+      "implementation_pattern": "Escape backslash, %, and _ in user search terms via escape_sql_like() and pass explicit escape='\\\\' to ORM .like()/.ilike() queries alongside length caps.",
+      "owasp": "A04:2025 Insecure Design / OWASP API4",
+      "cwe": ["CWE-400", "CWE-89"],
+      "asvs_v5": "V1.2",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "PR.IR-04",
+      "verification": "Unit test escape_sql_like('100%_a\\\\b') and verify ORM LIKE calls pass explicit escape character.",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {
       "id": "SEC-L7-01",

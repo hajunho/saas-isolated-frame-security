@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from security_gateway import (
+    JsonDepthTracker,
     SecurityGatewayEvaluator,
     SignedJsonStore,
     SignedJtiRevocationStore,
@@ -16,6 +17,7 @@ from security_gateway import (
     build_host_cookie_header,
     compute_sri_hash,
     detect_browser_client_hints_incoherence,
+    escape_sql_like,
     is_strictly_global_ip,
     read_host_cookie,
     safe_internal_redirect,
@@ -133,6 +135,38 @@ class TestSessionRevocationCookiesAndRedirects(unittest.TestCase):
         ):
             self.assertEqual(safe_internal_redirect(bad), "/", bad)
         self.assertEqual(safe_internal_redirect("/settings/profile?tab=security#2fa"), "/settings/profile?tab=security#2fa")
+
+
+class TestApi4DosPrimitives(unittest.TestCase):
+    def test_hpp_query_param_bomb_400(self) -> None:
+        gw = SecurityGatewayEvaluator(allowed_hosts={"app.example.com"}, allowed_origins={"https://app.example.com"})
+        qs_bomb = "&".join(f"id={i}" for i in range(45))
+        d = gw.evaluate("GET", "/search", qs_bomb, {"Host": "app.example.com"}, "203.0.113.10")
+        self.assertFalse(d.allowed)
+        self.assertEqual(d.status_code, 400)
+        ok = gw.evaluate("GET", "/search", "q=news&page=1&sort=desc", {"Host": "app.example.com"}, "203.0.113.10")
+        self.assertTrue(ok.allowed)
+
+    def test_streaming_json_depth_tracker_blocks_deep_nesting_without_string_false_positives(self) -> None:
+        # 40-deep JSON split across odd chunk boundaries must trip at >32
+        deep = (b'{"a":' * 40) + b'1' + (b'}' * 40)
+        tr = JsonDepthTracker(max_depth=32)
+        exceeded = False
+        for i in range(0, len(deep), 7):
+            if tr.feed(deep[i : i + 7]):
+                exceeded = True
+                break
+        self.assertTrue(exceeded)
+
+        # Braces and escaped quotes inside string literals must NOT inflate nesting depth
+        text_with_braces = b'{"msg": "' + (b'{{{{[[[\\"' * 20) + b'", "nested": {"ok": true}}'
+        tr2 = JsonDepthTracker(max_depth=5)
+        for i in range(0, len(text_with_braces), 5):
+            self.assertFalse(tr2.feed(text_with_braces[i : i + 5]))
+
+    def test_escape_sql_like_wildcards(self) -> None:
+        self.assertEqual(escape_sql_like(r"100%_a\b"), r"100\%\_a\\b")
+        self.assertEqual(len(escape_sql_like("a" * 100, max_len=20)), 20)
 
 
 class TestSignedJsonStoreCwe502(unittest.TestCase):

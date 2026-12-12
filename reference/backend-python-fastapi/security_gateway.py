@@ -514,6 +514,7 @@ class SecurityGatewayEvaluator:
         allowed_methods: Optional[Iterable[str]] = None,
         max_header_count: int = 100,
         max_header_bytes: int = 16_384,
+        max_query_params: int = 40,
         check_client_hints_coherence: bool = True,
     ) -> None:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
@@ -544,6 +545,7 @@ class SecurityGatewayEvaluator:
         )
         self.max_header_count = max(8, int(max_header_count))
         self.max_header_bytes = max(512, int(max_header_bytes))
+        self.max_query_params = max(4, int(max_query_params))
         self.check_client_hints_coherence = check_client_hints_coherence
         self._now = now_fn
         self._lock = threading.Lock()
@@ -734,10 +736,11 @@ class SecurityGatewayEvaluator:
                     if norm_xfh not in self.allowed_hosts:
                         return GatewayDecision(False, 421, "untrusted_forwarded_host")
 
-        # 2) URI / Query length, Null-byte & Path Traversal Guard (400 Bad Request)
+        # 2) URI / Query length, Query-Param HPP Bomb, Null-byte & Path Traversal Guard (400 Bad Request)
         if (
             len(path) > 1024
             or len(query_string) > 4096
+            or query_string.count("&") >= self.max_query_params
             or "\x00" in path
             or "\x00" in query_string
             or _PATH_TRAVERSAL_RX.search(path)
@@ -930,3 +933,61 @@ def safe_internal_redirect(raw_target: str, fallback: str = "/") -> str:
     if parsed.scheme or parsed.netloc:
         return fallback
     return target
+
+
+# ---------------------------------------------------------------------------
+# 7. OWASP API4 DoS Primitives (Streaming JSON Depth & SQL LIKE Wildcard Escaping)
+# ---------------------------------------------------------------------------
+class JsonDepthTracker:
+    """O(n) streaming JSON nesting depth guard safe across chunked HTTP bodies (CWE-674).
+
+    Accurately ignores '{', '}', '[', ']' inside JSON string literals and handles
+    escaped quotes split across chunks so legitimate payloads with braces in text pass.
+    """
+
+    __slots__ = ("depth", "in_str", "esc", "max_depth")
+
+    def __init__(self, max_depth: int = 32) -> None:
+        self.depth = 0
+        self.in_str = False
+        self.esc = False
+        self.max_depth = max(1, int(max_depth))
+
+    def feed(self, chunk: bytes) -> bool:
+        """Feed a body chunk and return True if nesting depth exceeds `max_depth`."""
+        d = self.depth
+        ins = self.in_str
+        esc = self.esc
+        md = self.max_depth
+        for b in chunk:
+            if ins:
+                if esc:
+                    esc = False
+                elif b == 92:  # '\\'
+                    esc = True
+                elif b == 34:  # '"'
+                    ins = False
+            else:
+                if b == 34:  # '"'
+                    ins = True
+                elif b == 123 or b == 91:  # '{' or '['
+                    d += 1
+                    if d > md:
+                        self.depth = d
+                        return True
+                elif b == 125 or b == 93:  # '}' or ']'
+                    if d > 0:
+                        d -= 1
+        self.depth = d
+        self.in_str = ins
+        self.esc = esc
+        return False
+
+
+def escape_sql_like(raw: str, max_len: int = 60) -> str:
+    """Escape SQL LIKE wildcards (\\, %, _) to prevent wildcard scan amplification (OWASP API4).
+
+    Pair with ORM `escape='\\\\'` (e.g., SQLAlchemy `.ilike(f'%{escape_sql_like(q)}%', escape='\\\\')`).
+    """
+    cleaned = (raw or "").strip()[: max(1, int(max_len))]
+    return cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
