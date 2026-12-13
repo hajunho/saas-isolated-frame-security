@@ -24,6 +24,7 @@ import itertools
 import json
 import os
 import re
+import secrets
 import socket
 import threading
 import time
@@ -271,26 +272,58 @@ def safe_xml_fromstring(raw_xml: bytes | str, max_bytes: int = 5 * 1024 * 1024) 
 # 4. Outbound HTTPS SSRF 5-Layer Validator (Ready for Socket DNS Pinning)
 # ---------------------------------------------------------------------------
 _BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".arpa", ".lan", ".home")
+_SSRF_BLOCKED_V4_NETS = (
+    ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("100.64.0.0/10"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("192.0.0.0/24"),
+    ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("198.18.0.0/15"),
+    ipaddress.ip_network("198.51.100.0/24"),
+    ipaddress.ip_network("203.0.113.0/24"),
+    ipaddress.ip_network("240.0.0.0/4"),
+)
+_SSRF_BLOCKED_V6_NETS = (
+    ipaddress.ip_network("::/96"),
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("64:ff9b:1::/48"),
+    ipaddress.ip_network("100::/64"),
+    ipaddress.ip_network("2001::/32"),
+    ipaddress.ip_network("2001:2::/48"),
+    ipaddress.ip_network("2001:db8::/32"),
+    ipaddress.ip_network("2002::/16"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
 
 
 def is_strictly_global_ip(ip_str: str) -> bool:
     """Return True ONLY if ip_str is a publicly routable global IPv4/IPv6 address.
 
-    Explicitly unwraps IPv4-mapped IPv6 addresses (e.g., `::ffff:127.0.0.1` or
-    `::ffff:169.254.169.254`) and blocks RFC1918, loopback, link-local, cloud
-    metadata, CGNAT (100.64.0.0/10), multicast, and reserved ranges.
-
-    Relies on the stdlib `ipaddress` special-purpose registry. Interpreters built
-    before the CVE-2024-4032 fix (2024) still report IPv6 transition ranges such
-    as 6to4 `2002::/16` as global, so keep the runtime patched;
-    `test_transition_addresses_embedding_private_ipv4_rejected` fails on them.
+    Explicitly blocks zone-scoped literals (`%eth0`), unwraps IPv4-mapped IPv6
+    (`::ffff:0:0/96`), and rejects NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`),
+    6to4 (`2002::/16`), Teredo (`2001::/32`), IPv6 ULA/cloud IMDS (`fd00:ec2::254`,
+    `fc00::/7`), link-local (`fe80::/10`, `169.254.0.0/16`), CGNAT (`100.64.0.0/10`),
+    benchmarking/documentation, multicast, and reserved ranges independent of
+    interpreter CVE-2024-4032 patch level.
     """
+    raw = (ip_str or "").strip()
+    if not raw or "%" in raw:
+        return False
     try:
-        addr = ipaddress.ip_address(ip_str.strip())
+        addr = ipaddress.ip_address(raw)
     except ValueError:
         return False
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-        addr = addr.ipv4_mapped
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        else:
+            if addr.sixtofour is not None or addr.teredo is not None:
+                return False
+            if any(addr in net for net in _SSRF_BLOCKED_V6_NETS):
+                return False
+    if isinstance(addr, ipaddress.IPv4Address) and any(addr in net for net in _SSRF_BLOCKED_V4_NETS):
+        return False
     return bool(
         addr.is_global
         and not addr.is_private
@@ -1230,3 +1263,147 @@ def audit_security_txt_rfc9116(
         if not pol.startswith("https://"):
             findings.append(f"RFC 9116 §2.5.7: Policy URI should use HTTPS ({pol})")
     return findings
+
+
+# ---------------------------------------------------------------------------
+# 10. Standard Webhooks v1 HMAC-SHA256 Signing & Replay-Protected Verification
+# ---------------------------------------------------------------------------
+_WEBHOOK_ID_RX = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
+
+
+def _decode_webhook_secret(secret: str) -> bytes:
+    """Decode Standard Webhooks `whsec_<base64>` secrets or fall back to raw UTF-8 secret bytes."""
+    s = (secret or "").strip()
+    if not s:
+        raise ValueError("Webhook secret must not be empty.")
+    if s.startswith("whsec_"):
+        raw = base64.b64decode(s[6:], validate=True)
+        if len(raw) < 16:
+            raise ValueError("Decoded whsec_ secret must be at least 16 bytes.")
+        return raw
+    raw = s.encode("utf-8")
+    if len(raw) < 16:
+        raise ValueError("Webhook secret must be at least 16 bytes.")
+    return raw
+
+
+def sign_standard_webhook(
+    raw_body: bytes,
+    secret: str,
+    webhook_id: Optional[str] = None,
+    timestamp: Optional[int] = None,
+) -> dict[str, str]:
+    """Generate Standard Webhooks v1 headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`).
+
+    Signs `f"{webhook_id}.{webhook_timestamp}.".encode() + raw_body` with HMAC-SHA256
+    and encodes the digest as `v1,<base64>`.
+    """
+    if not isinstance(raw_body, (bytes, bytearray)):
+        raise TypeError("raw_body must be raw UTF-8 bytes before JSON parsing.")
+    key = _decode_webhook_secret(secret)
+    wh_id = webhook_id or f"msg_{secrets.token_hex(12)}"
+    if not _WEBHOOK_ID_RX.fullmatch(wh_id):
+        raise ValueError("Invalid webhook_id format.")
+    wh_ts = str(int(time.time() if timestamp is None else timestamp))
+    signed_content = f"{wh_id}.{wh_ts}.".encode("utf-8") + bytes(raw_body)
+    sig_b64 = base64.b64encode(hmac.new(key, signed_content, hashlib.sha256).digest()).decode("ascii")
+    return {
+        "webhook-id": wh_id,
+        "webhook-timestamp": wh_ts,
+        "webhook-signature": f"v1,{sig_b64}",
+    }
+
+
+@dataclass(frozen=True)
+class WebhookVerifyResult:
+    ok: bool
+    reason: str
+    webhook_id: str = ""
+    timestamp: int = 0
+
+
+class StandardWebhookVerifier:
+    """Constant-time, replay-protected Standard Webhooks v1 verifier with key-rotation support (CWE-294/208).
+
+    Enforces:
+    1. Strict `webhook-id` & integer `webhook-timestamp` syntax
+    2. Timestamp tolerance window (`+/- max_skew_sec`, default 300s)
+    3. Multi-secret & multi-signature (`v1,<b64> v1,<b64>`) rotation with `hmac.compare_digest`
+    4. Thread-safe bounded nonce cache rejecting duplicate `webhook-id` replays inside the window
+    """
+
+    def __init__(
+        self,
+        signing_secrets: Sequence[str] | str,
+        max_skew_sec: int = 300,
+        max_nonces: int = 10_000,
+        now_fn: Callable[[], float] = time.time,
+    ) -> None:
+        raw_list = [signing_secrets] if isinstance(signing_secrets, str) else list(signing_secrets)
+        if not raw_list:
+            raise ValueError("At least one webhook signing secret is required.")
+        self._keys: tuple[bytes, ...] = tuple(_decode_webhook_secret(s) for s in raw_list)
+        self._max_skew = max(1, int(max_skew_sec))
+        self._max_nonces = max(16, int(max_nonces))
+        self._now = now_fn
+        self._lock = threading.Lock()
+        self._seen_nonces: dict[str, float] = {}
+
+    def verify(self, raw_body: bytes, headers: Mapping[str, str]) -> WebhookVerifyResult:
+        if not isinstance(raw_body, (bytes, bytearray)):
+            return WebhookVerifyResult(False, "invalid_body_type")
+        h_low = {str(k).lower(): str(v).strip() for k, v in (headers or {}).items()}
+        wh_id = h_low.get("webhook-id", "")
+        wh_ts_s = h_low.get("webhook-timestamp", "")
+        wh_sig_hdr = h_low.get("webhook-signature", "")
+
+        if not wh_id or not _WEBHOOK_ID_RX.fullmatch(wh_id):
+            return WebhookVerifyResult(False, "invalid_webhook_id")
+        if not wh_ts_s or not re.fullmatch(r"\d{9,12}", wh_ts_s):
+            return WebhookVerifyResult(False, "invalid_timestamp")
+        if not wh_sig_hdr:
+            return WebhookVerifyResult(False, "missing_signature")
+
+        wh_ts = int(wh_ts_s)
+        now_f = float(self._now())
+        if abs(now_f - wh_ts) > self._max_skew:
+            return WebhookVerifyResult(False, "timestamp_out_of_window", wh_id, wh_ts)
+
+        signed_content = f"{wh_id}.{wh_ts_s}.".encode("utf-8") + bytes(raw_body)
+        expected_sigs = [
+            base64.b64encode(hmac.new(k, signed_content, hashlib.sha256).digest()).decode("ascii")
+            for k in self._keys
+        ]
+
+        matched = False
+        for token in wh_sig_hdr.split():
+            if not token.startswith("v1,"):
+                continue
+            cand = token[3:].strip()
+            if not cand:
+                continue
+            for exp in expected_sigs:
+                if hmac.compare_digest(cand, exp):
+                    matched = True
+                    break
+            if matched:
+                break
+
+        if not matched:
+            return WebhookVerifyResult(False, "signature_mismatch", wh_id, wh_ts)
+
+        ttl = max(60, self._max_skew * 2)
+        with self._lock:
+            prev_exp = self._seen_nonces.get(wh_id)
+            if prev_exp is not None and prev_exp > now_f:
+                return WebhookVerifyResult(False, "nonce_replayed", wh_id, wh_ts)
+            if len(self._seen_nonces) >= self._max_nonces:
+                for k in [k for k, exp in list(self._seen_nonces.items()) if exp <= now_f]:
+                    self._seen_nonces.pop(k, None)
+            if len(self._seen_nonces) >= self._max_nonces:
+                drop_n = max(1, len(self._seen_nonces) // 5)
+                for k, _ in sorted(self._seen_nonces.items(), key=lambda kv: kv[1])[:drop_n]:
+                    self._seen_nonces.pop(k, None)
+            self._seen_nonces[wh_id] = now_f + ttl
+
+        return WebhookVerifyResult(True, "ok", wh_id, wh_ts)

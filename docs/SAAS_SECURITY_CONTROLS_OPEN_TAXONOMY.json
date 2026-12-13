@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.7.0",
+  "schema_version": "1.8.0",
   "license": "MIT",
   "updated": "2026-12-13",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -460,6 +460,34 @@
       "kisa_ismsp": "2.10.4",
       "nist_csf": "PR.IR-04",
       "verification": "Unit test escape_sql_like('100%_a\\\\b') and verify ORM LIKE calls pass explicit escape character.",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L6-06",
+      "layer": "L6",
+      "name": "Standard Webhooks v1 Timestamp+Nonce HMAC-SHA256 Signing & Anti-Replay Verification",
+      "threat_vector": "Captured webhook payloads replayed hours later or within the delivery window to duplicate billing/state transitions (CWE-294) and non-constant-time HMAC timing leaks (CWE-208)",
+      "implementation_pattern": "Sign `${webhook-id}.${webhook-timestamp}.${rawBody}` using HMAC-SHA256 (`v1,<base64>`) supporting `whsec_` secrets and multi-secret rotation; verify in constant time with +/-300s timestamp tolerance and a bounded nonce cache rejecting duplicate `webhook-id` deliveries.",
+      "owasp": "A02:2025 Cryptographic Failures / A08:2025 Integrity",
+      "cwe": ["CWE-294", "CWE-208", "CWE-345"],
+      "asvs_v5": "V13.2",
+      "kisa_ismsp": "2.7.1",
+      "nist_csf": "PR.DS-02",
+      "verification": "Run unit tests in Python and Node verifying valid signatures, key rotation, nonce replay rejection, expired/future timestamps, and tampered bodies.",
+      "reference": "reference/backend-node/standardWebhook.js"
+    },
+    {
+      "id": "SEC-L6-07",
+      "layer": "L6",
+      "name": "Explicit IPv6 Transition/IMDS SSRF Blocking & No-Proxy Response-Capped Egress",
+      "threat_vector": "Runtime-dependent SSRF bypasses via NAT64 (64:ff9b::169.254.169.254), 6to4 (2002::/16), Teredo (2001::/32), AWS IPv6 IMDS (fd00:ec2::254), zone-scoped literals (%eth0), env proxy hijacking (trust_env), and unbounded egress response DoS",
+      "implementation_pattern": "Explicitly block IPv4/IPv6 transition, ULA/IMDS, CGNAT, and benchmarking CIDRs plus zone IDs inside is_strictly_global_ip(); configure every outbound HTTP session with trust_env=False, max_redirects=0, split connect/read timeouts, and hard streaming response size caps.",
+      "owasp": "A01:2025 Broken Access Control",
+      "cwe": ["CWE-918", "CWE-400"],
+      "asvs_v5": "V13.2, V15.2",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "PR.IR-01",
+      "verification": "Assert is_strictly_global_ip() rejects NAT64, 6to4, Teredo, fd00:ec2::254, fe80::1%eth0, 100.64.0.1, and 198.18.0.1 regardless of Python patch version.",
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {

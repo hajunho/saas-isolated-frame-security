@@ -13,6 +13,7 @@ from security_gateway import (
     SecurityGatewayEvaluator,
     SignedJsonStore,
     SignedJtiRevocationStore,
+    StandardWebhookVerifier,
     audit_container_cis_inspect,
     audit_html_external_sri,
     audit_security_txt_rfc9116,
@@ -27,6 +28,7 @@ from security_gateway import (
     safe_xml_fromstring,
     scrub_csp_report_uri,
     serialize_script_json,
+    sign_standard_webhook,
     validate_outbound_https_url,
     validate_strict_jws_structure,
 )
@@ -322,10 +324,16 @@ class TestOutboundSsrfGuard(unittest.TestCase):
             "2002:a00:5::1",                         # 6to4 wrapping 10.0.0.5
             "2001:0:4136:e378:8000:63bf:f5ff:fffa",  # Teredo, client 10.0.0.5
             "64:ff9b::a9fe:a9fe",                    # NAT64 well-known prefix
+            "64:ff9b::127.0.0.1",                    # NAT64 loopback
             "64:ff9b:1::a00:5",                      # local-use NAT64
             "::a9fe:a9fe",                           # deprecated IPv4-compatible
+            "fd00:ec2::254",                         # AWS IPv6 IMDS ULA
+            "fe80::1%eth0",                          # zone-scoped link-local
+            "100.64.0.1",                            # CGNAT RFC 6598
+            "198.18.0.1",                            # benchmarking RFC 2544
         ):
             self.assertFalse(is_strictly_global_ip(ip), f"Should block {ip}")
+        self.assertTrue(is_strictly_global_ip("2606:4700:4700::1111"))
 
 
 class TestSecurityGatewayEvaluator(unittest.TestCase):
@@ -792,6 +800,47 @@ class TestWave8CspJsonLdAndSecurityTxt(unittest.TestCase):
         bad_txt = "Canonical: http://app.example.com/security.txt\nPolicy: http://app.example.com/p\n"
         findings = audit_security_txt_rfc9116(bad_txt, now_utc=now)
         self.assertGreaterEqual(len(findings), 4)
+
+
+class TestStandardWebhooksV1ReplayProtection(unittest.TestCase):
+    def test_sign_verify_rotation_and_replay_rejection(self) -> None:
+        old_sec = "whsec_" + base64.b64encode(b"old-secret-bytes-24-chars").decode("ascii")
+        new_sec = "whsec_" + base64.b64encode(b"new-secret-bytes-24-chars").decode("ascii")
+        clock = [1_765_000_000.0]
+        verifier = StandardWebhookVerifier([new_sec, old_sec], max_skew_sec=300, now_fn=lambda: clock[0])
+
+        body = b'{"event":"subscription.updated","id":"sub_123"}'
+        hdrs = sign_standard_webhook(body, old_sec, webhook_id="msg_py_rot_001", timestamp=int(clock[0]))
+        hdrs["webhook-signature"] = "v1,invalidSig " + hdrs["webhook-signature"]
+
+        r1 = verifier.verify(body, hdrs)
+        self.assertTrue(r1.ok)
+        self.assertEqual(r1.reason, "ok")
+
+        # Duplicate webhook-id within tolerance window must be rejected
+        clock[0] += 10
+        r2 = verifier.verify(body, hdrs)
+        self.assertFalse(r2.ok)
+        self.assertEqual(r2.reason, "nonce_replayed")
+
+    def test_rejects_expired_tampered_and_malformed_webhooks(self) -> None:
+        sec = "raw-utf8-webhook-signing-secret-32b"
+        clock = [1_765_000_000.0]
+        verifier = StandardWebhookVerifier(sec, max_skew_sec=300, now_fn=lambda: clock[0])
+        body = b'{"event":"license.revoked"}'
+        hdrs = sign_standard_webhook(body, sec, webhook_id="msg_py_skew_001", timestamp=int(clock[0]))
+
+        # Tampered body
+        self.assertEqual(verifier.verify(b'{"event":"license.active"}', hdrs).reason, "signature_mismatch")
+        # Stale timestamp (>300s)
+        clock[0] += 305
+        self.assertEqual(verifier.verify(body, hdrs).reason, "timestamp_out_of_window")
+        # Future timestamp (>300s ahead)
+        clock[0] = 1_765_000_000.0 - 305
+        self.assertEqual(verifier.verify(body, hdrs).reason, "timestamp_out_of_window")
+        # Malformed webhook-id
+        clock[0] = 1_765_000_000.0
+        self.assertEqual(verifier.verify(body, {**hdrs, "webhook-id": "../evil"}).reason, "invalid_webhook_id")
 
 
 if __name__ == "__main__":
