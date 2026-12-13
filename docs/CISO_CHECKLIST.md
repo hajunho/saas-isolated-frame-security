@@ -45,6 +45,7 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 - [ ] **자동 밴·레이트 리밋 키 정규화 & `Sec-CH-UA` 정합성**: 클라이언트 IP를 IP 파서로 정규화(포트·대괄호 제거, `::ffff:` IPv4-mapped와 NAT64 `64:ff9b::/96` 해제, IPv6는 `/48`~`/64` 집계, 해석 불가 값은 센티널 키 하나)하고, IP·서브넷 차단 만료를 각각 판정하며, 추적 테이블에 최대 키 수 상한이 있되 상한 때문에 유효한 차단을 지우지 않는다. 추가로 `Sec-CH-UA` 내 `HeadlessChrome` 유출 및 `User-Agent`↔`Sec-CH-UA-Platform`/버전 모순을 무오탐 탐지해 주거용 프록시 위장 스크래퍼를 차단한다.
 - [ ] **Docker 호스트 포트스캔 함정**: 미사용 미끼 포트(UFW 로깅) + Fail2Ban + `nftables` `input`·`forward` 이중 체인 `drop`을 적용하고 CDN 공식 CIDR을 `ignoreip`로 보호한다.
 - [ ] **컨테이너 최소 권한(CIS Docker v1.7) & 배포 자동 회귀 게이트**: `read_only: true`, `/tmp` `noexec,nosuid,nodev` `tmpfs`, `cap_drop: ALL`, `no-new-privileges:true`, `pids_limit`, 메모리 상한을 적용하고 배포 직후 `docker inspect` CIS 자동 감사와 보안 헤더·`421`/`403`/`401`/`400` 회귀 테스트를 실행한다. ([컨테이너 하드닝 템플릿](../templates/container-hardening/README.md))
+- [ ] **CSP Level 3 · W3C `Reporting-Endpoints` · JSON-LD 탈출 & 클라이언트 Prototype Pollution 방어**: CSP에 `worker-src 'self'`·`manifest-src 'self'`·`media-src 'self'`·`report-to`(가능한 페이지에 `script-src-attr 'none'`, `/admin`에 `frame-ancestors 'none'` + `X-Frame-Options: DENY`)와 HTTPS `Reporting-Endpoints` 수집기(16KB 상한·`+json` 중첩깊이·쿼리 PII 정화)를 적용하고, 모든 인라인 `<script>`/JSON-LD에 `< > & ' U+2028 U+2029` 이스케이프, 클라이언트에 `hasOwn`/`safeAssign`/`safeHref`, `/.well-known/security.txt` RFC 9116 1년 미만 수명 검증을 자동화한다. ([domSanitize.js](../reference/frontend-react/domSanitize.js))
 
 ---
 

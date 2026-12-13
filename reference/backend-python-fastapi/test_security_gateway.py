@@ -15,14 +15,18 @@ from security_gateway import (
     SignedJtiRevocationStore,
     audit_container_cis_inspect,
     audit_html_external_sri,
+    audit_security_txt_rfc9116,
     build_host_cookie_header,
     compute_sri_hash,
     detect_browser_client_hints_incoherence,
     escape_sql_like,
     is_strictly_global_ip,
+    parse_and_scrub_csp_reports,
     read_host_cookie,
     safe_internal_redirect,
     safe_xml_fromstring,
+    scrub_csp_report_uri,
+    serialize_script_json,
     validate_outbound_https_url,
     validate_strict_jws_structure,
 )
@@ -698,14 +702,96 @@ class TestSecurityGatewayEvaluator(unittest.TestCase):
             self.assertIsNone(detect_browser_client_hints_incoherence(ok_hdrs["User-Agent"], ok_hdrs))
 
     def test_route_tiered_headers(self) -> None:
-        h_admin = self.gw.build_security_headers("/admin/users")
+        h_admin = self.gw.build_security_headers("/admin/users", reporting_endpoint="https://app.example.com/api/security/csp-report")
         self.assertEqual(h_admin["Cross-Origin-Resource-Policy"], "same-origin")
+        self.assertEqual(h_admin["X-Frame-Options"], "DENY")
+        self.assertIn("frame-ancestors 'none'", h_admin["Content-Security-Policy"])
+        self.assertIn("worker-src 'self'", h_admin["Content-Security-Policy"])
+        self.assertIn("manifest-src 'self'", h_admin["Content-Security-Policy"])
+        self.assertIn("media-src 'self'", h_admin["Content-Security-Policy"])
+        self.assertIn("script-src-attr 'none'", h_admin["Content-Security-Policy"])
+        self.assertIn("report-to csp-endpoint", h_admin["Content-Security-Policy"])
+        self.assertEqual(h_admin["Reporting-Endpoints"], 'csp-endpoint="https://app.example.com/api/security/csp-report"')
         self.assertIn("no-store", h_admin["Cache-Control"])
         self.assertIn("noindex", h_admin["X-Robots-Tag"])
         h_pub = self.gw.build_security_headers("/pricing")
         self.assertEqual(h_pub["Cross-Origin-Resource-Policy"], "same-site")
+        self.assertEqual(h_pub["X-Frame-Options"], "SAMEORIGIN")
+        self.assertIn("frame-ancestors 'self'", h_pub["Content-Security-Policy"])
         h_api = self.gw.build_security_headers("/api/v1/status")
         self.assertEqual(h_api["Cross-Origin-Resource-Policy"], "cross-origin")
+        with self.assertRaises(ValueError):
+            self.gw.build_security_headers("/", reporting_endpoint="http://insecure.example.com/csp")
+
+
+class TestWave8CspJsonLdAndSecurityTxt(unittest.TestCase):
+    def test_serialize_script_json_prevents_script_breakout(self) -> None:
+        raw = {"name": "</script><script>alert('xss')&1</script>\u2028\u2029"}
+        encoded = serialize_script_json(raw)
+        for forbidden in ("</script>", "<", ">", "&", "'", "\u2028", "\u2029"):
+            self.assertNotIn(forbidden, encoded)
+        self.assertEqual(json.loads(encoded), raw)
+
+    def test_parse_and_scrub_csp_reports_v1_v2_and_abuse_guards(self) -> None:
+        v1_payload = json.dumps([
+            {
+                "type": "csp-violation",
+                "url": "https://app.example.com/reset?token=secret123#frag",
+                "body": {
+                    "effectiveDirective": "script-src",
+                    "blockedURL": "https://evil.example/a.js?k=secret",
+                    "documentURL": "https://app.example.com/reset?token=secret123#frag",
+                    "disposition": "enforce",
+                },
+            }
+        ]).encode("utf-8")
+        res = parse_and_scrub_csp_reports(v1_payload, "application/reports+json; charset=utf-8")
+        self.assertTrue(res.ok)
+        self.assertEqual(res.status_code, 204)
+        self.assertEqual(len(res.reports), 1)
+        self.assertEqual(res.reports[0]["blocked"], "https://evil.example/a.js")
+        self.assertEqual(res.reports[0]["document"], "https://app.example.com/reset")
+        self.assertNotIn("secret", res.reports[0]["document"])
+        self.assertEqual(scrub_csp_report_uri("inline"), "inline")
+
+        v2_payload = json.dumps({
+            "csp-report": {
+                "violated-directive": "worker-src",
+                "blocked-uri": "https://evil.example/sw.js?id=1",
+                "document-uri": "https://app.example.com/dashboard?s=1",
+            }
+        }).encode("utf-8")
+        res_v2 = parse_and_scrub_csp_reports(v2_payload, "application/csp-report")
+        self.assertTrue(res_v2.ok)
+        self.assertEqual(res_v2.reports[0]["directive"], "worker-src")
+        self.assertEqual(res_v2.reports[0]["blocked"], "https://evil.example/sw.js")
+
+        # Abuse guards: unsupported media type (415), >16KB (413), deep +json nesting (400)
+        self.assertEqual(parse_and_scrub_csp_reports(b"{}", "text/plain").status_code, 415)
+        self.assertEqual(parse_and_scrub_csp_reports(b"[" + b"0," * 9000 + b"0]", "application/reports+json").status_code, 413)
+        deep = (b'{"a":' * 40) + b"1" + (b"}" * 40)
+        res_deep = parse_and_scrub_csp_reports(deep, "application/reports+json")
+        self.assertEqual((res_deep.ok, res_deep.status_code, res_deep.reason), (False, 400, "json_depth_exceeded"))
+
+    def test_audit_security_txt_rfc9116(self) -> None:
+        now = datetime.datetime(2026, 12, 13, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        valid_txt = (
+            "Contact: mailto:security@example.com\n"
+            "Canonical: https://app.example.com/.well-known/security.txt\n"
+            "Policy: https://app.example.com/security-policy\n"
+            "Expires: 2027-11-30T23:59:59.000Z\n"
+        )
+        self.assertEqual(audit_security_txt_rfc9116(valid_txt, now_utc=now), [])
+
+        stale_txt = valid_txt.replace("2027-11-30", "2028-12-31")
+        self.assertTrue(any("freshness" in f for f in audit_security_txt_rfc9116(stale_txt, now_utc=now)))
+
+        expired_txt = valid_txt.replace("2027-11-30", "2026-01-01")
+        self.assertTrue(any("past" in f for f in audit_security_txt_rfc9116(expired_txt, now_utc=now)))
+
+        bad_txt = "Canonical: http://app.example.com/security.txt\nPolicy: http://app.example.com/p\n"
+        findings = audit_security_txt_rfc9116(bad_txt, now_utc=now)
+        self.assertGreaterEqual(len(findings), 4)
 
 
 if __name__ == "__main__":

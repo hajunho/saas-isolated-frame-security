@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.6.0",
+  "schema_version": "1.7.0",
   "license": "MIT",
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
   "description": "Vendor-neutral, machine-readable catalog of modern SaaS security controls across 7 defense layers, mapped to OWASP Top 10 (2025/2026), CWE/CVE, OWASP ASVS v5.0, KISA ISMS-P, and NIST CSF 2.0.",
   "layers": [
@@ -293,6 +293,34 @@
       "nist_csf": "PR.AA-03",
       "verification": "Assert Set-Cookie starts with __Host- with Secure+HttpOnly+Path=/ and no Domain; unit test CWE-601 bypass inputs.",
       "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L4-06",
+      "layer": "L4",
+      "name": "CSP Level 3 Resource Directives, Admin Zero-Framing & W3C Reporting API v1 Collector",
+      "threat_vector": "Covert Web/Service Worker or media exfiltration, same-origin admin clickjacking, unmonitored CSP violations, and report-collector DB floods or query-token leaks",
+      "implementation_pattern": "Enforce worker-src 'self', manifest-src 'self', media-src 'self', script-src-attr 'none' (where inline handlers are absent), report-to csp-endpoint + HTTPS Reporting-Endpoints, and upgrade /admin routes to X-Frame-Options: DENY + frame-ancestors 'none'. Protect the CSP collector with 16KB body cap, +json depth cap, media-type allowlist, query/fragment PII scrubbing, and sampled logging.",
+      "owasp": "A02:2025 Security Misconfiguration / A09:2025 Logging & Monitoring",
+      "cwe": ["CWE-693", "CWE-1021", "CWE-778"],
+      "asvs_v5": "V3.4, V16.3",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "DE.CM-09",
+      "verification": "Assert Reporting-Endpoints and CSP3 directives on /, X-Frame-Options: DENY + frame-ancestors 'none' on /admin, and 204/415/413/400/403 on the CSP report collector.",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L4-07",
+      "layer": "L4",
+      "name": "RFC 8259 Inline-Script/JSON-LD Breakout Escaping, Client Prototype Pollution Guard & RFC 9116 security.txt",
+      "threat_vector": "Raw json.dumps inside <script> enabling </script> or U+2028/U+2029 XSS breakout (CWE-79), client prototype-chain lookups (#constructor/#toString) or __proto__ merges (CWE-1321), backslash /\\ URL bypasses, and stale/expired vulnerability disclosure contacts (RFC 9116)",
+      "implementation_pattern": "Escape <, >, &, ', U+2028, and U+2029 in all inline script/JSON-LD blocks; enforce hasOwn(), prototype-safe safeAssign(), and control-char/backslash-aware safeHref() on the client; validate /.well-known/security.txt Expires freshness (<1 year) and HTTPS Canonical/Policy in CI.",
+      "owasp": "A05:2025 Injection / A02:2025 Security Misconfiguration",
+      "cwe": ["CWE-79", "CWE-1321", "CWE-601"],
+      "asvs_v5": "V1.2, V3.2, V13.1",
+      "kisa_ismsp": "2.10.4",
+      "nist_csf": "PR.PS-01",
+      "verification": "Run unit tests for serialize_script_json(), domSanitize.test.js (hasOwn/safeAssign/safeHref), and audit_security_txt_rfc9116().",
+      "reference": "reference/frontend-react/domSanitize.js"
     },
     {
       "id": "SEC-L5-01",

@@ -787,8 +787,16 @@ class SecurityGatewayEvaluator:
         return GatewayDecision(True, 200, "ok")
 
     @staticmethod
-    def build_security_headers(path: str, csp: str = "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests") -> dict[str, str]:
-        """Return 2026 baseline HTTP security headers with route-tiered CORP and cache policies."""
+    def build_security_headers(
+        path: str,
+        csp: str = (
+            "default-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'; "
+            "script-src-attr 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'self'; upgrade-insecure-requests"
+        ),
+        reporting_endpoint: Optional[str] = None,
+    ) -> dict[str, str]:
+        """Return 2026 baseline HTTP security headers with route-tiered CORP, CSP3, and optional Reporting-Endpoints."""
         if path.startswith(("/og/", "/static/", "/api/v1")):
             corp = "cross-origin"
         elif path.startswith(("/admin", "/api/admin", "/api/auth")):
@@ -796,18 +804,35 @@ class SecurityGatewayEvaluator:
         else:
             corp = "same-site"
 
+        effective_csp = csp
+        rep_hdr: Optional[str] = None
+        if reporting_endpoint:
+            ep = reporting_endpoint.strip()
+            parsed = urlsplit(ep)
+            if parsed.scheme != "https" or not parsed.netloc or any(c in ep for c in ('"', "\r", "\n", "\x00")):
+                raise ValueError("reporting_endpoint must be a valid HTTPS URL without quotes or control chars.")
+            rep_hdr = f'csp-endpoint="{ep}"'
+            if "report-to " not in effective_csp:
+                effective_csp = f"{effective_csp}; report-to csp-endpoint"
+
+        is_admin_path = path.startswith(("/admin", "/api/admin"))
+        if is_admin_path:
+            effective_csp = effective_csp.replace("frame-ancestors 'self'", "frame-ancestors 'none'")
+
         out = {
             "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
-            "Content-Security-Policy": csp,
+            "Content-Security-Policy": effective_csp,
             "X-Content-Type-Options": "nosniff",
-            "X-Frame-Options": "SAMEORIGIN",
+            "X-Frame-Options": "DENY" if is_admin_path else "SAMEORIGIN",
             "Referrer-Policy": "strict-origin-when-cross-origin",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()",
             "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
             "Cross-Origin-Resource-Policy": corp,
             "X-Permitted-Cross-Domain-Policies": "none",
         }
-        if path.startswith(("/admin", "/api/admin")):
+        if rep_hdr:
+            out["Reporting-Endpoints"] = rep_hdr
+        if is_admin_path:
             out["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
             out["Pragma"] = "no-cache"
             out["X-Robots-Tag"] = "noindex, nofollow, noarchive"
@@ -1034,4 +1059,174 @@ def audit_container_cis_inspect(
         user = str(cfg.get("User") or "").strip().lower()
         if not user or user in ("0", "root", "0:0", "root:root"):
             findings.append("CIS 4.1: container runs as root user")
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# 9. Inline-Script / JSON-LD Breakout Defense, W3C CSP Reporting & RFC 9116
+# ---------------------------------------------------------------------------
+_CSP_REPORT_ALLOWED_MEDIA_TYPES = frozenset((
+    "application/reports+json",
+    "application/csp-report",
+    "application/json",
+))
+_CTRL_CHARS_RX = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def serialize_script_json(obj: object) -> str:
+    """Safely serialize JSON for inline <script> or <script type='application/ld+json'> blocks (CWE-79).
+
+    Escapes <, >, &, ', U+2028, and U+2029 using RFC 8259 valid Unicode escapes so HTML parsers
+    never break out on </script> or <!-- and older JS engines never choke on line separators.
+    """
+    return (
+        json.dumps(obj, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("'", "\\u0027")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def scrub_csp_report_uri(raw: object, max_len: int = 200) -> str:
+    """Strip query strings, fragments, and control characters from CSP report URIs to prevent token/PII leaks."""
+    s = _CTRL_CHARS_RX.sub("", str(raw or "").strip())
+    if not s:
+        return ""
+    if s in ("inline", "eval", "data", "blob", "self", "wasm-eval"):
+        return s
+    return s.split("#", 1)[0].split("?", 1)[0][: max(16, int(max_len))]
+
+
+@dataclass(frozen=True)
+class CspReportParseResult:
+    ok: bool
+    status_code: int
+    reason: str
+    reports: tuple[dict[str, str], ...] = ()
+
+
+def parse_and_scrub_csp_reports(
+    raw_bytes: bytes,
+    content_type: str,
+    max_bytes: int = 16_384,
+    max_batch: int = 10,
+    max_json_depth: int = 32,
+) -> CspReportParseResult:
+    """Validate and sanitize W3C Reporting API v1 (application/reports+json) & legacy CSP v2 payloads.
+
+    Enforces media-type allowlist (415), body size cap (413), O(n) streaming JSON depth cap (400),
+    batch size cap, and query/fragment PII scrubbing before telemetry storage.
+    """
+    ct = (content_type or "").split(";", 1)[0].strip().lower()
+    if ct not in _CSP_REPORT_ALLOWED_MEDIA_TYPES:
+        return CspReportParseResult(False, 415, "unsupported_media_type")
+    if len(raw_bytes) > max_bytes:
+        return CspReportParseResult(False, 413, "payload_too_large")
+    if not raw_bytes.strip():
+        return CspReportParseResult(True, 204, "empty")
+    tracker = JsonDepthTracker(max_json_depth)
+    if tracker.feed(raw_bytes):
+        return CspReportParseResult(False, 400, "json_depth_exceeded")
+    try:
+        parsed = json.loads(raw_bytes.decode("utf-8", errors="strict"))
+    except Exception:
+        return CspReportParseResult(False, 400, "malformed_json")
+
+    out: list[dict[str, str]] = []
+    if isinstance(parsed, list):
+        for entry in parsed[: max(1, int(max_batch))]:
+            if not isinstance(entry, dict):
+                continue
+            r_type = str(entry.get("type") or "").strip().lower()
+            if r_type and r_type != "csp-violation":
+                continue
+            body = entry.get("body")
+            if isinstance(body, dict) and body:
+                out.append({
+                    "directive": str(body.get("effectiveDirective") or body.get("violatedDirective") or "unknown")[:64],
+                    "blocked": scrub_csp_report_uri(body.get("blockedURL") or body.get("blocked-uri") or ""),
+                    "document": scrub_csp_report_uri(body.get("documentURL") or entry.get("url") or ""),
+                    "disposition": str(body.get("disposition") or "enforce")[:16],
+                })
+    elif isinstance(parsed, dict):
+        body = parsed.get("csp-report") if isinstance(parsed.get("csp-report"), dict) else parsed
+        if isinstance(body, dict) and any(
+            body.get(k) for k in ("violated-directive", "effective-directive", "blocked-uri", "effectiveDirective")
+        ):
+            out.append({
+                "directive": str(body.get("effective-directive") or body.get("violated-directive") or body.get("effectiveDirective") or "unknown")[:64],
+                "blocked": scrub_csp_report_uri(body.get("blocked-uri") or body.get("blockedURL") or ""),
+                "document": scrub_csp_report_uri(body.get("document-uri") or body.get("documentURL") or ""),
+                "disposition": str(body.get("disposition") or "enforce")[:16],
+            })
+    else:
+        return CspReportParseResult(False, 400, "invalid_report_root")
+    return CspReportParseResult(True, 204, "ok", tuple(out))
+
+
+def audit_security_txt_rfc9116(
+    body: str,
+    now_utc: Optional[datetime.datetime] = None,
+    max_days_ahead: int = 366,
+) -> list[str]:
+    """Audit a /.well-known/security.txt body against RFC 9116 mandatory fields and freshness (<1 yr)."""
+    findings: list[str] = []
+    now = now_utc or datetime.datetime.now(datetime.timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=datetime.timezone.utc)
+
+    contacts: list[str] = []
+    expires_vals: list[str] = []
+    canonicals: list[str] = []
+    policies: list[str] = []
+    for raw_line in (body or "").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" not in line:
+            continue
+        field, val = line.split(":", 1)
+        f_l = field.strip().lower()
+        v = val.strip()
+        if f_l == "contact":
+            contacts.append(v)
+        elif f_l == "expires":
+            expires_vals.append(v)
+        elif f_l == "canonical":
+            canonicals.append(v)
+        elif f_l == "policy":
+            policies.append(v)
+
+    if not contacts:
+        findings.append("RFC 9116 §2.5.3: missing required Contact field")
+    else:
+        for c in contacts:
+            if not (c.startswith("mailto:") or c.startswith("https://") or c.startswith("tel:")):
+                findings.append(f"RFC 9116 §2.5.3: Contact must use mailto:, https://, or tel: ({c})")
+
+    if len(expires_vals) != 1:
+        findings.append(f"RFC 9116 §2.5.5: expected exactly one Expires field (found {len(expires_vals)})")
+    else:
+        try:
+            exp_dt = datetime.datetime.fromisoformat(expires_vals[0].replace("Z", "+00:00"))
+            if exp_dt.tzinfo is None:
+                findings.append("RFC 9116 §2.5.5: Expires timestamp must include timezone offset or Z")
+            else:
+                delta_days = (exp_dt - now).total_seconds() / 86400.0
+                if delta_days <= 0:
+                    findings.append("RFC 9116 §2.5.5: security.txt Expires timestamp is in the past")
+                elif delta_days > max_days_ahead:
+                    findings.append(f"RFC 9116 §2.5.5: Expires exceeds recommended {max_days_ahead}-day freshness window ({int(delta_days)}d)")
+        except ValueError:
+            findings.append(f"RFC 9116 §2.5.5: malformed ISO-8601 Expires timestamp ({expires_vals[0]})")
+
+    for can in canonicals:
+        if not can.startswith("https://") or not can.endswith("/.well-known/security.txt"):
+            findings.append(f"RFC 9116 §2.5.2: Canonical should be an HTTPS /.well-known/security.txt URI ({can})")
+    for pol in policies:
+        if not pol.startswith("https://"):
+            findings.append(f"RFC 9116 §2.5.7: Policy URI should use HTTPS ({pol})")
     return findings
