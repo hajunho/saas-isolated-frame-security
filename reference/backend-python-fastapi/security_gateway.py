@@ -522,9 +522,11 @@ class GatewayDecision:
 class SecurityGatewayEvaluator:
     """Stateless + sliding-window L7 gateway checks suitable for Pure ASGI middleware."""
 
-    FORBIDDEN_OVERRIDE_HEADERS = ("x-original-url", "x-rewrite-url", "x-override-url")
+    FORBIDDEN_OVERRIDE_HEADERS = ("x-original-url", "x-rewrite-url", "x-override-url", "x-forwarded-prefix")
     FORBIDDEN_METHOD_OVERRIDE_HEADERS = ("x-http-method-override", "x-method-override", "x-http-method")
     ALLOWED_HTTP_METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
+    _MULTI_SLASH_RX = re.compile(r"/{2,}")
+    _FORWARDED_HOST_RX = re.compile(r'(?i)(?:^|[;,\s])host\s*=\s*(?:"([^"]*)"|([^\s;,]+))')
 
     def __init__(
         self,
@@ -722,6 +724,7 @@ class SecurityGatewayEvaluator:
         hdrs: dict[str, str] = {}
         host_vals: list[str] = []
         xfh_vals: list[str] = []
+        fwd_vals: list[str] = []
         cl_vals: list[str] = []
         has_te = False
         for k_raw, v_raw in raw_pairs:
@@ -734,6 +737,8 @@ class SecurityGatewayEvaluator:
                 host_vals.append(v_raw.strip().lower())
             elif kl == "x-forwarded-host":
                 xfh_vals.append(v_raw.strip().lower())
+            elif kl == "forwarded":
+                fwd_vals.append(v_raw.strip())
             elif kl == "content-length":
                 cl_s = v_raw.strip()
                 if not cl_s.isdigit():
@@ -768,6 +773,16 @@ class SecurityGatewayEvaluator:
                     norm_xfh = item.split(":", 1)[0] if not item.startswith("[") else item.split("]", 1)[0] + "]"
                     if norm_xfh not in self.allowed_hosts:
                         return GatewayDecision(False, 421, "untrusted_forwarded_host")
+            for raw_fwd in fwd_vals:
+                for fm in self._FORWARDED_HOST_RX.finditer(raw_fwd):
+                    f_item = (fm.group(1) if fm.group(1) is not None else fm.group(2) or "").strip().lower()
+                    if not f_item:
+                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
+                    norm_fh = f_item.split(":", 1)[0] if not f_item.startswith("[") else f_item.split("]", 1)[0] + "]"
+                    if norm_fh not in self.allowed_hosts:
+                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
+
+        norm_path = self._MULTI_SLASH_RX.sub("/", path or "/")
 
         # 2) URI / Query length, Query-Param HPP Bomb, Null-byte & Path Traversal Guard (400 Bad Request)
         if (
@@ -782,10 +797,10 @@ class SecurityGatewayEvaluator:
             return GatewayDecision(False, 400, "path_traversal_or_uri_limit")
 
         # 3) Cross-Site CSRF / Origin Guard (403 Forbidden)
-        if method.upper() in ("POST", "PUT", "PATCH", "DELETE") and not path.startswith(self.cors_open_prefixes):
+        if method.upper() in ("POST", "PUT", "PATCH", "DELETE") and not norm_path.startswith(self.cors_open_prefixes):
             origin = (hdrs.get("origin") or "").strip().lower().rstrip("/")
             sfs = (hdrs.get("sec-fetch-site") or "").strip().lower()
-            if (origin and origin not in self.allowed_origins) or (path.startswith("/api/") and sfs == "cross-site"):
+            if (origin and origin not in self.allowed_origins) or (norm_path.startswith("/api/") and sfs == "cross-site"):
                 return GatewayDecision(False, 403, "cross_site_csrf_blocked")
 
         # 4) Active Auto-Ban Check (client IP or its subnet). Each ban expires on its own:
@@ -830,9 +845,10 @@ class SecurityGatewayEvaluator:
         reporting_endpoint: Optional[str] = None,
     ) -> dict[str, str]:
         """Return 2026 baseline HTTP security headers with route-tiered CORP, CSP3, and optional Reporting-Endpoints."""
-        if path.startswith(("/og/", "/static/", "/api/v1")):
+        norm_p = SecurityGatewayEvaluator._MULTI_SLASH_RX.sub("/", path or "/")
+        if norm_p.startswith(("/og/", "/static/", "/api/v1")):
             corp = "cross-origin"
-        elif path.startswith(("/admin", "/api/admin", "/api/auth")):
+        elif norm_p.startswith(("/admin", "/api/admin", "/api/auth")):
             corp = "same-origin"
         else:
             corp = "same-site"
@@ -848,7 +864,7 @@ class SecurityGatewayEvaluator:
             if "report-to " not in effective_csp:
                 effective_csp = f"{effective_csp}; report-to csp-endpoint"
 
-        is_admin_path = path.startswith(("/admin", "/api/admin"))
+        is_admin_path = norm_p.startswith(("/admin", "/api/admin"))
         if is_admin_path:
             effective_csp = effective_csp.replace("frame-ancestors 'self'", "frame-ancestors 'none'")
 

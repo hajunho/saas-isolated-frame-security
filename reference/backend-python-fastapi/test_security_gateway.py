@@ -873,5 +873,38 @@ class TestPiiOpsecAndJsonlExport(unittest.TestCase):
         self.assertEqual(parsed[1]["id"], "SEC-L7-05")
 
 
+class TestWave11RedTeamHardening(unittest.TestCase):
+    def test_x_forwarded_prefix_rfc7239_forwarded_badhost_and_double_slash_headers(self) -> None:
+        gw = SecurityGatewayEvaluator(
+            allowed_hosts={"app.example.com"},
+            allowed_origins={"https://app.example.com"},
+        )
+        # X-Forwarded-Prefix -> 400
+        d_xfp = gw.evaluate("GET", "/", "", {"Host": "app.example.com", "X-Forwarded-Prefix": "/evil"}, "198.51.100.1")
+        self.assertEqual((d_xfp.status_code, d_xfp.reason), (400, "forbidden_routing_override_header"))
+        # RFC 7239 Forwarded spoofed host -> 421
+        d_fwd_bad = gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "Forwarded": 'for=198.51.100.1;host="evil.example";proto=http'},
+            "198.51.100.1",
+        )
+        self.assertEqual((d_fwd_bad.status_code, d_fwd_bad.reason), (421, "untrusted_forwarded_host"))
+        # RFC 7239 Forwarded with allowed host -> 200
+        d_fwd_ok = gw.evaluate(
+            "GET", "/", "",
+            {"Host": "app.example.com", "Forwarded": "for=198.51.100.1;host=app.example.com:443;proto=https"},
+            "198.51.100.1",
+        )
+        self.assertTrue(d_fwd_ok.allowed)
+        # CVE-2026-48710 BadHost with slash -> 421
+        d_bh = gw.evaluate("GET", "/", "", {"Host": "app.example.com/evil"}, "198.51.100.1")
+        self.assertEqual((d_bh.status_code, d_bh.reason), (421, "untrusted_host"))
+        # Double-slash //admin receives strict DENY, frame-ancestors 'none', same-origin CORP
+        h_ds = gw.build_security_headers("//admin/users")
+        self.assertEqual(h_ds["X-Frame-Options"], "DENY")
+        self.assertIn("frame-ancestors 'none'", h_ds["Content-Security-Policy"])
+        self.assertEqual(h_ds["Cross-Origin-Resource-Policy"], "same-origin")
+
+
 if __name__ == "__main__":
     unittest.main()

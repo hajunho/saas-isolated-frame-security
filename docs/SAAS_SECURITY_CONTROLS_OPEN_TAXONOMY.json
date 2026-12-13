@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.9.0",
+  "schema_version": "1.10.0",
   "license": "MIT",
   "updated": "2026-12-13",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -222,6 +222,21 @@
       "kisa_ismsp": "2.10.2",
       "nist_csf": "PR.IR-04",
       "verification": "Send 45-param query bomb (assert 400), 40-deep JSON payload (assert 400), and string-braces JSON (assert pass).",
+      "reference": "reference/backend-python-fastapi/security_gateway.py"
+    },
+    {
+      "id": "SEC-L3-11",
+      "layer": "L3",
+      "name": "Collapsed-Slash Path Normalization, X-Forwarded-Prefix (400), RFC 7239 Forwarded (421) & CVE-2026-48710 Guard",
+      "threat_vector": "Double-slash (//admin, //api/admin) middleware-vs-router ACL desync, X-Forwarded-Prefix / RFC 7239 Forwarded host spoofing, and slash-injected Host headers (CVE-2026-48710 BadHost)",
+      "implementation_pattern": "Collapse repeated slashes before evaluating Fetch Metadata, CSRF, and admin security headers; reject X-Forwarded-Prefix with HTTP 400; validate every Host and RFC 7239 Forwarded host= parameter against allowed_hosts (HTTP 421).",
+      "owasp": "A01:2025 Broken Access Control",
+      "cwe": ["CWE-436", "CWE-644", "CVE-2026-48710"],
+      "asvs_v5": "V4.1, V13.1",
+      "kisa_ismsp": "2.10.4",
+      "iso_27001_2022": "A.8.26",
+      "nist_csf": "PR.PS-05",
+      "verification": "Probe //admin (assert DENY + same-origin), //api/admin cross-site (403), X-Forwarded-Prefix (400), Forwarded spoof (421), and Host with / (421).",
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {
@@ -575,6 +590,21 @@
       "nist_csf": "GV.OC-03",
       "verification": "Validate JSONL export schema completeness, 6-framework crosswalk coverage, and zero OPSEC/secret matches.",
       "reference": "docs/COMPLIANCE_CROSSWALK_2026.md"
+    },
+    {
+      "id": "SEC-L7-06",
+      "layer": "L7",
+      "name": "Automated 7-Layer OWASP WSTG Red-Team Self-Audit Suite",
+      "threat_vector": "Silent security drift and middleware/auth regressions accumulating between annual external penetration tests",
+      "implementation_pattern": "Run an automated non-destructive 7-layer OWASP WSTG red-team harness (headers, override/Forwarded/BadHost, traversal, HPP, Fetch Metadata, client-hints, OpenAPI hiding, RFC 9116 security.txt) on every deploy and CI build.",
+      "owasp": "A04:2025 Insecure Design / Verification",
+      "cwe": ["CWE-710"],
+      "asvs_v5": "V15.1",
+      "kisa_ismsp": "2.10.5",
+      "iso_27001_2022": "A.8.8",
+      "nist_csf": "DE.CM-09",
+      "verification": "Execute reference/backend-python-fastapi/redteam_audit.py and assert 100% pass across all 7 defense layers.",
+      "reference": "reference/backend-python-fastapi/redteam_audit.py"
     }
   ]
 }
