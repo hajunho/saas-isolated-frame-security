@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.8.0",
+  "schema_version": "1.9.0",
   "license": "MIT",
   "updated": "2026-12-13",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
@@ -491,6 +491,21 @@
       "reference": "reference/backend-python-fastapi/security_gateway.py"
     },
     {
+      "id": "SEC-L6-08",
+      "layer": "L6",
+      "name": "PIPC Art. 8 Complete Access-Log Audit Trail (Login/Fail/Logout/Export) & 4-Class PII Filter",
+      "threat_vector": "Missing authentication-failure or data-export audit logs impeding 72-hour breach reporting (CWE-778) and public submission/dataset leakage of phone, national/foreigner ID, payment card PAN, or email PII (CWE-359)",
+      "implementation_pattern": "Log login successes, login failures, logouts, and privileged data exports with masked identities, verified client IPs, and timestamps; enforce real-time regex PII & OPSEC zero-leak scanning on UGC inputs and dataset exports.",
+      "owasp": "A09:2025 Security Logging and Alerting Failures",
+      "cwe": ["CWE-778", "CWE-359"],
+      "asvs_v5": "V16.2, V14.2",
+      "kisa_ismsp": "2.9.4, 3.1",
+      "iso_27001_2022": "A.8.15, A.8.11",
+      "nist_csf": "DE.CM-09",
+      "verification": "Unit test audit_text_pii_and_opsec() across all PII/secret classes and verify login failure and export download entries in audit logs.",
+      "reference": "docs/COMPLIANCE_CROSSWALK_2026.md"
+    },
+    {
       "id": "SEC-L7-01",
       "layer": "L7",
       "name": "Attack Surface Minimization (Disabled Production OpenAPI & Opaque 500 error_id)",
@@ -545,6 +560,21 @@
       "nist_csf": "GV.SC-07",
       "verification": "Assert importlib.metadata versions for critical crypto/parser packages meet patched CVE floors on every deploy.",
       "reference": "docs/MODERN_2026_THREAT_MATRIX.md"
+    },
+    {
+      "id": "SEC-L7-05",
+      "layer": "L7",
+      "name": "6-Framework Compliance Crosswalk (ISMS-P, PIPC, ISO 27001:2022, ASVS v5.0, OWASP, NIST) & JSONL GRC Export",
+      "threat_vector": "Audit drift between paper policies and live production code under evidence-based KISA ISMS-P / ISO 27001:2022 reviews and accidental secret/identity leaks inside compliance exports",
+      "implementation_pattern": "Map every verified control across OWASP Top 10, ASVS v5.0, KISA ISMS-P, PIPC Art. 4-9, ISO/IEC 27001:2022 Annex A, and NIST CSF 2.0, export NDJSON/JSONL for GRC/AI tooling via export_controls_jsonl(), and enforce automated OPSEC zero-leak checks on every export.",
+      "owasp": "A02:2025 Security Misconfiguration / Governance",
+      "cwe": ["CWE-200"],
+      "asvs_v5": "V15.1",
+      "kisa_ismsp": "1.1, 2.10.5",
+      "iso_27001_2022": "A.5.36, A.8.8",
+      "nist_csf": "GV.OC-03",
+      "verification": "Validate JSONL export schema completeness, 6-framework crosswalk coverage, and zero OPSEC/secret matches.",
+      "reference": "docs/COMPLIANCE_CROSSWALK_2026.md"
     }
   ]
 }

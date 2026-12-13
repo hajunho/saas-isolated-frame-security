@@ -1407,3 +1407,61 @@ class StandardWebhookVerifier:
             self._seen_nonces[wh_id] = now_f + ttl
 
         return WebhookVerifyResult(True, "ok", wh_id, wh_ts)
+
+
+# ---------------------------------------------------------------------------
+# 11. Real-Time PII & OPSEC Zero-Leak Auditor + GRC/AI JSONL Exporter
+# ---------------------------------------------------------------------------
+_PII_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("kr_mobile_phone", re.compile(r"\b01[016789][-. ]?\d{3,4}[-. ]?\d{4}\b")),
+    ("kr_resident_or_foreigner_id", re.compile(r"\b\d{6}[- ]?[1-8]\d{6}\b")),
+    ("payment_card_pan", re.compile(r"\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6011)[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b")),
+    ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    ("private_key_or_cloud_secret", re.compile(r"BEGIN (?:RSA|OPENSSH|EC|DSA) PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}")),
+)
+
+
+def audit_text_pii_and_opsec(
+    text: str,
+    forbidden_identifiers: Sequence[str] = (),
+    allow_emails: Iterable[str] = (),
+) -> list[str]:
+    """Audit public HTML, UGC, logs, or B2B dataset exports for PII, secrets, and operator OPSEC leaks.
+
+    Returns a list of finding codes (empty list = PASS). Never includes raw matched secret values
+    in findings so audit output itself stays safe to log.
+    """
+    src = str(text or "")
+    if not src:
+        return []
+    allowed_em = {e.strip().lower() for e in allow_emails if e and e.strip()}
+    findings: list[str] = []
+    for label, rx in _PII_AUDIT_PATTERNS:
+        if label == "email_address":
+            matches = [m.group(0).lower() for m in rx.finditer(src)]
+            bad = [m for m in matches if m not in allowed_em]
+            if bad:
+                findings.append(f"{label}:count={len(bad)}")
+        else:
+            matches = rx.findall(src)
+            if matches:
+                findings.append(f"{label}:count={len(matches)}")
+    src_l = src.lower()
+    for ident in forbidden_identifiers:
+        tok = (ident or "").strip()
+        if tok and tok.lower() in src_l:
+            findings.append("opsec_forbidden_identifier_matched")
+            break
+    return findings
+
+
+def export_controls_jsonl(
+    controls: Sequence[Mapping[str, object]],
+    schema_version: str = "1.9.0",
+) -> str:
+    """Serialize a list of security control dictionaries into NDJSON/JSONL for GRC, SIEM, or RAG ingestion."""
+    lines = []
+    for ctrl in controls:
+        rec = {"schema_version": schema_version, **dict(ctrl)}
+        lines.append(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
+    return "\n".join(lines) + ("\n" if lines else "")

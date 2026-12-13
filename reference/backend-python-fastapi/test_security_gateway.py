@@ -17,10 +17,12 @@ from security_gateway import (
     audit_container_cis_inspect,
     audit_html_external_sri,
     audit_security_txt_rfc9116,
+    audit_text_pii_and_opsec,
     build_host_cookie_header,
     compute_sri_hash,
     detect_browser_client_hints_incoherence,
     escape_sql_like,
+    export_controls_jsonl,
     is_strictly_global_ip,
     parse_and_scrub_csp_reports,
     read_host_cookie,
@@ -841,6 +843,34 @@ class TestStandardWebhooksV1ReplayProtection(unittest.TestCase):
         # Malformed webhook-id
         clock[0] = 1_765_000_000.0
         self.assertEqual(verifier.verify(body, {**hdrs, "webhook-id": "../evil"}).reason, "invalid_webhook_id")
+
+
+class TestPiiOpsecAndJsonlExport(unittest.TestCase):
+    def test_pii_and_opsec_auditor_catches_leaks_without_false_positives(self) -> None:
+        clean = "2026-12-13 release notes: 43 live controls verified. Contact security@example.com."
+        self.assertEqual(audit_text_pii_and_opsec(clean, forbidden_identifiers=("secret-operator",), allow_emails=("security@example.com",)), [])
+
+        dirty = (
+            "Call 010-1234-5678, ID 900101-6123456, card 4111-2222-3333-4444, "
+            "mail leak@private.example, op=secret-operator"
+        )
+        findings = audit_text_pii_and_opsec(dirty, forbidden_identifiers=("secret-operator",), allow_emails=("security@example.com",))
+        self.assertTrue(any("kr_mobile_phone" in f for f in findings))
+        self.assertTrue(any("kr_resident_or_foreigner_id" in f for f in findings))
+        self.assertTrue(any("payment_card_pan" in f for f in findings))
+        self.assertTrue(any("email_address" in f for f in findings))
+        self.assertIn("opsec_forbidden_identifier_matched", findings)
+        # Raw PII values must never be echoed into findings
+        for secret_val in ("010-1234-5678", "900101-6123456", "4111-2222-3333-4444", "secret-operator"):
+            self.assertFalse(any(secret_val in f for f in findings))
+
+    def test_export_controls_jsonl_roundtrip(self) -> None:
+        rows = [{"id": "SEC-L1-01", "layer": "L1"}, {"id": "SEC-L7-05", "layer": "L7"}]
+        out = export_controls_jsonl(rows, schema_version="1.9.0")
+        parsed = [json.loads(ln) for ln in out.strip().splitlines()]
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0]["schema_version"], "1.9.0")
+        self.assertEqual(parsed[1]["id"], "SEC-L7-05")
 
 
 if __name__ == "__main__":
