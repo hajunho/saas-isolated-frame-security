@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.10.0",
+  "schema_version": "1.11.0",
   "license": "MIT",
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "title": "Open SaaS 7-Layer Defense-in-Depth Controls Taxonomy (2026)",
   "description": "Vendor-neutral, machine-readable catalog of modern SaaS security controls across 7 defense layers, mapped to OWASP Top 10 (2025/2026), CWE/CVE, OWASP ASVS v5.0, KISA ISMS-P, and NIST CSF 2.0.",
   "layers": [
@@ -41,6 +41,21 @@
       "nist_csf": "PR.IR-01",
       "verification": "Verify ss/netstat shows no 0.0.0.0 bindings for app or database ports.",
       "reference": "docs/DEFENSE_IN_DEPTH_7_LAYERS.md"
+    },
+    {
+      "id": "SEC-L1-03",
+      "layer": "L1",
+      "name": "Edge Reverse-Proxy Override-Header Sanitization & Cross-Language Gateway Parity (Caddy 2 / Nginx / Node / Python)",
+      "threat_vector": "Proxy-to-app parser differentials via unstripped X-Original-URL, X-Rewrite-URL, X-Forwarded-Prefix, X-HTTP-Method-Override, or RFC 7239 Forwarded headers across heterogeneous polyglot microservices",
+      "implementation_pattern": "Strip all routing, prefix, method, and RFC 7239 Forwarded override headers at Caddy 2 / Nginx edges while enforcing identical fail-closed 400/421/403 gateway checks across both Python ASGI and Node.js HTTP/Express services.",
+      "owasp": "A01:2025 Broken Access Control",
+      "cwe": ["CWE-444", "CWE-644"],
+      "asvs_v5": "V4.1",
+      "kisa_ismsp": "2.6.1, 2.10.4",
+      "iso_27001_2022": "A.8.20, A.8.26",
+      "nist_csf": "PR.IR-01",
+      "verification": "Validate Caddy/Nginx proxy templates and run both Node securityGateway.test.js and Python test_security_gateway.py in CI.",
+      "reference": "templates/caddy/Caddyfile.hardened"
     },
     {
       "id": "SEC-L2-01",

@@ -14,11 +14,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Run Scoped Frame Token, Fetch Metadata, Standard Webhook, and DOM Sanitizer unit tests
-        run: node --test reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js reference/backend-node/standardWebhook.test.js reference/frontend-react/domSanitize.test.js
-      - name: Syntax check demo server and React helpers
+      - name: Run Node.js Security Gateway, Frame Token, Fetch Metadata, Standard Webhook, and DOM Sanitizer tests
+        run: node --test reference/backend-node/securityGateway.test.js reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js reference/backend-node/standardWebhook.test.js reference/frontend-react/domSanitize.test.js
+      - name: Syntax check demo server, gateway, and React helpers
         run: |
           node --check reference/backend-node/server.js
+          node --check reference/backend-node/securityGateway.js
           node --check reference/backend-node/frameToken.js
           node --check reference/backend-node/standardWebhook.js
           node --check reference/frontend-react/IsolatedSecureFrame.check.js
@@ -33,12 +34,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Run 7-Layer Defense-in-Depth Python unit tests
-        run: python -m unittest discover -s reference/backend-python-fastapi -v
-      - name: Verify zero forbidden pickle imports and zero leaked private keys
+      - name: Run 7-Layer Defense-in-Depth & Red-Team Python unit tests (warnings as errors)
+        run: python -W error -m unittest discover -s reference/backend-python-fastapi -v
+      - name: Verify taxonomy schema integrity, zero forbidden pickle imports, and zero leaked private keys
         run: |
           python - << 'PY'
-          import ast, pathlib, re
+          import ast, json, pathlib, re
           root = pathlib.Path(".")
           secret_rx = re.compile(r"BEGIN (?:RSA|OPENSSH|EC) PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}")
           for p in root.rglob("*"):
@@ -55,5 +56,15 @@ jobs:
                               assert a.name not in ("pickle", "_pickle"), f"Forbidden pickle import in {p}"
                       elif isinstance(n, ast.ImportFrom):
                           assert n.module not in ("pickle", "_pickle"), f"Forbidden pickle import in {p}"
-          print("Public repo hygiene & zero-pickle AST check PASSED.")
+          tax = json.loads((root / "docs" / "SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json").read_text(encoding="utf-8"))
+          layer_ids = {l["id"] for l in tax["layers"]}
+          seen_ids = set()
+          for c in tax["controls"]:
+              cid = c["id"]
+              assert cid not in seen_ids, f"Duplicate control id: {cid}"
+              seen_ids.add(cid)
+              assert c["layer"] in layer_ids, f"Invalid layer {c['layer']} in {cid}"
+              ref = c.get("reference", "")
+              assert ref and (root / ref).exists(), f"Missing reference path {ref} for {cid}"
+          print(f"Public repo hygiene, zero-pickle AST & taxonomy ({len(seen_ids)} controls) check PASSED.")
           PY

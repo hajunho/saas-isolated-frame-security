@@ -1,0 +1,144 @@
+# ==============================================================================
+# 2026 Hardened Caddy 2 Edge Reverse-Proxy & Isolated Sandbox Template
+#
+# Defends Layer 1 (Edge/TLS/Trusted Proxy) & Layer 4 (HTTP Security Headers):
+# - Explicit CDN/LB trusted_proxies CIDR list (never trust spoofed X-Forwarded-For)
+# - Slowloris / slow-body timeouts (`read_header`, `read_body`, `idle`)
+# - Unconditional stripping of untrusted routing, host, and method override headers
+#   BEFORE proxying upstream (X-Original-URL, X-Rewrite-URL, X-Override-URL,
+#   X-Forwarded-Prefix, X-HTTP-Method-Override, X-Method-Override, Forwarded)
+# - Modern TLS 1.2/1.3 only, HSTS Preload, CSP3 + W3C Reporting-Endpoints
+# - Strict /admin* DENY clickjacking & no-store headers
+# - Companion Cross-Origin Isolated Sandbox Frame origin (`sandbox.example-secure.net`)
+# ==============================================================================
+
+{
+    # Disable the local admin API if not required for dynamic reloads
+    # admin off
+
+    email security@example.com
+
+    servers {
+        # Slowloris & slow-POST timeouts
+        timeouts {
+            read_body   15s
+            read_header 10s
+            write       30s
+            idle        60s
+        }
+        max_header_size 16KB
+
+        # CRITICAL: Replace placeholder CIDRs with your actual CDN/Load Balancer
+        # egress IP ranges (e.g., Cloudflare published IPv4/IPv6 ranges or AWS ALB VPC CIDR).
+        # Never set `trusted_proxies static 0.0.0.0/0`!
+        trusted_proxies static private_ranges 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+        trusted_proxies_strict
+        client_ip_headers CF-Connecting-IP X-Real-IP X-Forwarded-For
+    }
+}
+
+# Reusable TLS hardening snippet
+(tls_modern) {
+    tls {
+        protocols tls1.2 tls1.3
+    }
+}
+
+# Reusable upstream proxy header sanitization snippet (CVE-2025/2026 WCP & ACL Bypass Guard)
+(sanitize_upstream_headers) {
+    # Strip every unkeyed routing, prefix, method, and RFC 7239 Forwarded override header
+    header_up -X-Original-URL
+    header_up -X-Rewrite-URL
+    header_up -X-Override-URL
+    header_up -X-Forwarded-Prefix
+    header_up -X-HTTP-Method-Override
+    header_up -X-Method-Override
+    header_up -X-HTTP-Method
+    header_up -Forwarded
+
+    # Overwrite canonical client IP & Host strictly from trusted proxy state
+    header_up X-Real-IP {client_ip}
+    header_up X-Forwarded-Host {host}
+    header_up X-Forwarded-Proto https
+}
+
+# Reusable 2026 HTTP security headers snippet
+(security_headers_baseline) {
+    header {
+        -Server
+        -X-Powered-By
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()"
+        Cross-Origin-Opener-Policy "same-origin-allow-popups"
+        Cross-Origin-Resource-Policy "same-site"
+        X-Permitted-Cross-Domain-Policies "none"
+        Reporting-Endpoints `csp-endpoint="https://app.example.com/api/security/csp-report"`
+        Content-Security-Policy "default-src 'self'; frame-src https://sandbox.example-secure.net; worker-src 'self'; manifest-src 'self'; media-src 'self'; script-src-attr 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-to csp-endpoint"
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 1) Main SaaS Application Origin
+# ------------------------------------------------------------------------------
+app.example.com {
+    import tls_modern
+    import security_headers_baseline
+
+    # Block dotfiles/secrets at the edge except RFC 8615 /.well-known/*
+    @hidden_dotfiles {
+        path_regexp hidden ^/\.(?!well-known/)
+    }
+    respond @hidden_dotfiles 403
+
+    # Reject dangerous HTTP methods at edge before reaching app workers
+    @bad_methods method TRACE TRACK CONNECT
+    respond @bad_methods 405
+
+    # Elevate /admin and /api/admin clickjacking & caching posture
+    @admin_routes path /admin /admin/* /api/admin /api/admin/*
+    header @admin_routes {
+        X-Frame-Options "DENY"
+        Cross-Origin-Resource-Policy "same-origin"
+        Cache-Control "no-store, no-cache, must-revalidate, private"
+        Pragma "no-cache"
+        X-Robots-Tag "noindex, nofollow, noarchive"
+        Content-Security-Policy "default-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'; script-src-attr 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; report-to csp-endpoint"
+    }
+
+    # Internal-only container upstream (never published on 0.0.0.0)
+    reverse_proxy app_backend:8000 {
+        import sanitize_upstream_headers
+        flush_interval -1
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 20s
+        }
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 2) Isolated Sensitive-Form Sandbox Origin (Separate eTLD+1)
+# ------------------------------------------------------------------------------
+sandbox.example-secure.net {
+    import tls_modern
+
+    header {
+        -Server
+        -X-Powered-By
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.example.com; form-action https://api.example.com; frame-ancestors https://app.example.com; base-uri 'none'; object-src 'none'; upgrade-insecure-requests"
+        Cross-Origin-Resource-Policy "cross-origin"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()"
+        Cache-Control "no-store, no-cache, must-revalidate, private"
+        Pragma "no-cache"
+        X-Robots-Tag "noindex, nofollow, noarchive"
+    }
+
+    root * /srv/sandbox-frame
+    file_server
+}

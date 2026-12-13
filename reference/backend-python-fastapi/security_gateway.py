@@ -885,7 +885,7 @@ class SecurityGatewayEvaluator:
             out["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
             out["Pragma"] = "no-cache"
             out["X-Robots-Tag"] = "noindex, nofollow, noarchive"
-        elif path.startswith("/api/"):
+        elif norm_p.startswith("/api/"):
             out["Cache-Control"] = "no-store"
         return out
 
