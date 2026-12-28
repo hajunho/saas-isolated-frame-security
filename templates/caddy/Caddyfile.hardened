@@ -2,14 +2,21 @@
 # 2026 Hardened Caddy 2 Edge Reverse-Proxy & Isolated Sandbox Template
 #
 # Defends Layer 1 (Edge/TLS/Trusted Proxy) & Layer 4 (HTTP Security Headers):
-# - Explicit CDN/LB trusted_proxies CIDR list (never trust spoofed X-Forwarded-For)
+# - Explicit CDN/LB trusted_proxies CIDR list + the one header that proxy overwrites
 # - Slowloris / slow-body timeouts (`read_header`, `read_body`, `idle`)
 # - Unconditional stripping of untrusted routing, host, and method override headers
 #   BEFORE proxying upstream (X-Original-URL, X-Rewrite-URL, X-Override-URL,
 #   X-Forwarded-Prefix, X-HTTP-Method-Override, X-Method-Override, Forwarded)
-# - Modern TLS 1.2/1.3 only, HSTS Preload, CSP3 + W3C Reporting-Endpoints
+# - Modern TLS 1.2/1.3 only, HSTS, CSP3 + W3C Reporting-Endpoints
 # - Strict /admin* DENY clickjacking & no-store headers
 # - Companion Cross-Origin Isolated Sandbox Frame origin (`sandbox.example-secure.net`)
+#
+# Requires Caddy >= 2.8 (`trusted_proxies_strict`).
+#
+# HSTS comes without `preload` on purpose: the maintainers of the browsers' built-in HTTPS-only
+# list ask projects like this one not to set it by default (https://hstspreload.org/#opt-in).
+# It lets anyone submit your domain, every subdomain must then work over HTTPS, and leaving the
+# list takes months. Already on it and want to stay? Add `; preload` back.
 # ==============================================================================
 
 {
@@ -19,7 +26,8 @@
     email security@example.com
 
     servers {
-        # Slowloris & slow-POST timeouts
+        # Slowloris & slow-POST timeouts. `write` covers the whole response: raise it if you serve
+        # large downloads or event streams.
         timeouts {
             read_body   15s
             read_header 10s
@@ -28,12 +36,15 @@
         }
         max_header_size 16KB
 
-        # CRITICAL: Replace placeholder CIDRs with your actual CDN/Load Balancer
-        # egress IP ranges (e.g., Cloudflare published IPv4/IPv6 ranges or AWS ALB VPC CIDR).
-        # Never set `trusted_proxies static 0.0.0.0/0`!
-        trusted_proxies static private_ranges 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+        # CRITICAL: list only the addresses of the proxy directly in front of Caddy. These are
+        # Cloudflare's (https://www.cloudflare.com/ips/). Never use `0.0.0.0/0`, and add
+        # `private_ranges` only if nothing but your load balancer reaches Caddy from there:
+        # published Docker ports often make clients appear as a private gateway address.
+        trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
         trusted_proxies_strict
-        client_ip_headers CF-Connecting-IP X-Real-IP X-Forwarded-For
+        # Exactly the header that proxy overwrites. Any other one arrives as the client sent it.
+        # AWS ALB: the ALB's subnets above and `X-Forwarded-For` here. No proxy: delete all three.
+        client_ip_headers CF-Connecting-IP
     }
 }
 
@@ -58,25 +69,26 @@
 
     # Overwrite canonical client IP & Host strictly from trusted proxy state
     header_up X-Real-IP {client_ip}
+    header_up X-Forwarded-For {client_ip}
+    header_up CF-Connecting-IP {client_ip}
     header_up X-Forwarded-Host {host}
     header_up X-Forwarded-Proto https
 }
 
-# Reusable 2026 HTTP security headers snippet
+# Reusable 2026 HTTP security headers snippet, for values that are the same on every route.
+# Caddy applies a `header` without a matcher last, so whatever it sets replaces the value of a
+# block with a matcher. Headers that differ on /admin therefore live in the site block below.
 (security_headers_baseline) {
     header {
         -Server
         -X-Powered-By
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
         Referrer-Policy "strict-origin-when-cross-origin"
-        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()"
         Cross-Origin-Opener-Policy "same-origin-allow-popups"
-        Cross-Origin-Resource-Policy "same-site"
         X-Permitted-Cross-Domain-Policies "none"
         Reporting-Endpoints `csp-endpoint="https://app.example.com/api/security/csp-report"`
-        Content-Security-Policy "default-src 'self'; frame-src https://sandbox.example-secure.net; worker-src 'self'; manifest-src 'self'; media-src 'self'; script-src-attr 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-to csp-endpoint"
     }
 }
 
@@ -87,9 +99,10 @@ app.example.com {
     import tls_modern
     import security_headers_baseline
 
-    # Block dotfiles/secrets at the edge except RFC 8615 /.well-known/*
+    # Block dotfiles/secrets at the edge, at any depth, except RFC 8615 /.well-known/*
     @hidden_dotfiles {
-        path_regexp hidden ^/\.(?!well-known/)
+        path_regexp /\.
+        not path /.well-known/*
     }
     respond @hidden_dotfiles 403
 
@@ -97,15 +110,26 @@ app.example.com {
     @bad_methods method TRACE TRACK CONNECT
     respond @bad_methods 405
 
-    # Elevate /admin and /api/admin clickjacking & caching posture
+    # Elevate /admin and /api/admin clickjacking & caching posture. `defer` replaces what the app
+    # sent instead of adding a second copy.
     @admin_routes path /admin /admin/* /api/admin /api/admin/*
     header @admin_routes {
+        defer
         X-Frame-Options "DENY"
         Cross-Origin-Resource-Policy "same-origin"
         Cache-Control "no-store, no-cache, must-revalidate, private"
         Pragma "no-cache"
         X-Robots-Tag "noindex, nofollow, noarchive"
         Content-Security-Policy "default-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'; script-src-attr 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; report-to csp-endpoint"
+    }
+
+    # Every other route. `?` keeps a value the app chose for this route, e.g. `cross-origin` images.
+    @other_routes not path /admin /admin/* /api/admin /api/admin/*
+    header @other_routes {
+        defer
+        X-Frame-Options "SAMEORIGIN"
+        ?Cross-Origin-Resource-Policy "same-site"
+        Content-Security-Policy "default-src 'self'; frame-src https://sandbox.example-secure.net; worker-src 'self'; manifest-src 'self'; media-src 'self'; script-src-attr 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-to csp-endpoint"
     }
 
     # Internal-only container upstream (never published on 0.0.0.0)
@@ -128,12 +152,12 @@ sandbox.example-secure.net {
     header {
         -Server
         -X-Powered-By
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.example.com; form-action https://api.example.com; frame-ancestors https://app.example.com; base-uri 'none'; object-src 'none'; upgrade-insecure-requests"
         Cross-Origin-Resource-Policy "cross-origin"
         X-Content-Type-Options "nosniff"
         Referrer-Policy "no-referrer"
-        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()"
         Cache-Control "no-store, no-cache, must-revalidate, private"
         Pragma "no-cache"
         X-Robots-Tag "noindex, nofollow, noarchive"
