@@ -15,6 +15,7 @@
 | **KISA ISMS-P / CSAP 인증 누리집** | https://isms-p.or.kr | 정보보호 및 개인정보보호 관리체계(ISMS-P) 인증기준 해설서, 공공 클라우드 보안인증(CSAP) 기준 및 안내서 |
 | **개인정보보호위원회 (PIPC)** | https://www.pipc.go.kr | 개인정보보호법 최신 개정사항, 안전성 확보조치 기준 고시, SaaS·AI 개인정보 처리 안내서 및 처분 사례 |
 | **개인정보 포털** | https://www.privacy.go.kr | 개인정보 처리방침 작성 지침, 유출 신고, 기술적·관리적 보호조치 실무 자료 |
+| **국가법령정보센터 (법제처)** | https://www.law.go.kr | 개인정보 보호법·정보통신망법·안전성 확보조치 기준·ISMS-P 인증기준(고시 별표 7)의 **현재 시행 중인 원문**과 개정 이력 |
 | **국정원 국가사이버안보센터 (NCSC)** | https://www.ncsc.go.kr | 국가·공공 클라우드 보안 가이드, 국가 망보안체계(N²SF), 주요 사이버 위협 경보 및 권고문 |
 | **금융보안원 (FSI)** | https://www.fsec.or.kr | 전자금융·오픈API·클라우드·인증(FIDO/Passkey)·AI 보안 가이드라인 (비금융 SaaS의 고신뢰 벤치마크로 유용) |
 
@@ -26,7 +27,7 @@
 |---|---|---|
 | **한국정보보호최고책임자협의회 (한국CISO협의회)** | https://www.cisokorea.org | 국내 기업 CISO 법정·실무 교류 협의회, 정기 CISO 포럼·세미나, 정보보호 규제·현안 공동 대응 |
 | **한국정보보호학회 (KIISC)** | https://www.kiisc.or.kr | 국내 대표 정보보호 학술단체 — 최신 웹·시스템·암호·AI 보안 연구 동향 및 워크숍 |
-| **OWASP 서울 챕터 (OWASP Seoul Chapter)** | https://owasp.org/www-chapter-seoul/ | 글로벌 OWASP 표준의 서울 챕터 — 웹·API 취약점 방어 세미나, OWASP 가이드 한국어화 및 커뮤니티 교류 |
+| **OWASP 서울 챕터 (OWASP Seoul Chapter)** | https://owasp.org/chapters/seoul | 글로벌 OWASP 표준의 서울 챕터 — 웹·API 취약점 방어 세미나, OWASP 가이드 한국어화 및 커뮤니티 교류 |
 
 ---
 

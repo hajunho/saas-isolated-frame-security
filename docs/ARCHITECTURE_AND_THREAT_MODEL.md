@@ -40,7 +40,7 @@
 
 ## 4. 서드파티 쿠키 차단 대응: 1회용 스코프 프레임 토큰 (Scoped Frame Token)
 
-Safari(ITP)와 최신 브라우저는 Cross-Site iframe 내부에서 쿠키 전송을 기본 차단합니다. 이를 억지로 `SameSite=None` 쿠키로 우회하는 대신, **짧은 수명의 1회용 스코프 토큰** 패턴을 사용하는 것이 훨씬 안전합니다.
+Cross-Site iframe에서는 쿠키가 전송된다고 믿을 수 없습니다. [Safari(ITP)와 Firefox는 기본으로 제한하고, Chrome은 기본으로는 보내지만 시크릿 모드이거나 사용자가 서드파티 쿠키를 끄면 보내지 않습니다](https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies). 이를 억지로 `SameSite=None` 쿠키로 우회하는 대신, **짧은 수명의 1회용 스코프 토큰** 패턴을 사용하는 것이 훨씬 안전합니다.
 
 1. 메인 앱(`app.example.com`)이 인증된 세션으로 백엔드에 `POST /api/frame-token` 요청 (필요 시 **Passkey/WebAuthn Step-Up 재인증** 선행).
 2. 백엔드는 다음 클레임이 서명된 토큰(유효기간 3~5분)을 발급:

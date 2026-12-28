@@ -42,11 +42,11 @@ Modern SaaS exploitation targets **boundary seams**: proxy-to-app header normali
 | **P1** | CSP3(`worker-src`, `manifest-src`, `media-src`, `script-src-attr 'none'`, `/admin` `frame-ancestors 'none'` + `DENY`), W3C `Reporting-Endpoints`, CDN SHA-512 SRI 핀 고정, DOM/JSON-LD 이스케이프 | `reference/frontend-react/domSanitize.js`<br>`security_gateway.py` (`serialize_script_json`, `parse_and_scrub_csp_reports`) |
 | **P1** | 개인정보보호법(PIPC)·KISA ISMS-P·ISO 27001:2022·NIST CSF 2.0·OWASP ASVS v5.0 매핑, PII/OPSEC 0건 자동 감사, RFC 9116 `/.well-known/security.txt` (<1년 갱신) | `docs/COMPLIANCE_CROSSWALK_2026.md`<br>`docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json` |
 
-### Week 4 — P2: CIS Docker v1.7 Hardening & Automated 7-Layer Red-Team CI (L2 & L7)
+### Week 4 — P2: CIS Docker v1.8.0 Hardening & Automated 7-Layer Red-Team CI (L2 & L7)
 | Priority | Action (KR / EN) | Reference Artifact |
 |---|---|---|
 | **P2** | `read_only: true`, `tmpfs` `noexec,nosuid,nodev`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit`, 배포 후 `audit_container_cis_inspect()` 자동 게이트 | `templates/container-hardening/README.md` |
-| **P2** | 배포 후 무파괴 7계층 레드팀 자가 점검(OWASP WSTG 기반 30+ 프로브) CI/CD 상시 편입 | `reference/backend-python-fastapi/redteam_audit.py` |
+| **P2** | 배포 후 무파괴 7계층 레드팀 자가 점검(OWASP WSTG 기반 17개 점검) CI/CD 상시 편입 | `reference/backend-python-fastapi/redteam_audit.py` |
 
 ---
 
@@ -69,7 +69,7 @@ Modern SaaS exploitation targets **boundary seams**: proxy-to-app header normali
 ### First 15 Minutes (초동 15분 대응)
 1. **T+0–3m (Contain / 격리)**:
    - 의심 IP/서브넷을 엣지 WAF 또는 `nftables` `input`/`forward` 체인에서 즉시 차단.
-   - 세션 탈취가 의심되면 서명 키 순환 또는 `SignedJtiRevocationStore`로 피해 `jti` 즉시 폐기.
+   - 세션 탈취가 의심되면 서명 키 순환 또는 `SignedJtiRevocationStore`로 피해 `jti` 즉시 폐기. 폐기 목록의 서명 키까지 바꿨다면 옛 목록 파일도 지웁니다. 남겨 두면 서명이 맞지 않아 모든 요청이 거절됩니다.
    - 컨테이너 침해 의심 시 컨테이너를 즉시 삭제하지 말고 `docker inspect`, `docker logs`, `/proc` 상태 스냅샷으로 휘발성 증거를 먼저 보존.
 2. **T+3–8m (Scope / 영향 범위 식별)**:
    - `/.env`, 관리자 경로(`/admin`, `/api/admin`), 인증 실패 급증, 비정상 대량 다운로드(PIPC 제8조 접속기록) 로그 대조.
@@ -78,10 +78,25 @@ Modern SaaS exploitation targets **boundary seams**: proxy-to-app header normali
    - 취약 패치 적용 후 무중단(Blue-Green) 롤아웃 수행.
    - `redteam_audit.py` + `audit_container_cis_inspect` + `audit_text_pii_and_opsec` 전수 통과 확인.
 
-### Statutory Breach Notification (한국 법정 신고 기준 — 2026)
-- **개인정보보호위원회(PIPC) / KISA 개인정보 침해신고센터**: 개인정보 유출 인지 후 **72시간 이내** 정보주체 통지 및 신고(1,000명 이상 유출, 민감정보·고유식별정보 유출, 또는 외부 불법 접근에 의한 유출 시 의무).
-- **KISA 보호나라 (KrCERT/CC)**: 정보통신망 침해사고 발생 인지 후 **24시간 이내** 최초 신고(정보통신망법 제48조의3).
-- **증적 보존**: 접속기록(최소 1년, 대규모/민감정보 처리 시 2년 이상) 및 변경 이력을 위변조 불가능한 저장소에 보관.
+### Statutory Breach Notification (한국 법정 통지·신고 기준 — 2026년 12월 시행 법령)
+
+| 알게 된 상황 | 누구에게 | 기한 | 근거 |
+|---|---|---|---|
+| 개인정보의 분실·도난·유출·위조·변조·훼손 (**인원수와 무관**) | 해당 정보주체 | **72시간 이내** 통지 | [개인정보 보호법 제34조 제1항](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%B2%95/%EC%A0%9C34%EC%A1%B0), [시행령 제39조](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%B2%95%EC%8B%9C%ED%96%89%EB%A0%B9/%EC%A0%9C39%EC%A1%B0) |
+| **유출 가능성** (2026-09-11 신설): 불법 접근으로 유출이 의심되지만 누구의 정보인지 특정하기 어렵거나, 일부 유출이 확인돼 다른 사람의 정보도 유출됐을 수 있는 경우 | 가능성이 있는 **모든** 정보주체 | **72시간 이내** 통지 | 같은 법 제34조 제2항, [시행령 제39조의2](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%B2%95%EC%8B%9C%ED%96%89%EB%A0%B9/%EC%A0%9C39%EC%A1%B0%EC%9D%982)·제39조의3 |
+| 유출이 ① 1,000명 이상, ② 민감정보·고유식별정보, ③ 외부의 불법 접근 중 **하나라도** 해당 | 개인정보보호위원회 또는 KISA | **72시간 이내** 신고 | 같은 법 제34조 제4항, [시행령 제40조](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%B2%95%EC%8B%9C%ED%96%89%EB%A0%B9/%EC%A0%9C40%EC%A1%B0) |
+| 침해사고 발생 (**개인정보 유출이 없어도**) | 과학기술정보통신부 또는 KISA(보호나라) | **24시간 이내** 신고 | [정보통신망법 제48조의3 제1항](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EC%A0%95%EB%B3%B4%ED%86%B5%EC%8B%A0%EB%A7%9D%EC%9D%B4%EC%9A%A9%EC%B4%89%EC%A7%84%EB%B0%8F%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%93%B1%EC%97%90%EA%B4%80%ED%95%9C%EB%B2%95%EB%A5%A0/%EC%A0%9C48%EC%A1%B0%EC%9D%983) |
+| 침해사고로 ① 장애·중단이 2시간 이상 지속, ② 이용자 정보가 유출·훼손됐거나 그 가능성, ③ 그에 준하는 중대한 영향 (2026-10-01 신설) | 해당 서비스 이용자 | **지체 없이** 통지 | 같은 법 제48조의3 제4항, [시행령 제58조의9](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EC%A0%95%EB%B3%B4%ED%86%B5%EC%8B%A0%EB%A7%9D%EC%9D%B4%EC%9A%A9%EC%B4%89%EC%A7%84%EB%B0%8F%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%93%B1%EC%97%90%EA%B4%80%ED%95%9C%EB%B2%95%EB%A5%A0%EC%8B%9C%ED%96%89%EB%A0%B9/%EC%A0%9C58%EC%A1%B0%EC%9D%989) |
+
+- **조사가 끝날 때까지 기다리지 마세요.** 기한은 사실을 알게 된 때부터 셉니다. 원인이나 규모를 다 파악하지 못했다면 확인된 내용부터 알리고, 나머지는 확인되는 즉시 추가합니다(침해사고 신고는 확인 후 24시간 이내).
+- **유출 가능성 통지는 결론까지 알려야 끝납니다.** 72시간 안에 실제 유출이 확인되면 가능성 통지 대신 유출 통지를 합니다. 가능성을 통지한 뒤 유출로 확인되면 유출 통지를 다시 하고, 유출이 아닌 것으로 확인되면 그 사실을 즉시 알립니다(시행령 제39조의3).
+- **72시간 기한의 예외는 좁습니다.** 천재지변 등 부득이한 사유가 있거나, 유출 통지(표 첫 줄)에서 추가 유출을 막는 긴급 조치가 필요할 때는 사유가 해소된 즉시 알립니다. 유출 경로를 확인하고 정보를 회수·삭제해 피해 가능성이 현저히 낮아졌다면 신고(표 셋째 줄)는 생략할 수 있지만, 정보주체 통지는 생략할 수 없습니다. 연락처를 모르는 등 정당한 사유가 있으면 홈페이지에 30일 이상 게시하는 것으로 갈음할 수 있습니다.
+- **증적 보존**: 접속기록은 1년 이상 보관합니다. 5만 명 이상의 개인정보, 고유식별정보·민감정보를 처리하는 시스템이거나 기간통신사업자라면 2년 이상입니다. 권한 부여·변경·말소 내역은 3년 이상 보관합니다. ([안전성 확보조치 기준](https://www.law.go.kr/%ED%96%89%EC%A0%95%EA%B7%9C%EC%B9%99/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EC%9D%98%EC%95%88%EC%A0%84%EC%84%B1%ED%99%95%EB%B3%B4%EC%A1%B0%EC%B9%98%EA%B8%B0%EC%A4%80) 제8조 제1항, 제5조 제3항)
+- **과징금·과태료**: 개인정보 유출은 전체 매출액의 3% 이하이고, 고의·중과실로 3년 안에 같은 위반을 반복했거나 피해자가 1,000만 명 이상인 경우, 또는 시정명령을 따르지 않아 유출된 경우에는 10% 이하입니다. 안전조치를 다했다면 유출만으로는 부과되지 않으므로 평소의 점검 증적이 중요합니다(개인정보 보호법 제64조의2). 침해사고 신고를 하지 않거나 늦으면 5천만 원 이하, 이용자에게 통지하지 않으면 3천만 원 이하의 과태료이고(정보통신망법 제76조), 고의·중과실로 5년 안에 2회 이상 발생하면 매출액의 3% 이하 과징금이 가능합니다(제48조의8).
+
+> **English summary.** The clock starts when you learn of the event, not when the investigation ends. **Within 72 hours**: notify every person whose data was leaked, however few (PIPA Art. 34(1)); since 2026-09-11, also everyone whose data *may* have been leaked (Art. 34(2)); and report to PIPC or KISA if 1,000 or more people, sensitive or unique-identifier data, or illegal outside access is involved (Art. 34(4)). **Within 24 hours**: report any intrusion to MSIT or KISA, even without a personal-data leak (Network Act Art. 48-3(1)). **Without delay**, since 2026-10-01: tell users if the service was down for two hours or more, or if their data was or may have been affected (Art. 48-3(4)).
+>
+> *법률 자문이 아닙니다. 실제 사고에서는 위 링크의 현행 원문과 법무 담당자의 판단을 따르세요. / Not legal advice: check the current text and your counsel.*
 
 ---
 
