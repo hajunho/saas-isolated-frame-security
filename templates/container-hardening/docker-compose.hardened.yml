@@ -1,10 +1,15 @@
-# Vendor-Neutral CIS Docker Benchmark v1.7 Hardened Docker Compose Template
+# Vendor-Neutral CIS Docker Benchmark v1.8.0 Hardened Docker Compose Template
 services:
   app:
     build:
       context: ./app
       dockerfile: Dockerfile.hardened
     restart: unless-stopped
+    environment:
+      # Uvicorn takes the client address from X-Forwarded-For only if the sender is listed here
+      # (default: 127.0.0.1). Without it every request seems to come from the proxy container, so
+      # rate limits and scanner bans hit all users at once.
+      FORWARDED_ALLOW_IPS: 172.30.0.0/24
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m
@@ -34,7 +39,11 @@ volumes:
       o: size=128m,mode=1777,noexec,nosuid,nodev
 
 networks:
+  # Only the reverse proxy and the app: whoever is on this network can name any client address
   edge_internal:
     internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24 # same range as FORWARDED_ALLOW_IPS
   db_internal:
     internal: true
