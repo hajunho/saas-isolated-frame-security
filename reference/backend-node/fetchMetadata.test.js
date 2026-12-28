@@ -188,3 +188,11 @@ test('express-style middleware calls next() only when allowed', () => {
   assert.equal(nextCalls, 1);
   assert.equal(res.statusCode, 403);
 });
+
+test('a long hostile Origin header takes no noticeable time', () => {
+  const policy = corsApiPolicy({ allowedOrigins: ['https://app.example.com/'] });
+  const started = performance.now();
+  assert.equal(policy({ headers: { origin: `${'/'.repeat(100000)}x` } }).allowed, false);
+  assert.ok(performance.now() - started < 1000);
+  assert.equal(policy({ headers: { origin: 'https://app.example.com//' } }).allowed, true);
+});

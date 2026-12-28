@@ -1,5 +1,7 @@
 package com.example.security.frame
 
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
@@ -40,6 +42,9 @@ class FrameTokenService(
     )
 
     fun issue(userId: String, purpose: String, sandboxOrigin: String, ttlSeconds: Long = defaultTtlSeconds): IssuedFrameToken {
+        require(userId.isNotBlank() && purpose.isNotBlank() && sandboxOrigin.isNotBlank()) {
+            "userId, purpose and sandboxOrigin are required."
+        }
         val clampedTtl = ttlSeconds.coerceIn(30L, 600L)
         val iat = clock()
         val exp = iat + clampedTtl
@@ -47,7 +52,10 @@ class FrameTokenService(
         val jti = Base64.getUrlEncoder().withoutPadding().encodeToString(jtiBytes)
         val cleanOrigin = sandboxOrigin.trimEnd('/')
 
-        val payloadRaw = listOf(userId, purpose, cleanOrigin, jti, iat.toString(), exp.toString()).joinToString("|")
+        // Encoded one by one: a '|' inside a value (Auth0 user ids look like `auth0|5f7c...`) must not
+        // read as a field separator, or a user id could spill into the purpose.
+        val payloadRaw = listOf(userId, purpose, cleanOrigin, jti, iat.toString(), exp.toString())
+            .joinToString("|") { URLEncoder.encode(it, "UTF-8") }
         val payloadB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(payloadRaw.toByteArray(Charsets.UTF_8))
         val sigB64 = sign(payloadB64)
         return IssuedFrameToken(token = "$payloadB64.$sigB64", jti = jti, expiresAtEpochSec = exp)
@@ -73,10 +81,12 @@ class FrameTokenService(
         val actualSig = sigB64.toByteArray(Charsets.UTF_8)
         require(MessageDigest.isEqual(expectedSig, actualSig)) { "Invalid frame token signature." }
 
-        val fields = String(Base64.getUrlDecoder().decode(payloadB64), Charsets.UTF_8).split('|')
+        val fields = String(Base64.getUrlDecoder().decode(payloadB64), Charsets.UTF_8)
+            .split('|')
+            .map { URLDecoder.decode(it, "UTF-8") }
         require(fields.size == 6) { "Corrupted frame token payload." }
-        val (userId, purpose, aud, jti, _, expRaw) = fields
-        val exp = expRaw.toLongOrNull() ?: error("Invalid expiration.")
+        val (userId, purpose, aud, jti) = fields // a List destructures into at most five values
+        val exp = fields[5].toLongOrNull() ?: error("Invalid expiration.")
 
         require(clock() <= exp) { "Frame token has expired." }
         require(purpose == expectedPurpose) { "Frame token purpose mismatch." }

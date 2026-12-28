@@ -106,7 +106,8 @@ function sameOriginApiPolicy({ allowMissing = true } = {}) {
 }
 
 function normalizeOrigin(value) {
-  return String(value || '').trim().toLowerCase().replace(/\/+$/, '');
+  // Without the lookbehind the pattern retries from every '/', and the client chooses how many
+  return String(value || '').trim().toLowerCase().replace(/(?<!\/)\/+$/, '');
 }
 
 /**

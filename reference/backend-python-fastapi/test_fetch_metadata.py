@@ -188,6 +188,8 @@ class TestFetchMetadataMiddleware(unittest.TestCase):
         mw = FetchMetadataMiddleware(lambda *_: None, **self.ROUTES)
         self.assertIs(mw.policy_for("/api/submit"), self.ROUTES["routes"]["/api/submit"])
         self.assertIs(mw.policy_for("/form/step2"), self.ROUTES["routes"]["/form"])
+        self.assertIs(mw.policy_for("//form"), self.ROUTES["routes"]["/form"])
+        self.assertIs(mw.policy_for("/api//submit"), self.ROUTES["routes"]["/api/submit"])
         self.assertIs(mw.policy_for("/formula"), self.ROUTES["default"])  # no partial-segment match
         # top-level visit to an unrelated page falls back to the default policy and passes
         _, calls = _run(self.ROUTES, _scope("/formula", self.TOP_LEVEL))
