@@ -99,7 +99,7 @@ app.add_middleware(
     report_only=False,
 )
 ```
-경로는 **가장 긴 접두어**가 이기고, `/form`은 `/form/step2`에는 맞지만 `/formula`에는 맞지 않습니다.
+경로는 **가장 긴 접두어**가 이기고, `/form`은 `/form/step2`에는 맞지만 `/formula`에는 맞지 않습니다. 연속 슬래시는 하나로 합쳐 비교하므로 `//form`도 `/form`의 정책을 따릅니다.
 
 ---
 
