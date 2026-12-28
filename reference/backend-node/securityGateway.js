@@ -40,13 +40,26 @@ const PATH_TRAVERSAL_RX = /(?:\.\.[/\\]|%2e%2e|%252e|\\|\x00)/i;
 const PATH_SEGMENT_SPLIT_RX = /[/\\]/;
 const SEGMENT_NAME_END_RX = /[;?#]/;
 const MULTI_SLASH_RX = /\/{2,}/g;
-const FORWARDED_HOST_RX = /(?:^|[;,\s])host\s*=\s*(?:"([^"]*)"|([^\s;,]+))/gi;
+// `//`, `/./` and `/;x/`: some servers drop these, so `/./actuator/env` is `/actuator/env` there
+const EMPTY_SEGMENTS_RX = /\/(?:\.?(?:;[^/]*)?\/)+/g;
+// The value ends at the next ';' or ',': stopping at a space let `app.example.com @evil.example` pass
+const FORWARDED_HOST_RX = /(?:^|[;,\s])host\s*=\s*(?:"([^"]*)"(?=\s*(?:[;,]|$))|([^;,]*))/gi;
+const HOST_PORT_RX = /^(\[[0-9a-f:.]+\]|[^[\]:]+)(?::[0-9]{1,5})?$/;
 
+// A match is answered 403 and counts towards a ban, so the rules are kept narrow: product names
+// end at a segment boundary (not `/blog/graphql-vs-rest`), and names that are also everyday words
+// count only where the product itself listens (`/metrics`, not `/docs/metrics`).
+// Remove what you serve yourself, or its visitors get banned: `/graphql`, `/mcp`, `/v1/models`,
+// anything under `/metrics/`, or any path that ends in `.php` or `.map`.
 const EXPLOIT_PATH_RX = new RegExp(
-  '(?:^|/)(?:\\.env(?:\\.[a-z0-9_-]+)?|\\.git|\\.svn|\\.hg|\\.aws|\\.ssh|\\.kube|\\.github|\\.gitlab|\\.npmrc|\\.htaccess|' +
-    '\\.mcp\\.json|mcp|api/mcp|v1/chat/completions|v1/models|metrics|phpinfo\\.php|wp-config\\.php|backup\\.zip|dump\\.sql|db\\.sql|' +
-    'id_rsa|wp-admin|wp-login|wp-json|xmlrpc\\.php|phpmyadmin|adminer|actuator|' +
-    'graphql|swagger|openapi\\.json|debug/pprof|jolokia|solr|manager/html)' +
+  // Files and directories that are never a page, anywhere in the path
+  '(?:^|/)(?:\\.env|\\.git(?!book(?:/|$))|\\.svn|\\.hg|\\.aws|\\.ssh|\\.kube|\\.npmrc|\\.ht(?:access|passwd)|\\.mcp\\.json|' +
+    'phpinfo\\.php|wp-config\\.php|xmlrpc\\.php|backup\\.zip|dump\\.sql|db\\.sql)' +
+    // Other products' consoles, anywhere in the path
+    '|(?:^|/)(?:id_rsa|wp-admin|wp-login|wp-json|phpmyadmin[\\d._-]*|adminer[\\d._-]*|jolokia|debug/pprof|manager/html|' +
+    'openapi\\.json)(?=[/;.]|$)' +
+    // Everyday words, only at the root
+    '|^/(?:(?:api/)?(?:mcp|graphql|swagger(?:-ui|-resources)?|actuator)|metrics|solr|v1/chat/completions|v1/models)(?=[/;.]|$)' +
     '|\\.(?:src\\.js|map|php|asp|aspx|jsp|cgi|bak|sql|swp|old)$',
   'i'
 );
@@ -68,6 +81,14 @@ function safePercentDecode(str) {
 function normalizeSecurityPath(rawPath) {
   const s = String(rawPath || '/');
   return s.replace(MULTI_SLASH_RX, '/');
+}
+
+/** True if `path` is one of `prefixes` or below it: `/api/v1` covers `/api/v1/x`, not `/api/v10`. */
+function pathUnder(path, prefixes) {
+  return prefixes.some((prefix) => {
+    const base = prefix.replace(/\/+$/, '');
+    return path === base || path.startsWith(`${base}/`);
+  });
 }
 
 function pathHasTraversal(rawPath, options = {}) {
@@ -188,6 +209,7 @@ const BLOCKED_V4_CIDRS = [
   ['172.16.0.0', 12], // RFC 1918
   ['192.0.0.0', 24], // IETF protocol assignments
   ['192.0.2.0', 24], // TEST-NET-1
+  ['192.88.99.0', 24], // Deprecated 6to4 relay anycast (RFC 7526)
   ['192.168.0.0', 16], // RFC 1918
   ['198.18.0.0', 15], // Benchmarking
   ['198.51.100.0', 24], // TEST-NET-2
@@ -201,10 +223,10 @@ const BLOCKED_V6_CIDRS = [
   ['64:ff9b::', 96], // NAT64 well-known (RFC 6052)
   ['64:ff9b:1::', 48], // NAT64 local-use (RFC 8215)
   ['100::', 64], // Discard-only (RFC 6666)
-  ['2001::', 32], // Teredo (RFC 4380)
-  ['2001:2::', 48], // Benchmarking
+  ['2001::', 23], // IETF protocol assignments: Teredo, benchmarking, ORCHID
   ['2001:db8::', 32], // Documentation
   ['2002::', 16], // 6to4 (RFC 3056)
+  ['3fff::', 20], // Documentation (RFC 9637)
   ['fc00::', 7], // ULA incl. AWS IPv6 IMDS fd00:ec2::254
   ['fe80::', 10], // Link-local
   ['fec0::', 10], // Deprecated site-local
@@ -267,6 +289,25 @@ function parseClientIp(rawIp) {
   return { version: 6, value: v6 };
 }
 
+/** Parse `203.0.113.7` or `10.0.0.0/8` into an address range; throws on anything else. */
+function parseCidr(entry) {
+  const [base, length] = String(entry).trim().split('/');
+  const addr = parseClientIp(base);
+  const bits = addr && addr.version === 4 ? 32 : 128;
+  const prefix = length === undefined ? bits : Number(length);
+  // A /0 would let every client on the internet choose its own address
+  if (!addr || !Number.isInteger(prefix) || prefix < 1 || prefix > bits) {
+    throw new Error(`Not an IP address or CIDR range: ${entry}`);
+  }
+  const shift = BigInt(bits - prefix);
+  return { version: addr.version, shift, network: BigInt(addr.value) >> shift };
+}
+
+function ipInRanges(rawIp, ranges) {
+  const addr = parseClientIp(rawIp);
+  return addr !== null && ranges.some((r) => r.version === addr.version && BigInt(addr.value) >> r.shift === r.network);
+}
+
 function canonicalClientKey(rawIp) {
   const parsed = parseClientIp(rawIp);
   if (!parsed) return INVALID_CLIENT_KEY;
@@ -297,7 +338,8 @@ function detectBrowserClientHintsIncoherence(userAgent, headers) {
   }
   const chUa = low['sec-ch-ua'] || '';
   const chFull = low['sec-ch-ua-full-version-list'] || '';
-  const chPlat = (low['sec-ch-ua-platform'] || '').replace(/^"+|"+$/g, '').toLowerCase();
+  // Without the lookbehind `"+$` retries from every quote: one 15 KB header took 0.2 s
+  const chPlat = (low['sec-ch-ua-platform'] || '').replace(/^"+|(?<!")"+$/g, '').toLowerCase();
   const chMob = low['sec-ch-ua-mobile'] || '';
 
   if (!(chUa || chFull || chPlat || chMob)) return null;
@@ -352,11 +394,15 @@ const DEFAULT_CSP =
 
 function buildSecurityHeaders(path, options = {}) {
   const normP = normalizeSecurityPath(path || '/');
+  // Frameworks route the decoded path and some ignore case (Express does), so `/%61dmin` and
+  // `/Admin` reach the admin pages: the stricter tiers go by the path as it may be routed.
+  const routedP = normalizeSecurityPath(safePercentDecode(normP)).toLowerCase();
+  const isAdminPath = routedP.startsWith('/admin') || routedP.startsWith('/api/admin');
   let corp = 'same-site';
-  if (normP.startsWith('/og/') || normP.startsWith('/static/') || normP.startsWith('/api/v1')) {
-    corp = 'cross-origin';
-  } else if (normP.startsWith('/admin') || normP.startsWith('/api/admin') || normP.startsWith('/api/auth')) {
+  if (isAdminPath || routedP.startsWith('/api/auth')) {
     corp = 'same-origin';
+  } else if (pathUnder(normP, ['/og', '/static', '/api/v1'])) {
+    corp = 'cross-origin';
   }
 
   let effectiveCsp = options.csp || DEFAULT_CSP;
@@ -381,18 +427,23 @@ function buildSecurityHeaders(path, options = {}) {
     }
   }
 
-  const isAdminPath = normP.startsWith('/admin') || normP.startsWith('/api/admin');
   if (isAdminPath) {
-    effectiveCsp = effectiveCsp.replace("frame-ancestors 'self'", "frame-ancestors 'none'");
+    // Browsers ignore X-Frame-Options when the CSP has frame-ancestors, whatever it says
+    const kept = effectiveCsp
+      .split(';')
+      .map((directive) => directive.trim())
+      .filter((directive) => directive && directive.split(/\s/, 1)[0].toLowerCase() !== 'frame-ancestors');
+    effectiveCsp = [...kept, "frame-ancestors 'none'"].join('; ');
   }
 
   const out = {
-    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+    // `preload` is for you to add, on purpose: https://hstspreload.org/#opt-in
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'Content-Security-Policy': effectiveCsp,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': isAdminPath ? 'DENY' : 'SAMEORIGIN',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()',
     'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
     'Cross-Origin-Resource-Policy': corp,
     'X-Permitted-Cross-Domain-Policies': 'none',
@@ -404,7 +455,7 @@ function buildSecurityHeaders(path, options = {}) {
     out['Cache-Control'] = 'no-store, no-cache, must-revalidate, private';
     out.Pragma = 'no-cache';
     out['X-Robots-Tag'] = 'noindex, nofollow, noarchive';
-  } else if (normP.startsWith('/api/')) {
+  } else if (routedP.startsWith('/api/')) {
     out['Cache-Control'] = 'no-store';
   }
   return out;
@@ -430,15 +481,22 @@ function buildHostCookieHeader(baseName, value, options = {}) {
   return parts.join('; ');
 }
 
-function readHostCookie(cookies, baseName) {
+/**
+ * Read `__Host-<name>`, the cookie a sibling subdomain can neither set nor shadow.
+ *
+ * `allowUnprefixed: true` also accepts plain `<name>` when the prefixed cookie is absent. Any
+ * subdomain can plant that one in a browser that has no session yet, so use it only for local
+ * HTTP development (`buildHostCookieHeader(..., { isHttps: false })`) or a short migration.
+ */
+function readHostCookie(cookies, baseName, { allowUnprefixed = false } = {}) {
   if (!cookies || typeof cookies !== 'object') return '';
-  return cookies[`__Host-${baseName}`] || cookies[baseName] || '';
+  return cookies[`__Host-${baseName}`] || (allowUnprefixed && cookies[baseName]) || '';
 }
 
 function safeInternalRedirect(rawTarget, fallback = '/') {
   const target = String(rawTarget || '').trim();
   if (!target || target.length > 512) return fallback;
-  if (/[\r\n\x00\\]/.test(target)) return fallback;
+  if (/[\x00-\x1f\x7f\\]/.test(target)) return fallback; // browsers drop a tab: "/\t/evil.example" is "//evil.example"
   if (!target.startsWith('/') || target.startsWith('//')) return fallback;
   try {
     const parsed = new URL(target, 'https://example.invalid');
@@ -449,6 +507,7 @@ function safeInternalRedirect(rawTarget, fallback = '/') {
   return target;
 }
 
+/** Counts UTF-8 bytes; accepts Buffer, any typed array (`fetch` streams yield Uint8Array) or string. */
 class JsonDepthTracker {
   constructor(maxDepth = 32) {
     this.depth = 0;
@@ -458,7 +517,11 @@ class JsonDepthTracker {
   }
 
   feed(chunk) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+    // String(uint8Array) is "123,91,..." and would never look nested
+    let buf;
+    if (ArrayBuffer.isView(chunk)) buf = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    else if (typeof chunk === 'string') buf = Buffer.from(chunk, 'utf8');
+    else throw new TypeError('JsonDepthTracker.feed() needs bytes or a string.');
     let d = this.depth;
     let ins = this.inStr;
     let esc = this.esc;
@@ -497,17 +560,6 @@ class JsonDepthTracker {
 // ---------------------------------------------------------------------------
 // 6. Security Gateway Evaluator & HTTP/Express Middleware
 // ---------------------------------------------------------------------------
-function normalizeHostToken(rawVal) {
-  const s = String(rawVal || '').trim().toLowerCase();
-  if (!s) return '';
-  if (s.startsWith('[')) {
-    const end = s.indexOf(']');
-    return end === -1 ? s : s.slice(0, end + 1);
-  }
-  const idx = s.indexOf(':');
-  return idx === -1 ? s : s.slice(0, idx);
-}
-
 function extractRawHeaderPairs(headersOrRaw) {
   const pairs = [];
   if (Array.isArray(headersOrRaw)) {
@@ -535,21 +587,46 @@ function extractRawHeaderPairs(headersOrRaw) {
   return pairs;
 }
 
+/**
+ * @param {object} options
+ * @param {string[]} options.allowedHosts Required. Host names this service answers to.
+ * @param {string[]} options.allowedOrigins Origins allowed to send POST/PUT/PATCH/DELETE.
+ * @param {string[]} [options.trustedProxies] Required by middleware(): addresses or CIDR ranges of
+ *   your own reverse proxies, `'unix:'` for one that connects over a Unix socket, `[]` if clients
+ *   connect directly. Only these may name the client in `X-Real-IP` (they must overwrite it, as
+ *   templates/nginx and templates/caddy do), and they are never banned, because a ban on a proxy
+ *   locks out everyone behind it.
+ */
 function createSecurityGateway(options = {}) {
   const allowedHosts = new Set((options.allowedHosts || []).map((h) => String(h).toLowerCase()));
+  if (allowedHosts.size === 0) {
+    throw new Error('allowedHosts is required; without it every Host header would be accepted.');
+  }
+  const trustsUnixSocket = (options.trustedProxies || []).includes('unix:');
+  const trustedProxies = (options.trustedProxies || []).filter((entry) => entry !== 'unix:').map(parseCidr);
   const allowedOrigins = new Set((options.allowedOrigins || []).map((o) => String(o).toLowerCase().replace(/\/+$/, '')));
-  const corsOpenPrefixes = Array.isArray(options.corsOpenPrefixes) ? options.corsOpenPrefixes : ['/api/v1'];
-  const scanIpLimit = Number(options.scanIpLimit || 5);
-  const scanSubnetLimit = Number(options.scanSubnetLimit || 15);
-  const scanWindowSec = Number(options.scanWindowSec || 600);
-  const banDurationSec = Number(options.banDurationSec || 1800);
-  const ipv4SubnetPrefix = Number(options.ipv4SubnetPrefix || 24);
-  const ipv6SubnetPrefix = Number(options.ipv6SubnetPrefix || 48);
+  const corsOpenPrefixes = Array.from(options.corsOpenPrefixes ?? ['/api/v1']);
+  if (corsOpenPrefixes.some((prefix) => typeof prefix !== 'string' || !prefix.startsWith('/'))) {
+    // '' (an unset environment variable) would exempt every path from the CSRF guard
+    throw new Error("corsOpenPrefixes must be paths starting with '/'.");
+  }
+  // `??`, not `||`: 0 is a setting of its own (a limit of 0 bans on the first hit)
+  const number = (name, fallback) => {
+    const value = Number(options[name] ?? fallback);
+    if (!Number.isFinite(value) || options[name] === '') throw new Error(`${name} must be a number.`);
+    return value;
+  };
+  const scanIpLimit = number('scanIpLimit', 5);
+  const scanSubnetLimit = number('scanSubnetLimit', 15);
+  const scanWindowSec = number('scanWindowSec', 600);
+  const banDurationSec = number('banDurationSec', 1800);
+  const ipv4SubnetPrefix = number('ipv4SubnetPrefix', 24);
+  const ipv6SubnetPrefix = number('ipv6SubnetPrefix', 48);
   if (!(ipv4SubnetPrefix > 0 && ipv4SubnetPrefix <= 32 && ipv6SubnetPrefix > 0 && ipv6SubnetPrefix <= 128)) {
     throw new Error('ipv4SubnetPrefix must be 1-32 and ipv6SubnetPrefix 1-128.');
   }
-  const maxTrackedKeys = Math.max(16, Number(options.maxTrackedKeys || 50000));
-  const maxTrackedBans = Math.max(16, Number(options.maxTrackedBans || maxTrackedKeys));
+  const maxTrackedKeys = Math.max(16, number('maxTrackedKeys', 50000));
+  const maxTrackedBans = Math.max(16, number('maxTrackedBans', maxTrackedKeys));
   const pathDecodeDelimiters = options.pathDecodeDelimiters !== undefined ? Boolean(options.pathDecodeDelimiters) : true;
   const rejectOverrideHeaders = options.rejectOverrideHeaders !== undefined ? Boolean(options.rejectOverrideHeaders) : true;
   const rejectMethodOverrideHeaders =
@@ -558,9 +635,9 @@ function createSecurityGateway(options = {}) {
   const allowedMethods = options.allowedMethods
     ? new Set(Array.from(options.allowedMethods, (m) => String(m).toUpperCase()))
     : ALLOWED_HTTP_METHODS;
-  const maxHeaderCount = Math.max(8, Number(options.maxHeaderCount || 100));
-  const maxHeaderBytes = Math.max(512, Number(options.maxHeaderBytes || 16384));
-  const maxQueryParams = Math.max(4, Number(options.maxQueryParams || 40));
+  const maxHeaderCount = Math.max(8, number('maxHeaderCount', 100));
+  const maxHeaderBytes = Math.max(512, number('maxHeaderBytes', 16384));
+  const maxQueryParams = Math.max(4, number('maxQueryParams', 40));
   const checkClientHintsCoherence =
     options.checkClientHintsCoherence !== undefined ? Boolean(options.checkClientHintsCoherence) : true;
   const nowFn = typeof options.nowFn === 'function' ? options.nowFn : () => Date.now() / 1000;
@@ -620,6 +697,13 @@ function createSecurityGateway(options = {}) {
     }
   }
 
+  // Accept only `host` or `host:port` with an allowlisted host. Cutting the value at its first ':'
+  // let `app.example.com:@evil.example` through, which a URL built from it sends to evil.example.
+  function isAllowedHost(value) {
+    const match = HOST_PORT_RX.exec(value.trim().toLowerCase());
+    return match !== null && allowedHosts.has(match[1]);
+  }
+
   function evaluate(req) {
     const methodU = String(req.method || 'GET').toUpperCase();
     const rawPath = String(req.path || '/');
@@ -642,6 +726,7 @@ function createSecurityGateway(options = {}) {
     const xfhVals = [];
     const fwdVals = [];
     const clVals = [];
+    let authority;
     let hasTe = false;
 
     for (const [kRaw, vRaw] of rawPairs) {
@@ -655,6 +740,8 @@ function createSecurityGateway(options = {}) {
       const vTrim = vRaw.trim();
       if (kl === 'host') {
         hostVals.push(vTrim.toLowerCase());
+      } else if (kl === ':authority') {
+        authority = vTrim.toLowerCase();
       } else if (kl === 'x-forwarded-host') {
         xfhVals.push(vTrim.toLowerCase());
       } else if (kl === 'forwarded') {
@@ -676,6 +763,8 @@ function createSecurityGateway(options = {}) {
       hdrs[kl] = vRaw;
     }
 
+    // HTTP/2 names the host in `:authority`. A Host header next to it has to say the same.
+    if (authority !== undefined && hostVals[0] !== authority) hostVals.push(authority);
     if (hostVals.length > 1) {
       return { allowed: false, statusCode: 400, reason: 'duplicate_host_header' };
     }
@@ -684,33 +773,28 @@ function createSecurityGateway(options = {}) {
     }
 
     // 1) Trusted Host, Multi-Value X-Forwarded-Host & RFC 7239 Forwarded host= Guard (421)
-    const rawHost = hostVals[0] || '';
-    const normHost = normalizeHostToken(rawHost);
-    if (normHost && allowedHosts.size > 0 && !allowedHosts.has(normHost)) {
+    if (!hostVals[0]) {
+      return { allowed: false, statusCode: 400, reason: 'missing_host_header' };
+    }
+    if (!isAllowedHost(hostVals[0])) {
       return { allowed: false, statusCode: 421, reason: 'untrusted_host' };
     }
-    if (validateForwardedHost && allowedHosts.size > 0) {
-      for (const rawXfh of xfhVals) {
-        if (!rawXfh) continue;
-        for (const part of rawXfh.split(',')) {
-          const item = part.trim();
-          if (!item || !allowedHosts.has(normalizeHostToken(item))) {
-            return { allowed: false, statusCode: 421, reason: 'untrusted_forwarded_host' };
-          }
+    if (validateForwardedHost) {
+      const claimed = xfhVals.filter(Boolean).flatMap((rawXfh) => rawXfh.split(','));
+      for (const rawFwd of fwdVals) {
+        for (const fm of rawFwd.matchAll(FORWARDED_HOST_RX)) {
+          claimed.push(fm[1] !== undefined ? fm[1] : fm[2]);
         }
       }
-      for (const rawFwd of fwdVals) {
-        FORWARDED_HOST_RX.lastIndex = 0;
-        let fm;
-        while ((fm = FORWARDED_HOST_RX.exec(rawFwd)) !== null) {
-          const fItem = String(fm[1] !== undefined ? fm[1] : fm[2] || '').trim().toLowerCase();
-          if (!fItem || !allowedHosts.has(normalizeHostToken(fItem))) {
-            return { allowed: false, statusCode: 421, reason: 'untrusted_forwarded_host' };
-          }
-        }
+      if (!claimed.every(isAllowedHost)) {
+        return { allowed: false, statusCode: 421, reason: 'untrusted_forwarded_host' };
       }
     }
 
+    // `GET http://host/admin` (absolute-form) routes to /admin while the checks below see "http:/..."
+    if (!rawPath.startsWith('/') && !(rawPath === '*' && methodU === 'OPTIONS')) {
+      return { allowed: false, statusCode: 400, reason: 'unsupported_request_target' };
+    }
     const normPath = normalizeSecurityPath(rawPath);
 
     // 2) URI/Query Length, HPP Param Bomb, NUL & Multi-Round Path Traversal Guard (400)
@@ -728,10 +812,9 @@ function createSecurityGateway(options = {}) {
     }
 
     // 3) Cross-Site CSRF / Origin Guard (403)
-    const isCorsOpen = corsOpenPrefixes.some((pfx) => normPath.startsWith(pfx));
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(methodU) && !isCorsOpen) {
-      const origin = String(hdrs.origin || '').trim().toLowerCase().replace(/\/+$/, '');
-      const sfs = String(hdrs['sec-fetch-site'] || '').trim().toLowerCase();
+    const sfs = String(hdrs['sec-fetch-site'] || '').trim().toLowerCase();
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(methodU) && !pathUnder(normPath, corsOpenPrefixes)) {
+      const origin = String(hdrs.origin || '').trim().toLowerCase().replace(/(?<!\/)\/+$/, '');
       if ((origin && !allowedOrigins.has(origin)) || (normPath.startsWith('/api/') && sfs === 'cross-site')) {
         return { allowed: false, statusCode: 403, reason: 'cross_site_csrf_blocked' };
       }
@@ -750,13 +833,21 @@ function createSecurityGateway(options = {}) {
     }
 
     // 5) Exploit Scanner Path Detection + Auto-30min Ban (including percent-decoded /%2eenv)
-    if (EXPLOIT_PATH_RX.test(rawPath) || EXPLOIT_PATH_RX.test(safePercentDecode(rawPath))) {
-      if (!hitWithinLimit(ipHits, ipKey, now, scanIpLimit)) {
-        recordBan(ipKey, now);
-      } else if (!hitWithinLimit(subHits, subKey, now, scanSubnetLimit)) {
-        recordBan(subKey, now);
+    const decodedPath = safePercentDecode(normPath).replace(EMPTY_SEGMENTS_RX, '/');
+    if (EXPLOIT_PATH_RX.test(normPath) || EXPLOIT_PATH_RX.test(decodedPath)) {
+      // Any web page can make its visitors' browsers request `/.env` here. Refuse that too, but do
+      // not count it: otherwise the page gets those visitors banned from your service. A scanner
+      // may copy the header to escape the ban; it still gets nothing but 403.
+      // Nor count a request without a client address (a Unix socket whose proxy names nobody):
+      // all of these share one key, so a ban would lock out everybody.
+      if (sfs !== 'cross-site' && clientIp && !ipInRanges(clientIp, trustedProxies)) {
+        if (!hitWithinLimit(ipHits, ipKey, now, scanIpLimit)) {
+          recordBan(ipKey, now);
+        } else if (!hitWithinLimit(subHits, subKey, now, scanSubnetLimit)) {
+          recordBan(subKey, now);
+        }
+        enforceStateBounds(now);
       }
-      enforceStateBounds(now);
       return { allowed: false, statusCode: 403, reason: 'exploit_scanner_path' };
     }
 
@@ -771,23 +862,37 @@ function createSecurityGateway(options = {}) {
     return { allowed: true, statusCode: 200, reason: 'ok' };
   }
 
+  /** The connecting address, or the `X-Real-IP` it reports if it is one of our proxies. */
+  function resolveClientIp(req) {
+    const socket = req.socket || {};
+    const peer = socket.remoteAddress || '';
+    const reported = req.headers && req.headers['x-real-ip'];
+    // A Unix socket has no address on either side. Checking only the peer's is not enough: that one
+    // is also missing once a TCP client has hung up.
+    const overUnixSocket = !peer && !socket.destroyed && socket.localAddress === undefined;
+    const trusted = overUnixSocket ? trustsUnixSocket : ipInRanges(peer, trustedProxies);
+    return trusted && parseClientIp(reported) ? reported : peer;
+  }
+
   function middleware(headerOptions = {}) {
+    if (options.trustedProxies === undefined) {
+      // Neither default is safe: trusting X-Real-IP lets a client pick who gets banned, and ignoring
+      // it behind a proxy gives all users one address, so one scanner bans everybody.
+      throw new Error('Set trustedProxies: the addresses of your reverse proxies, or [] if clients connect directly.');
+    }
     return function securityGatewayMiddleware(req, res, next) {
-      const fullUrl = String(req.url || '/');
+      // Express strips the mount path from `url`: under app.use('/admin', ...) it is just "/"
+      const fullUrl = String(req.originalUrl || req.url || '/');
       const qIdx = fullUrl.indexOf('?');
       const rawPath = qIdx === -1 ? fullUrl : fullUrl.slice(0, qIdx);
       const queryString = qIdx === -1 ? '' : fullUrl.slice(qIdx + 1);
-      const clientIp =
-        (req.headers && req.headers['x-real-ip']) ||
-        (req.socket && req.socket.remoteAddress) ||
-        '';
       const decision = evaluate({
         method: req.method,
         path: rawPath,
         queryString,
         rawHeaders: Array.isArray(req.rawHeaders) && req.rawHeaders.length ? req.rawHeaders : undefined,
         headers: req.headers,
-        clientIp,
+        clientIp: resolveClientIp(req),
       });
 
       const secHeaders = buildSecurityHeaders(rawPath, headerOptions);

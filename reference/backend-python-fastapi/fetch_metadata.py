@@ -13,6 +13,7 @@ browsers send nothing, so keep the Origin check and the single-use frame token.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Optional
 
@@ -204,6 +205,7 @@ class FetchMetadataMiddleware:
         self.report_only = report_only
 
     def policy_for(self, path: str) -> Policy:
+        path = re.sub(r"/{2,}", "/", path)  # `//form` must not fall through to the default policy
         for prefix, policy in self.routes:
             base = prefix.rstrip("/")
             if path == prefix or path == base or path.startswith(base + "/"):

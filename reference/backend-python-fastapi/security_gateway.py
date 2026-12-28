@@ -15,6 +15,7 @@ adopt, audit, and unit-test these patterns directly:
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime
 import hashlib
 import hmac
@@ -30,8 +31,15 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Callable, Iterable, Mapping, Optional, Sequence
-from urllib.parse import unquote, urlsplit
+from typing import Callable, Iterable, Iterator, Mapping, Optional, Sequence
+from urllib.parse import unquote, urlsplit, urlunsplit
+from xml.parsers import expat
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
+    import msvcrt
 
 
 # ---------------------------------------------------------------------------
@@ -122,12 +130,13 @@ class _ExternalSriAuditor(HTMLParser):
         elif tag_l == "link":
             rel = {r.lower() for r in attr_map.get("rel", "").split()}
             as_attr = attr_map.get("as", "").lower()
-            if "stylesheet" in rel or ("preload" in rel and as_attr in ("style", "script")):
+            if rel & {"stylesheet", "modulepreload"} or ("preload" in rel and as_attr in ("style", "script")):
                 url = attr_map.get("href", "")
         if not url:
             return
         parsed = urlsplit(url)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        # "" with a hostname is a protocol-relative URL (`//cdn.example.net/lib.js`): external too
+        if parsed.scheme not in ("", "http", "https") or not parsed.hostname:
             return
         host = parsed.hostname.lower().rstrip(".")
         if host in self._exempt or any(host.endswith("." + e) for e in self._exempt):
@@ -159,12 +168,59 @@ def audit_html_external_sri(
 # ---------------------------------------------------------------------------
 # 2. CWE-502 Zero-Pickle HMAC-SHA256 Signed JSON Store
 # ---------------------------------------------------------------------------
+def _read_bytes(path: str) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def _retry_while_shared(operation: Callable[[], object], attempts: int = 100, delay_sec: float = 0.01):
+    """Run a file operation, retrying the PermissionError Windows raises while another process
+    has the file open. POSIX has no such state, so there the first error is final."""
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except PermissionError:
+            if os.name != "nt" or attempt == attempts - 1:
+                raise
+            time.sleep(delay_sec)
+
+
+@contextlib.contextmanager
+def _interprocess_lock(lock_path: str, timeout_sec: float = 10.0) -> Iterator[None]:
+    """Hold an exclusive lock shared by every process using `lock_path` (flock / msvcrt)."""
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        deadline = time.monotonic() + timeout_sec
+        while True:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Could not lock {lock_path} within {timeout_sec:g}s.") from exc
+                time.sleep(0.005)
+        try:
+            yield
+        finally:
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            else:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    finally:
+        os.close(fd)
+
+
 class SignedJsonStore:
     """Tamper-evident JSON persistence replacing Python `pickle` for shared cache / IPC files.
 
     Properties:
     - Zero arbitrary code execution surface (no `pickle`)
-    - Explicit ISO-8601 tagging for `datetime` and `date` values
+    - Explicit ISO-8601 tagging for `datetime` and `date` values; data that merely looks like a
+      tag (`{"__dt__": ...}`) is escaped, so it neither turns into a date nor breaks the file
     - Domain-separated HMAC-SHA256 integrity envelope verified with `hmac.compare_digest`
     - Atomic file replacement via PID/thread-scoped `.tmp` + `os.replace()`
     """
@@ -175,6 +231,8 @@ class SignedJsonStore:
         self._key = secret.encode("utf-8")
         self._prefix = domain_prefix
 
+    _TYPE_TAGS = frozenset(("__dt__", "__d__", "__esc__"))
+
     @classmethod
     def encode_types(cls, obj):
         if isinstance(obj, datetime.datetime):
@@ -182,7 +240,9 @@ class SignedJsonStore:
         if isinstance(obj, datetime.date):
             return {"__d__": obj.isoformat()}
         if isinstance(obj, dict):
-            return {str(k): cls.encode_types(v) for k, v in obj.items()}
+            encoded = {str(k): cls.encode_types(v) for k, v in obj.items()}
+            looks_like_tag = len(encoded) == 1 and not cls._TYPE_TAGS.isdisjoint(encoded)
+            return {"__esc__": encoded} if looks_like_tag else encoded
         if isinstance(obj, (list, tuple)):
             return [cls.encode_types(x) for x in obj]
         return obj
@@ -195,6 +255,8 @@ class SignedJsonStore:
                     return datetime.datetime.fromisoformat(obj["__dt__"])
                 if "__d__" in obj and isinstance(obj["__d__"], str):
                     return datetime.date.fromisoformat(obj["__d__"])
+                if isinstance(obj.get("__esc__"), dict):
+                    return {k: cls.decode_types(v) for k, v in obj["__esc__"].items()}
             return {k: cls.decode_types(v) for k, v in obj.items()}
         if isinstance(obj, list):
             return [cls.decode_types(x) for x in obj]
@@ -231,7 +293,7 @@ class SignedJsonStore:
             data = self.dumps(payload)
             with open(tmp_path, "wb") as fh:
                 fh.write(data)
-            os.replace(tmp_path, path)
+            _retry_while_shared(lambda: os.replace(tmp_path, path))
         except Exception:
             if os.path.exists(tmp_path):
                 try:
@@ -244,8 +306,7 @@ class SignedJsonStore:
         if not os.path.isfile(path):
             return None
         try:
-            with open(path, "rb") as fh:
-                return self.loads(fh.read())
+            return self.loads(_retry_while_shared(lambda: _read_bytes(path)))
         except OSError:
             return None
 
@@ -253,19 +314,56 @@ class SignedJsonStore:
 # ---------------------------------------------------------------------------
 # 3. Safe XML Parsing Guard (XXE & Billion Laughs Defense)
 # ---------------------------------------------------------------------------
-_DANGEROUS_XML_RX = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_XML_PROLOG_MAX_BYTES = 64 * 1024
+_XML_PROLOG_STEP = 256
+
+
+def _reject_xml_doctype(data: bytes, encoding: Optional[str]) -> None:
+    """Raise ValueError if the document has a DOCTYPE, the only place entities can be declared.
+
+    Asks Expat, the parser ElementTree itself uses, instead of searching the bytes: a byte search
+    missed the same declaration in UTF-16 and refused `<!DOCTYPE` quoted in CDATA or a comment.
+    A DOCTYPE must come before the root element, so only that prolog is read, in small steps:
+    Expat finishes the step in which it finds the DOCTYPE, and a step is too short for a bomb.
+    """
+    seen: list[str] = []
+    parser = expat.ParserCreate(encoding)
+    parser.StartDoctypeDeclHandler = lambda *_args: seen.append("doctype")
+    parser.StartElementHandler = lambda *_args: seen.append("root")
+    prolog = data[:_XML_PROLOG_MAX_BYTES]
+    error: Optional[expat.ExpatError] = None
+    try:
+        for start in range(0, len(prolog), _XML_PROLOG_STEP):
+            parser.Parse(prolog[start : start + _XML_PROLOG_STEP], False)
+            if seen:
+                break
+        else:
+            parser.Parse(b"", True)  # Expat >= 2.6 may hold back a token until told the input ended
+    except expat.ExpatError as exc:
+        error = exc
+    if seen[:1] == ["root"]:
+        return
+    if seen:
+        raise ValueError("Forbidden XML declaration (DOCTYPE/ENTITY) rejected.")
+    if len(data) > len(prolog):
+        raise ValueError(f"No XML root element within the first {_XML_PROLOG_MAX_BYTES} bytes.")
+    malformed = ET.ParseError(str(error))
+    malformed.code, malformed.position = error.code, (error.lineno, error.offset)
+    raise malformed from error
 
 
 def safe_xml_fromstring(raw_xml: bytes | str, max_bytes: int = 5 * 1024 * 1024) -> ET.Element:
     """Parse external XML/RSS/Atom feeds after rejecting DOCTYPE/ENTITY declarations and size bombs."""
+    # A str is already decoded, so an encoding="..." in its XML declaration no longer applies
+    encoding = "utf-8" if isinstance(raw_xml, str) else None
     data = raw_xml.encode("utf-8") if isinstance(raw_xml, str) else raw_xml
     if not isinstance(data, (bytes, bytearray)) or not data:
         raise ValueError("Empty XML payload.")
     if len(data) > max_bytes:
         raise ValueError(f"XML payload exceeds limit ({max_bytes} bytes).")
-    if _DANGEROUS_XML_RX.search(data):
-        raise ValueError("Forbidden XML declaration (DOCTYPE/ENTITY) rejected.")
-    return ET.fromstring(data)
+    data = bytes(data)
+    _reject_xml_doctype(data, encoding)
+    return ET.fromstring(data, parser=ET.XMLParser(encoding=encoding))
 
 
 # ---------------------------------------------------------------------------
@@ -278,6 +376,7 @@ _SSRF_BLOCKED_V4_NETS = (
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("192.0.0.0/24"),
     ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("192.88.99.0/24"),  # deprecated 6to4 relay anycast (RFC 7526)
     ipaddress.ip_network("198.18.0.0/15"),
     ipaddress.ip_network("198.51.100.0/24"),
     ipaddress.ip_network("203.0.113.0/24"),
@@ -288,13 +387,17 @@ _SSRF_BLOCKED_V6_NETS = (
     ipaddress.ip_network("64:ff9b::/96"),
     ipaddress.ip_network("64:ff9b:1::/48"),
     ipaddress.ip_network("100::/64"),
-    ipaddress.ip_network("2001::/32"),
-    ipaddress.ip_network("2001:2::/48"),
+    ipaddress.ip_network("2001::/23"),  # IETF protocol assignments: Teredo, benchmarking, ORCHID
     ipaddress.ip_network("2001:db8::/32"),
     ipaddress.ip_network("2002::/16"),
+    ipaddress.ip_network("3fff::/20"),  # documentation (RFC 9637)
     ipaddress.ip_network("fc00::/7"),
     ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("fec0::/10"),  # deprecated site-local
 )
+_IPV6_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
+# Letters, digits and hyphens only: urlsplit() also accepts `evil.example\.hooks.example.com`
+_HOSTNAME_RX = re.compile(r"(?=.{1,253}\Z)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))+")
 
 
 def is_strictly_global_ip(ip_str: str) -> bool:
@@ -304,8 +407,8 @@ def is_strictly_global_ip(ip_str: str) -> bool:
     (`::ffff:0:0/96`), and rejects NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`),
     6to4 (`2002::/16`), Teredo (`2001::/32`), IPv6 ULA/cloud IMDS (`fd00:ec2::254`,
     `fc00::/7`), link-local (`fe80::/10`, `169.254.0.0/16`), CGNAT (`100.64.0.0/10`),
-    benchmarking/documentation, multicast, and reserved ranges independent of
-    interpreter CVE-2024-4032 patch level.
+    benchmarking/documentation, multicast, reserved ranges and any IPv6 address outside
+    global unicast (`2000::/3`) independent of interpreter CVE-2024-4032 patch level.
     """
     raw = (ip_str or "").strip()
     if not raw or "%" in raw:
@@ -318,7 +421,7 @@ def is_strictly_global_ip(ip_str: str) -> bool:
         if addr.ipv4_mapped is not None:
             addr = addr.ipv4_mapped
         else:
-            if addr.sixtofour is not None or addr.teredo is not None:
+            if addr.sixtofour is not None or addr.teredo is not None or addr not in _IPV6_GLOBAL_UNICAST:
                 return False
             if any(addr in net for net in _SSRF_BLOCKED_V6_NETS):
                 return False
@@ -354,8 +457,10 @@ def validate_outbound_https_url(
 ) -> tuple[str, str, str]:
     """Validate an outbound webhook or Web Push URL and return `(normalized_url, host, pinned_ip)`.
 
-    Pass the returned `(host, pinned_ip)` into a thread-local socket DNS pin
-    with `allow_redirects=False` to defeat TOCTOU DNS Rebinding and 302 SSRF pivots.
+    Request the returned URL, not `raw_url`: it is rebuilt around `host`, so the connection asks
+    for exactly the name you pin. Pass the returned `(host, pinned_ip)` into a thread-local
+    socket DNS pin with `allow_redirects=False` to defeat TOCTOU DNS Rebinding and 302 SSRF
+    pivots. Hostnames must be ASCII; give internationalised names in their `xn--` form.
     """
     url = (raw_url or "").strip()
     if len(url) < 12 or len(url) > 1000 or re.search(r"[\x00-\x20\x7f]", url):
@@ -367,8 +472,8 @@ def validate_outbound_https_url(
         raise ValueError("Invalid URL port.") from exc
     if parsed.scheme != "https" or parsed.username or parsed.password or port not in (None, 443):
         raise ValueError("Only HTTPS on default port 443 without credentials is allowed.")
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if not host or "." not in host or host == "localhost" or host.endswith(_BLOCKED_HOST_SUFFIXES):
+    host = (parsed.hostname or "").lower().removesuffix(".")
+    if not _HOSTNAME_RX.fullmatch(host) or host.endswith(_BLOCKED_HOST_SUFFIXES):
         raise ValueError("Blocked internal or invalid hostname.")
 
     exact_set = set(_normalized_allowlist(allowed_exact_hosts, "allowed_exact_hosts"))
@@ -402,7 +507,7 @@ def validate_outbound_https_url(
 
     # Prefer IPv4 pinned address when available for predictable TLS/SNI transport
     pinned = next((ip for ip in global_ips if ":" not in ip), global_ips[0])
-    return url, host, pinned
+    return urlunsplit(("https", host, parsed.path or "/", parsed.query, "")), host, pinned
 
 
 # ---------------------------------------------------------------------------
@@ -460,11 +565,20 @@ def path_has_traversal(path: str, max_decode_rounds: int = 3, decode_delimiters:
     return False
 
 
+# A match is answered 403 and counts towards a ban, so the rules are kept narrow: product names
+# end at a segment boundary (not `/blog/graphql-vs-rest`), and names that are also everyday words
+# count only where the product itself listens (`/metrics`, not `/docs/metrics`).
+# Remove what you serve yourself, or its visitors get banned: `/graphql`, `/mcp`, `/v1/models`,
+# anything under `/metrics/`, or any path that ends in `.php` or `.map`.
 _EXPLOIT_PATH_RX = re.compile(
-    r"(?i)(?:^|/)(?:\.env(?:\.[a-z0-9_-]+)?|\.git|\.svn|\.hg|\.aws|\.ssh|\.kube|\.github|\.gitlab|\.npmrc|\.htaccess|"
-    r"\.mcp\.json|mcp|api/mcp|v1/chat/completions|v1/models|metrics|phpinfo\.php|wp-config\.php|backup\.zip|dump\.sql|db\.sql|"
-    r"id_rsa|wp-admin|wp-login|wp-json|xmlrpc\.php|phpmyadmin|adminer|actuator|"
-    r"graphql|swagger|openapi\.json|debug/pprof|jolokia|solr|manager/html)"
+    # Files and directories that are never a page, anywhere in the path
+    r"(?i)(?:^|/)(?:\.env|\.git(?!book(?:/|$))|\.svn|\.hg|\.aws|\.ssh|\.kube|\.npmrc|\.ht(?:access|passwd)|\.mcp\.json|"
+    r"phpinfo\.php|wp-config\.php|xmlrpc\.php|backup\.zip|dump\.sql|db\.sql)"
+    # Other products' consoles, anywhere in the path
+    r"|(?:^|/)(?:id_rsa|wp-admin|wp-login|wp-json|phpmyadmin[\d._-]*|adminer[\d._-]*|jolokia|debug/pprof|manager/html|"
+    r"openapi\.json)(?=[/;.]|$)"
+    # Everyday words, only at the root
+    r"|^/(?:(?:api/)?(?:mcp|graphql|swagger(?:-ui|-resources)?|actuator)|metrics|solr|v1/chat/completions|v1/models)(?=[/;.]|$)"
     r"|\.(?:src\.js|map|php|asp|aspx|jsp|cgi|bak|sql|swp|old)$"
 )
 
@@ -512,6 +626,12 @@ def detect_browser_client_hints_incoherence(
     return None
 
 
+def _path_under(path: str, prefixes: Iterable[str]) -> bool:
+    """True if `path` is one of `prefixes` or below it: `/api/v1` covers `/api/v1/x`, not `/api/v10`."""
+    bases = [prefix.rstrip("/") for prefix in prefixes]
+    return any(path == base or path.startswith(base + "/") for base in bases)
+
+
 @dataclass(frozen=True)
 class GatewayDecision:
     allowed: bool
@@ -526,7 +646,11 @@ class SecurityGatewayEvaluator:
     FORBIDDEN_METHOD_OVERRIDE_HEADERS = ("x-http-method-override", "x-method-override", "x-http-method")
     ALLOWED_HTTP_METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
     _MULTI_SLASH_RX = re.compile(r"/{2,}")
-    _FORWARDED_HOST_RX = re.compile(r'(?i)(?:^|[;,\s])host\s*=\s*(?:"([^"]*)"|([^\s;,]+))')
+    # `//`, `/./` and `/;x/`: some servers drop these, so `/./actuator/env` is `/actuator/env` there
+    _EMPTY_SEGMENTS_RX = re.compile(r"/(?:\.?(?:;[^/]*)?/)+")
+    # The value ends at the next ';' or ',': stopping at a space let `app.example.com @evil.example` pass
+    _FORWARDED_HOST_RX = re.compile(r'(?i)(?:^|[;,\s])host\s*=\s*(?:"([^"]*)"(?=\s*(?:[;,]|$))|([^;,]*))')
+    _HOST_PORT_RX = re.compile(r"(\[[0-9a-f:.]+\]|[^\[\]:]+)(?::[0-9]{1,5})?")
 
     def __init__(
         self,
@@ -555,6 +679,9 @@ class SecurityGatewayEvaluator:
         self.allowed_hosts = {h.lower() for h in allowed_hosts}
         self.allowed_origins = {o.lower().rstrip("/") for o in allowed_origins}
         self.cors_open_prefixes = tuple(cors_open_prefixes)
+        if any(not prefix.startswith("/") for prefix in self.cors_open_prefixes):
+            # "" (an unset environment variable) would exempt every path from the CSRF guard
+            raise ValueError("cors_open_prefixes must be paths starting with '/'.")
         self.scan_ip_limit = scan_ip_limit
         self.scan_subnet_limit = scan_subnet_limit
         self.scan_window_sec = scan_window_sec
@@ -683,6 +810,15 @@ class SecurityGatewayEvaluator:
                 return
         self._bans[key] = now + self.ban_duration_sec
 
+    def _is_allowed_host(self, value: str) -> bool:
+        """Accept only `host` or `host:port` with an allowlisted host.
+
+        Cutting the value at its first ':' let `app.example.com:@evil.example` through, which a
+        URL built from the header sends to `evil.example`.
+        """
+        match = self._HOST_PORT_RX.fullmatch(value.strip().lower())
+        return match is not None and match.group(1) in self.allowed_hosts
+
     def evaluate(
         self,
         method: str,
@@ -698,6 +834,10 @@ class SecurityGatewayEvaluator:
         `(name, value)` pairs; passing raw pairs additionally enables duplicate-Host,
         conflicting Content-Length / Transfer-Encoding (CL.TE / TE.CL), CRLF/NUL, and
         header-bomb detection.
+
+        `client_ip` decides who gets banned: use the socket peer, or a header only when a proxy
+        you run overwrites it. If every request shows the proxy's own address, five scanner
+        hits ban all users behind it.
         """
         method_u = (method or "GET").upper()
         now = self._now()
@@ -741,7 +881,7 @@ class SecurityGatewayEvaluator:
                 fwd_vals.append(v_raw.strip())
             elif kl == "content-length":
                 cl_s = v_raw.strip()
-                if not cl_s.isdigit():
+                if not (cl_s.isascii() and cl_s.isdigit()):  # str.isdigit() alone accepts "\u00b2"
                     return GatewayDecision(False, 400, "malformed_content_length")
                 cl_vals.append(cl_s)
             elif kl == "transfer-encoding" and v_raw.strip():
@@ -758,30 +898,21 @@ class SecurityGatewayEvaluator:
             return GatewayDecision(False, 400, "http_request_smuggling_cl_te")
 
         # 1) Trusted Host & Multi-Value X-Forwarded-Host Header Validation (421 Misdirected Request)
-        raw_host = host_vals[0] if host_vals else ""
-        norm_host = raw_host.split(":", 1)[0] if not raw_host.startswith("[") else raw_host.split("]", 1)[0] + "]"
-        if norm_host and norm_host not in self.allowed_hosts:
+        if not host_vals or not host_vals[0]:
+            return GatewayDecision(False, 400, "missing_host_header")
+        if not self._is_allowed_host(host_vals[0]):
             return GatewayDecision(False, 421, "untrusted_host")
         if self.validate_forwarded_host:
-            for raw_xfh in xfh_vals:
-                if not raw_xfh:
-                    continue
-                for part in raw_xfh.split(","):
-                    item = part.strip()
-                    if not item:
-                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
-                    norm_xfh = item.split(":", 1)[0] if not item.startswith("[") else item.split("]", 1)[0] + "]"
-                    if norm_xfh not in self.allowed_hosts:
-                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
+            claimed = [part for raw_xfh in xfh_vals if raw_xfh for part in raw_xfh.split(",")]
             for raw_fwd in fwd_vals:
                 for fm in self._FORWARDED_HOST_RX.finditer(raw_fwd):
-                    f_item = (fm.group(1) if fm.group(1) is not None else fm.group(2) or "").strip().lower()
-                    if not f_item:
-                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
-                    norm_fh = f_item.split(":", 1)[0] if not f_item.startswith("[") else f_item.split("]", 1)[0] + "]"
-                    if norm_fh not in self.allowed_hosts:
-                        return GatewayDecision(False, 421, "untrusted_forwarded_host")
+                    claimed.append(fm.group(1) if fm.group(1) is not None else fm.group(2))
+            if not all(self._is_allowed_host(item) for item in claimed):
+                return GatewayDecision(False, 421, "untrusted_forwarded_host")
 
+        # `GET http://host/admin` (absolute-form) routes to /admin while the checks below see "http:/..."
+        if path and not path.startswith("/") and not (path == "*" and method_u == "OPTIONS"):
+            return GatewayDecision(False, 400, "unsupported_request_target")
         norm_path = self._MULTI_SLASH_RX.sub("/", path or "/")
 
         # 2) URI / Query length, Query-Param HPP Bomb, Null-byte & Path Traversal Guard (400 Bad Request)
@@ -797,9 +928,9 @@ class SecurityGatewayEvaluator:
             return GatewayDecision(False, 400, "path_traversal_or_uri_limit")
 
         # 3) Cross-Site CSRF / Origin Guard (403 Forbidden)
-        if method.upper() in ("POST", "PUT", "PATCH", "DELETE") and not norm_path.startswith(self.cors_open_prefixes):
+        sfs = (hdrs.get("sec-fetch-site") or "").strip().lower()
+        if method_u in ("POST", "PUT", "PATCH", "DELETE") and not _path_under(norm_path, self.cors_open_prefixes):
             origin = (hdrs.get("origin") or "").strip().lower().rstrip("/")
-            sfs = (hdrs.get("sec-fetch-site") or "").strip().lower()
             if (origin and origin not in self.allowed_origins) or (norm_path.startswith("/api/") and sfs == "cross-site"):
                 return GatewayDecision(False, 403, "cross_site_csrf_blocked")
 
@@ -817,13 +948,20 @@ class SecurityGatewayEvaluator:
                 del self._bans[key]
 
         # 5) Exploit Scanner Path Detection + Auto-30min Ban (also `/%2eenv` given a raw path)
-        if _EXPLOIT_PATH_RX.search(path) or _EXPLOIT_PATH_RX.search(unquote(path)):
-            with self._lock:
-                if not self._hit_within_limit(self._ip_hits, ip_key, now, self.scan_ip_limit):
-                    self._ban(ip_key, now)
-                elif not self._hit_within_limit(self._sub_hits, sub, now, self.scan_subnet_limit):
-                    self._ban(sub, now)
-                self._enforce_state_bounds(now)
+        decoded_path = self._EMPTY_SEGMENTS_RX.sub("/", unquote(norm_path))
+        if _EXPLOIT_PATH_RX.search(norm_path) or _EXPLOIT_PATH_RX.search(decoded_path):
+            # Any web page can make its visitors' browsers request `/.env` here. Refuse that too, but
+            # do not count it: otherwise the page gets those visitors banned from your service. A
+            # scanner may copy the header to escape the ban; it still gets nothing but 403.
+            # Nor count a request without a client address (the app listens on a Unix socket, say):
+            # all of these share one key, so a ban would lock out everybody.
+            if sfs != "cross-site" and client_ip:
+                with self._lock:
+                    if not self._hit_within_limit(self._ip_hits, ip_key, now, self.scan_ip_limit):
+                        self._ban(ip_key, now)
+                    elif not self._hit_within_limit(self._sub_hits, sub, now, self.scan_subnet_limit):
+                        self._ban(sub, now)
+                    self._enforce_state_bounds(now)
             return GatewayDecision(False, 403, "exploit_scanner_path")
 
         # 6) Browser Client-Hints (Sec-CH-UA*) Coherence Guard (Headless & Proxy-Spoofed AI Scrapers)
@@ -846,10 +984,14 @@ class SecurityGatewayEvaluator:
     ) -> dict[str, str]:
         """Return 2026 baseline HTTP security headers with route-tiered CORP, CSP3, and optional Reporting-Endpoints."""
         norm_p = SecurityGatewayEvaluator._MULTI_SLASH_RX.sub("/", path or "/")
-        if norm_p.startswith(("/og/", "/static/", "/api/v1")):
-            corp = "cross-origin"
-        elif norm_p.startswith(("/admin", "/api/admin", "/api/auth")):
+        # Frameworks route the decoded path and some ignore case, so `/%61dmin` and `/Admin` reach
+        # the admin pages: the stricter tiers go by the path as it may be routed.
+        routed_p = SecurityGatewayEvaluator._MULTI_SLASH_RX.sub("/", unquote(norm_p)).lower()
+        is_admin_path = routed_p.startswith(("/admin", "/api/admin"))
+        if is_admin_path or routed_p.startswith("/api/auth"):
             corp = "same-origin"
+        elif _path_under(norm_p, ("/og", "/static", "/api/v1")):
+            corp = "cross-origin"
         else:
             corp = "same-site"
 
@@ -864,17 +1006,20 @@ class SecurityGatewayEvaluator:
             if "report-to " not in effective_csp:
                 effective_csp = f"{effective_csp}; report-to csp-endpoint"
 
-        is_admin_path = norm_p.startswith(("/admin", "/api/admin"))
         if is_admin_path:
-            effective_csp = effective_csp.replace("frame-ancestors 'self'", "frame-ancestors 'none'")
+            # Browsers ignore X-Frame-Options when the CSP has frame-ancestors, whatever it says
+            kept = [d.strip() for d in effective_csp.split(";") if d.strip()]
+            kept = [d for d in kept if d.split(None, 1)[0].lower() != "frame-ancestors"]
+            effective_csp = "; ".join([*kept, "frame-ancestors 'none'"])
 
         out = {
-            "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+            # `preload` is for you to add, on purpose: https://hstspreload.org/#opt-in
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
             "Content-Security-Policy": effective_csp,
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY" if is_admin_path else "SAMEORIGIN",
             "Referrer-Policy": "strict-origin-when-cross-origin",
-            "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()",
             "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
             "Cross-Origin-Resource-Policy": corp,
             "X-Permitted-Cross-Domain-Policies": "none",
@@ -885,7 +1030,7 @@ class SecurityGatewayEvaluator:
             out["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
             out["Pragma"] = "no-cache"
             out["X-Robots-Tag"] = "noindex, nofollow, noarchive"
-        elif norm_p.startswith("/api/"):
+        elif routed_p.startswith("/api/"):
             out["Cache-Control"] = "no-store"
         return out
 
@@ -893,8 +1038,22 @@ class SecurityGatewayEvaluator:
 # ---------------------------------------------------------------------------
 # 6. Multi-Worker Zero-Pickle JWT jti Revocation, __Host- Cookies & Safe Redirects
 # ---------------------------------------------------------------------------
+class RevocationStoreError(RuntimeError):
+    """The revocation file exists but cannot be read or fails its integrity check."""
+
+
 class SignedJtiRevocationStore:
-    """Multi-worker, zero-pickle HMAC-SHA256 signed JSON denylist for stateless JWT revocation (ASVS V7.4/V9.2)."""
+    """Multi-worker, zero-pickle HMAC-SHA256 signed JSON denylist for stateless JWT revocation (ASVS V7.4/V9.2).
+
+    - `revoke()` re-reads and rewrites the file under an inter-process lock (`<store_path>.lock`),
+      so logouts handled by different workers at the same time do not overwrite each other.
+    - A file that exists but cannot be read or verified raises RevocationStoreError; reading it as
+      "nothing is revoked" would bring every logged-out token back. Refuse the request (503).
+      After rotating the secret on purpose, delete the old file.
+    - Set `max_entries` above the number of tokens revoked within one token lifetime: a full list
+      drops the entries closest to expiry, and those tokens work again until they expire.
+    - One host only. Several hosts need a shared store such as Redis `SET <jti> 1 EX <ttl>`.
+    """
 
     def __init__(
         self,
@@ -909,24 +1068,37 @@ class SignedJtiRevocationStore:
         self._now = now_fn
         self._lock = threading.Lock()
         self._entries: dict[str, float] = {}
-        self._mtime: float = -1.0
+        self._seen: Optional[tuple[int, int, int]] = None
 
-    def _sync_from_disk_locked(self, now: float) -> None:
+    def _file_version(self) -> Optional[tuple[int, int, int]]:
+        """Identify the current file. The timestamp alone misses a second write in the same clock tick."""
         try:
             st = os.stat(self._path)
-        except OSError:
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise RevocationStoreError(f"Cannot check the revocation file {self._path}.") from exc
+        return st.st_mtime_ns, st.st_size, st.st_ino
+
+    def _sync_from_disk_locked(self, now: float, force: bool = False) -> None:
+        version = self._file_version()
+        if version is None or (version == self._seen and not force):
             return
-        if st.st_mtime <= self._mtime:
+        try:
+            raw = _retry_while_shared(lambda: _read_bytes(self._path))
+        except FileNotFoundError:
             return
-        data = self._store.read_file(self._path)
-        if not isinstance(data, dict):
-            return
+        except OSError as exc:
+            raise RevocationStoreError(f"Cannot read the revocation file {self._path}.") from exc
+        data = self._store.loads(raw)
+        if data is None:
+            raise RevocationStoreError(f"The revocation file {self._path} fails its integrity check.")
         for k, v in data.items():
             if isinstance(k, str) and isinstance(v, (int, float)) and float(v) > now:
                 self._entries[k] = float(v)
         for k in [k for k, exp in list(self._entries.items()) if exp <= now]:
             self._entries.pop(k, None)
-        self._mtime = st.st_mtime
+        self._seen = version
 
     def revoke(self, jti: str, exp_ts: float) -> bool:
         key = (jti or "").strip()
@@ -934,8 +1106,10 @@ class SignedJtiRevocationStore:
             return False
         now = self._now()
         until = max(now + 60.0, float(exp_ts))
-        with self._lock:
-            self._sync_from_disk_locked(now)
+        os.makedirs(os.path.dirname(os.path.abspath(self._path)), exist_ok=True)
+        # In this order is_revoked(), which every request calls, does not wait for other workers
+        with _interprocess_lock(f"{self._path}.lock"), self._lock:
+            self._sync_from_disk_locked(now, force=True)
             self._entries[key] = until
             for k in [k for k, exp in list(self._entries.items()) if exp <= now]:
                 self._entries.pop(k, None)
@@ -944,10 +1118,7 @@ class SignedJtiRevocationStore:
                 for k, _ in sorted(self._entries.items(), key=lambda kv: kv[1])[:drop_n]:
                     self._entries.pop(k, None)
             self._store.write_file(self._path, dict(self._entries))
-            try:
-                self._mtime = os.stat(self._path).st_mtime
-            except OSError:
-                pass
+            self._seen = self._file_version()
         return True
 
     def is_revoked(self, jti: Optional[str]) -> bool:
@@ -989,9 +1160,17 @@ def build_host_cookie_header(
     return "; ".join(parts)
 
 
-def read_host_cookie(cookies: Mapping[str, str], base_name: str) -> str:
-    """Read __Host-<name> first so a tossed sibling-subdomain cookie can never shadow a host-locked cookie."""
-    return cookies.get(f"__Host-{base_name}") or cookies.get(base_name) or ""
+def read_host_cookie(cookies: Mapping[str, str], base_name: str, allow_unprefixed: bool = False) -> str:
+    """Read `__Host-<name>`, the cookie a sibling subdomain can neither set nor shadow.
+
+    `allow_unprefixed=True` also accepts plain `<name>` when the prefixed cookie is absent. Any
+    subdomain can plant that one in a browser that has no session yet, so use it only for local
+    HTTP development (`build_host_cookie_header(is_https=False)`) or a short migration.
+    """
+    value = cookies.get(f"__Host-{base_name}") or ""
+    if not value and allow_unprefixed:
+        value = cookies.get(base_name) or ""
+    return value
 
 
 def safe_internal_redirect(raw_target: str, fallback: str = "/") -> str:
@@ -999,7 +1178,7 @@ def safe_internal_redirect(raw_target: str, fallback: str = "/") -> str:
     target = (raw_target or "").strip()
     if not target or len(target) > 512:
         return fallback
-    if any(c in target for c in ("\r", "\n", "\x00", "\\")):
+    if re.search(r"[\x00-\x1f\x7f\\]", target):  # browsers drop a tab: "/\t/evil.example" is "//evil.example"
         return fallback
     if not target.startswith("/") or target.startswith("//"):
         return fallback
@@ -1017,6 +1196,9 @@ class JsonDepthTracker:
 
     Accurately ignores '{', '}', '[', ']' inside JSON string literals and handles
     escaped quotes split across chunks so legitimate payloads with braces in text pass.
+
+    Counts UTF-8 bytes (RFC 8259 section 8.1). Decode the body as UTF-8 before `json.loads()`:
+    given bytes, that also detects UTF-16/32, where this count can be misled.
     """
 
     __slots__ = ("depth", "in_str", "esc", "max_depth")
@@ -1027,8 +1209,10 @@ class JsonDepthTracker:
         self.esc = False
         self.max_depth = max(1, int(max_depth))
 
-    def feed(self, chunk: bytes) -> bool:
+    def feed(self, chunk: bytes | str) -> bool:
         """Feed a body chunk and return True if nesting depth exceeds `max_depth`."""
+        if isinstance(chunk, str):  # iterating a str gives characters, which never equal a byte value
+            chunk = chunk.encode("utf-8", "replace")
         d = self.depth
         ins = self.in_str
         esc = self.esc
@@ -1068,42 +1252,53 @@ def escape_sql_like(raw: str, max_len: int = 60) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 8. CIS Docker Benchmark v1.7 Container Runtime Posture Auditor
+# 8. CIS Docker Benchmark Container Runtime Posture Auditor
 # ---------------------------------------------------------------------------
 def audit_container_cis_inspect(
     inspect_obj: Mapping[str, object],
     require_non_root: bool = False,
     max_pids: int = 512,
 ) -> list[str]:
-    """Audit a `docker inspect <container>` JSON object against CIS Docker Benchmark v1.7 controls.
+    """Audit a `docker inspect <container>` JSON object against CIS Docker Benchmark v1.8.0 controls.
 
-    Returns an empty list when all runtime hardening checks pass.
+    Returns an empty list when all runtime hardening checks pass. Covers the controls below, not
+    the whole benchmark.
     """
     findings: list[str] = []
     hc = inspect_obj.get("HostConfig") if isinstance(inspect_obj.get("HostConfig"), Mapping) else {}
     cfg = inspect_obj.get("Config") if isinstance(inspect_obj.get("Config"), Mapping) else {}
 
     if hc.get("Privileged") is True:
-        findings.append("CIS 5.4: container runs in privileged mode")
+        findings.append("CIS 5.5: container runs in privileged mode")
     if hc.get("ReadonlyRootfs") is not True:
-        findings.append("CIS 5.12: root filesystem is not mounted read-only")
+        findings.append("CIS 5.13: root filesystem is not mounted read-only")
     cap_drop = [str(c).upper() for c in (hc.get("CapDrop") or ())]
     if "ALL" not in cap_drop:
-        findings.append("CIS 5.3: CapDrop does not include ALL")
+        findings.append("CIS 5.4: CapDrop does not include ALL")
     cap_add = [str(c).upper() for c in (hc.get("CapAdd") or ())]
     if cap_add:
-        findings.append(f"CIS 5.3: unnecessary Linux capabilities added ({', '.join(cap_add)})")
+        findings.append(f"CIS 5.4: unnecessary Linux capabilities added ({', '.join(cap_add)})")
     sec_opt = [str(s).lower() for s in (hc.get("SecurityOpt") or ())]
     if not any("no-new-privileges" in s and "false" not in s for s in sec_opt):
-        findings.append("CIS 5.25: no-new-privileges:true security_opt missing")
+        findings.append("CIS 5.26: no-new-privileges:true security_opt missing")
     pids = hc.get("PidsLimit")
     if not isinstance(pids, int) or pids <= 0 or pids > max_pids:
-        findings.append(f"CIS 5.28: PidsLimit must be between 1 and {max_pids} (got {pids!r})")
+        findings.append(f"CIS 5.29: PidsLimit must be between 1 and {max_pids} (got {pids!r})")
     mem = hc.get("Memory")
     if not isinstance(mem, int) or mem <= 0:
-        findings.append("CIS 5.10: container memory limit is not configured")
+        findings.append("CIS 5.11: container memory limit is not configured")
     if str(hc.get("NetworkMode") or "").lower() == "host":
-        findings.append("CIS 5.15: container shares host network namespace")
+        findings.append("CIS 5.10: container shares host network namespace")
+    if str(hc.get("PidMode") or "").lower() == "host":
+        findings.append("CIS 5.16: container shares host process namespace")
+    if str(hc.get("IpcMode") or "").lower() == "host":
+        findings.append("CIS 5.17: container shares host IPC namespace")
+    if any(s.replace("=", ":") == "seccomp:unconfined" for s in sec_opt):
+        findings.append("CIS 5.22: default seccomp profile is disabled")
+    sources = [str(m.get("Source") or "") for m in (inspect_obj.get("Mounts") or ()) if isinstance(m, Mapping)]
+    sources += [str(b).split(":", 1)[0] for b in (hc.get("Binds") or ())]
+    if any(src.endswith("docker.sock") or src in ("/", "/run", "/run/", "/var/run", "/var/run/") for src in sources):
+        findings.append("CIS 5.32: Docker socket is mounted, which gives control of the host")
     if require_non_root:
         user = str(cfg.get("User") or "").strip().lower()
         if not user or user in ("0", "root", "0:0", "root:root"):
@@ -1284,7 +1479,8 @@ def audit_security_txt_rfc9116(
 # ---------------------------------------------------------------------------
 # 10. Standard Webhooks v1 HMAC-SHA256 Signing & Replay-Protected Verification
 # ---------------------------------------------------------------------------
-_WEBHOOK_ID_RX = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
+# No '.': it separates id, timestamp and body in the signed text, so a dotted id could be re-split
+_WEBHOOK_ID_RX = re.compile(r"[A-Za-z0-9_-]{8,128}")
 
 
 def _decode_webhook_secret(secret: str) -> bytes:
@@ -1346,6 +1542,13 @@ class StandardWebhookVerifier:
     2. Timestamp tolerance window (`+/- max_skew_sec`, default 300s)
     3. Multi-secret & multi-signature (`v1,<b64> v1,<b64>`) rotation with `hmac.compare_digest`
     4. Thread-safe bounded nonce cache rejecting duplicate `webhook-id` replays inside the window
+
+    Answering a delivery: a sender repeats it, with the same `webhook-id` and a new timestamp,
+    until it gets a 2xx. So answer 2xx only once the event is stored, and call
+    `release(webhook_id)` if that fails, or the retry is refused and the event is lost.
+    `nonce_replayed` alone does not mean you have it: the first delivery may still be in progress.
+    Look the id up in the events you have stored, and answer 2xx if it is there, 503 if not. You
+    need that record anyway: this cache lives in one process and only covers the replay window.
     """
 
     def __init__(
@@ -1375,7 +1578,7 @@ class StandardWebhookVerifier:
 
         if not wh_id or not _WEBHOOK_ID_RX.fullmatch(wh_id):
             return WebhookVerifyResult(False, "invalid_webhook_id")
-        if not wh_ts_s or not re.fullmatch(r"\d{9,12}", wh_ts_s):
+        if not re.fullmatch(r"[0-9]{9,12}", wh_ts_s):
             return WebhookVerifyResult(False, "invalid_timestamp")
         if not wh_sig_hdr:
             return WebhookVerifyResult(False, "missing_signature")
@@ -1387,7 +1590,7 @@ class StandardWebhookVerifier:
 
         signed_content = f"{wh_id}.{wh_ts_s}.".encode("utf-8") + bytes(raw_body)
         expected_sigs = [
-            base64.b64encode(hmac.new(k, signed_content, hashlib.sha256).digest()).decode("ascii")
+            base64.b64encode(hmac.new(k, signed_content, hashlib.sha256).digest())
             for k in self._keys
         ]
 
@@ -1395,7 +1598,8 @@ class StandardWebhookVerifier:
         for token in wh_sig_hdr.split():
             if not token.startswith("v1,"):
                 continue
-            cand = token[3:].strip()
+            # Bytes: compare_digest() raises TypeError for a str with non-ASCII characters
+            cand = token[3:].encode("utf-8", "replace")
             if not cand:
                 continue
             for exp in expected_sigs:
@@ -1408,7 +1612,7 @@ class StandardWebhookVerifier:
         if not matched:
             return WebhookVerifyResult(False, "signature_mismatch", wh_id, wh_ts)
 
-        ttl = max(60, self._max_skew * 2)
+        ttl = max(60, self._max_skew * 2 + 1)  # outlive a timestamp max_skew ahead of our clock
         with self._lock:
             prev_exp = self._seen_nonces.get(wh_id)
             if prev_exp is not None and prev_exp > now_f:
@@ -1424,17 +1628,42 @@ class StandardWebhookVerifier:
 
         return WebhookVerifyResult(True, "ok", wh_id, wh_ts)
 
+    def release(self, webhook_id: str) -> None:
+        """Forget a verified id whose processing failed, so the sender's retry is accepted."""
+        with self._lock:
+            self._seen_nonces.pop(webhook_id, None)
+
 
 # ---------------------------------------------------------------------------
 # 11. Real-Time PII & OPSEC Zero-Leak Auditor + GRC/AI JSONL Exporter
 # ---------------------------------------------------------------------------
 _PII_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("kr_mobile_phone", re.compile(r"\b01[016789][-. ]?\d{3,4}[-. ]?\d{4}\b")),
-    ("kr_resident_or_foreigner_id", re.compile(r"\b\d{6}[- ]?[1-8]\d{6}\b")),
-    ("payment_card_pan", re.compile(r"\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6011)[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b")),
-    ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("private_key_or_cloud_secret", re.compile(r"BEGIN (?:RSA|OPENSSH|EC|DSA) PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}")),
+    ("kr_mobile_phone", re.compile(r"(?:\+82[-. ]?(?:\(0\)|0)?|\b0)1[016789][-. ]?\d{3,4}[-. ]?\d{4}\b")),
+    # Starts with a birth date, which rules out most millisecond timestamps. No checksum test:
+    # numbers issued since October 2020 no longer carry one.
+    ("kr_resident_or_foreigner_id", re.compile(r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}\b")),
+    # Visa, Mastercard (51-55 and 2221-2720), Discover; then American Express. Luhn-checked below.
+    # The lookahead tries every start: in `order 4512 4111 1111 1111 1111` the card comes second.
+    ("payment_card_pan", re.compile(
+        r"(?=(\b(?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|6011|65\d{2})[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b"
+        r"|\b3[47]\d{2}[- ]?\d{6}[- ]?\d{5}\b))"
+    )),
+    # RFC 5321 lengths. Without a limit, text like "a-a-a-..." takes time quadratic in its length.
+    ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}\b")),
+    # No \b: keys also turn up as `backup_AKIA...` or `token%3Dghp_...`
+    ("private_key_or_cloud_secret", re.compile(
+        r"BEGIN (?:[A-Z]+ )?PRIVATE KEY|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+    )),
 )
+
+
+def _luhn_valid(number: str) -> bool:
+    """Check digit every payment card number carries; a random digit string passes 1 time in 10."""
+    total = 0
+    for position, digit in enumerate(int(c) for c in reversed(number) if c.isdigit()):
+        doubled = digit * 2 if position % 2 else digit
+        total += doubled - 9 if doubled > 9 else doubled
+    return total % 10 == 0
 
 
 def audit_text_pii_and_opsec(
@@ -1459,7 +1688,9 @@ def audit_text_pii_and_opsec(
             if bad:
                 findings.append(f"{label}:count={len(bad)}")
         else:
-            matches = rx.findall(src)
+            matches = [m.group(m.lastindex or 0) for m in rx.finditer(src)]
+            if label == "payment_card_pan":
+                matches = [m for m in matches if _luhn_valid(m)]
             if matches:
                 findings.append(f"{label}:count={len(matches)}")
     src_l = src.lower()
@@ -1471,9 +1702,13 @@ def audit_text_pii_and_opsec(
     return findings
 
 
+# `schema_version` of docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json (a unit test keeps them equal)
+TAXONOMY_SCHEMA_VERSION = "1.12.0"
+
+
 def export_controls_jsonl(
     controls: Sequence[Mapping[str, object]],
-    schema_version: str = "1.9.0",
+    schema_version: str = TAXONOMY_SCHEMA_VERSION,
 ) -> str:
     """Serialize a list of security control dictionaries into NDJSON/JSONL for GRC, SIEM, or RAG ingestion."""
     lines = []

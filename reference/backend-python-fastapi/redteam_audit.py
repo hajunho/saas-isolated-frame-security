@@ -4,10 +4,13 @@ Run non-destructive security regression probes against your own SaaS staging/pro
 origin (or pass a custom `probe_fn` for deterministic CI unit testing):
 
     python redteam_audit.py --base-url https://staging.example.com
+
+It sends GET and TRACE requests, and two empty `POST /`.
 """
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -59,7 +62,7 @@ def run_redteam_audit(
     sensitive_api_path: str = "/api/admin/status",
     require_reporting_endpoints: bool = True,
 ) -> list[RedTeamFinding]:
-    """Execute a 16-probe non-destructive OWASP WSTG red-team matrix across Layers 1-7."""
+    """Execute a 17-check non-destructive OWASP WSTG red-team matrix across Layers 1-7."""
     out: list[RedTeamFinding] = []
 
     def rec(layer: str, cid: str, ok: bool, detail: str) -> None:
@@ -69,11 +72,14 @@ def run_redteam_audit(
         return {k.lower(): v for k, v in h.items()}
 
     # L1 / L4: Baseline security headers & no server banner
-    st, raw_h, _ = probe_fn("GET", "/", {}, None)
+    root = probe_fn("GET", "/", {}, None)
+    st, raw_h, _ = root
     h = norm_h(raw_h)
     hsts = h.get("strict-transport-security", "")
     csp = h.get("content-security-policy", "")
-    rec("L1", "HSTS_PRELOAD", st == 200 and "preload" in hsts and "max-age=" in hsts, f"status={st}")
+    # ASVS 5.0 3.4.1. `preload` is optional and not recommended by default: https://hstspreload.org/#opt-in
+    max_age = re.search(r'(?i)\bmax-age\s*=\s*"?([0-9]+)', hsts)
+    rec("L1", "HSTS_MIN_ONE_YEAR", st == 200 and max_age is not None and int(max_age[1]) >= 31_536_000, f"status={st} hsts={hsts[:64]}")
     rec("L4", "NO_SERVER_BANNER", "uvicorn" not in h.get("server", "").lower() and "x-powered-by" not in h, f"server={h.get('server', '')}")
     rec(
         "L4",
@@ -90,16 +96,24 @@ def run_redteam_audit(
         )
 
     # L3: Routing & Method Override, RFC 7239 Forwarded, XST, Traversal, HPP, Client-Hints
-    for hdr_k, hdr_v, cid in (
-        ("X-Original-URL", admin_path, "WCP_X_ORIGINAL_URL_400"),
-        ("X-Forwarded-Prefix", "/evil", "WCP_X_FORWARDED_PREFIX_400"),
-        ("X-HTTP-Method-Override", "DELETE", "METHOD_OVERRIDE_400"),
+    # Two answers are safe: the app refuses the header, or a proxy removed it on the way (as
+    # templates/nginx and templates/caddy do) and the answer is the same as without it. A server
+    # that obeys it answers as for the other page or method, or repeats our marker. This only judges
+    # what the answer shows: a host that ends up in a password-reset mail, say, still passes.
+    api = probe_fn("GET", sensitive_api_path, {}, None)
+    for method, hdr_k, hdr_v, obeyed, marker, refusal, cid in (
+        ("GET", "X-Original-URL", sensitive_api_path, api, "", 400, "WCP_X_ORIGINAL_URL_400"),
+        ("GET", "X-Forwarded-Prefix", "/redteam-prefix", None, "redteam-prefix", 400, "WCP_X_FORWARDED_PREFIX_400"),
+        # POST, because most frameworks apply an override to nothing else
+        ("POST", "X-HTTP-Method-Override", "GET", root, "", 400, "METHOD_OVERRIDE_400"),
+        ("GET", "Forwarded", "for=198.51.100.1;host=redteam.example;proto=http", None, "redteam.example", 421, "RFC7239_FORWARDED_421"),
     ):
-        s, _, _ = probe_fn("GET", "/", {hdr_k: hdr_v}, None)
-        rec("L3", cid, s == 400, f"status={s}")
-
-    s_fwd, _, _ = probe_fn("GET", "/", {"Forwarded": "for=198.51.100.1;host=evil.example;proto=http"}, None)
-    rec("L3", "RFC7239_FORWARDED_421", s_fwd == 421, f"status={s_fwd}")
+        plain = root if method == "GET" else probe_fn(method, "/", {}, None)
+        s, hh, body = probe_fn(method, "/", {hdr_k: hdr_v}, None)
+        followed = obeyed is not None and (s, body) == (obeyed[0], obeyed[2]) and body != plain[2]
+        reflected = bool(marker) and marker in f"{hh}{body.decode('utf-8', 'replace')}"
+        ignored = s == plain[0] and not followed and not reflected
+        rec("L3", cid, s == refusal or ignored, f"status={s} without={plain[0]} followed={followed} reflected={reflected}")
 
     s_tr, _, _ = probe_fn("TRACE", "/", {}, None)
     rec("L3", "XST_TRACE_405", s_tr in (403, 405), f"status={s_tr}")
@@ -134,8 +148,7 @@ def run_redteam_audit(
         f"status={s_fm}",
     )
 
-    s_unauth, _, _ = probe_fn("GET", sensitive_api_path, {}, None)
-    rec("L5", "SENSITIVE_API_UNAUTH_REJECTED", s_unauth in (401, 403), f"status={s_unauth}")
+    rec("L5", "SENSITIVE_API_UNAUTH_REJECTED", api[0] in (401, 403), f"status={api[0]}")
 
     # L7: Disabled OpenAPI & RFC 9116 security.txt
     s_doc, _, _ = probe_fn("GET", "/openapi.json", {}, None)

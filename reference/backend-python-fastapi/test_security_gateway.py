@@ -2,14 +2,26 @@
 from __future__ import annotations
 
 import base64
+import concurrent.futures
+import contextlib
 import datetime
 import json
 import os
+import pathlib
+import subprocess
+import sys
 import tempfile
+import threading
+import time
 import unittest
+import xml.etree.ElementTree as ET
+from unittest import mock
 
+import security_gateway
 from security_gateway import (
+    TAXONOMY_SCHEMA_VERSION,
     JsonDepthTracker,
+    RevocationStoreError,
     SecurityGatewayEvaluator,
     SignedJsonStore,
     SignedJtiRevocationStore,
@@ -851,7 +863,7 @@ class TestPiiOpsecAndJsonlExport(unittest.TestCase):
         self.assertEqual(audit_text_pii_and_opsec(clean, forbidden_identifiers=("secret-operator",), allow_emails=("security@example.com",)), [])
 
         dirty = (
-            "Call 010-1234-5678, ID 900101-6123456, card 4111-2222-3333-4444, "
+            "Call 010-1234-5678, ID 900101-6123456, card 4111-1111-1111-1111, "
             "mail leak@private.example, op=secret-operator"
         )
         findings = audit_text_pii_and_opsec(dirty, forbidden_identifiers=("secret-operator",), allow_emails=("security@example.com",))
@@ -861,8 +873,24 @@ class TestPiiOpsecAndJsonlExport(unittest.TestCase):
         self.assertTrue(any("email_address" in f for f in findings))
         self.assertIn("opsec_forbidden_identifier_matched", findings)
         # Raw PII values must never be echoed into findings
-        for secret_val in ("010-1234-5678", "900101-6123456", "4111-2222-3333-4444", "secret-operator"):
+        for secret_val in ("010-1234-5678", "900101-6123456", "4111-1111-1111-1111", "secret-operator"):
             self.assertFalse(any(secret_val in f for f in findings))
+
+    def test_cards_and_keys_are_found_next_to_other_text(self) -> None:
+        # Split so that secret scanners, this repository's CI included, do not take them for real keys
+        aws, github = "AK" + "IA" + "IOSFODNN7EXAMPLE", "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1"
+        for text in ("order 4512 4111 1111 1111 1111", "ref 5123-4111-1111-1111-1111", "terminal 2301 3782 822463 10005"):
+            self.assertEqual(audit_text_pii_and_opsec(text), ["payment_card_pan:count=1"], text)
+        for text in (f"backup_{aws}.csv", f"{aws}_prod", f"key%3D{aws}", f"token_{github}", f"?t%3D{github}"):
+            self.assertEqual(audit_text_pii_and_opsec(text), ["private_key_or_cloud_secret:count=1"], text)
+        for text in ("order 4512 4111 1111 1111 1112", "41111111111111111", "AKIAUNDER_THE_LIMIT", "roughs_and_more"):
+            self.assertEqual(audit_text_pii_and_opsec(text), [], text)
+
+    def test_long_text_is_audited_in_linear_time(self) -> None:
+        # Regression: 64 KB of "a-a-a-..." in a comment took 2 s, and 1 MB would have taken minutes.
+        started = time.perf_counter()
+        self.assertEqual(audit_text_pii_and_opsec("a-" * 100_000), [])
+        self.assertLess(time.perf_counter() - started, 2.0)
 
     def test_export_controls_jsonl_roundtrip(self) -> None:
         rows = [{"id": "SEC-L1-01", "layer": "L1"}, {"id": "SEC-L7-05", "layer": "L7"}]
@@ -904,6 +932,372 @@ class TestWave11RedTeamHardening(unittest.TestCase):
         self.assertEqual(h_ds["X-Frame-Options"], "DENY")
         self.assertIn("frame-ancestors 'none'", h_ds["Content-Security-Policy"])
         self.assertEqual(h_ds["Cross-Origin-Resource-Policy"], "same-origin")
+
+
+class TestHostParsingRegressions(unittest.TestCase):
+    def setUp(self) -> None:
+        self.gw = SecurityGatewayEvaluator(
+            allowed_hosts={"app.example.com", "[2001:db8::1]"}, allowed_origins={"https://app.example.com"}
+        )
+
+    def _get(self, headers, path: str = "/", method: str = "GET"):
+        return self.gw.evaluate(method, path, "", headers, "203.0.113.10")
+
+    def test_only_host_or_host_port_is_accepted(self) -> None:
+        # Regression: everything after the first ':' was ignored, so "https://" + Host + "/reset"
+        # could point at evil.example while the Host passed as app.example.com.
+        good = ("app.example.com", "app.example.com:443", "APP.example.com:8443", "[2001:db8::1]", "[2001:db8::1]:8443")
+        bad = (
+            "app.example.com:@evil.example", "app.example.com:443@evil.example", "app.example.com:80:evil",
+            "app.example.com:", "app.example.com:443/x", ":443", "[2001:db8::1]evil.example", "[2001:db8::1", "app.example.com.",
+        )
+        for host in good:
+            self.assertTrue(self._get({"Host": host}).allowed, host)
+            self.assertTrue(self._get({"Host": "app.example.com", "X-Forwarded-Host": host}).allowed, host)
+            self.assertTrue(self._get({"Host": "app.example.com", "Forwarded": f'for=192.0.2.1;host="{host}"'}).allowed, host)
+        for host in bad:
+            d = self._get({"Host": host})
+            self.assertEqual((d.status_code, d.reason), (421, "untrusted_host"), host)
+            d = self._get({"Host": "app.example.com", "X-Forwarded-Host": host})
+            self.assertEqual((d.status_code, d.reason), (421, "untrusted_forwarded_host"), host)
+            d = self._get({"Host": "app.example.com", "Forwarded": f'for=192.0.2.1;host="{host}"'})
+            self.assertEqual((d.status_code, d.reason), (421, "untrusted_forwarded_host"), host)
+        # The part after a space or a closing quote used to be dropped before the check
+        for value in (
+            "host=;proto=https", "host=app.example.com @evil.example", 'for=1;host="app.example.com"@evil.example;proto=https',
+            "for=1;host=app.example.com\t:@evil.example", "host=app.example.com, for=2;host=evil.example",
+        ):
+            self.assertEqual(self._get({"Host": "app.example.com", "Forwarded": value}).status_code, 421, value)
+        for value in ('for=1; host="app.example.com" ;proto=https', "for=1;HOST = app.example.com , for=2;host=app.example.com:443"):
+            self.assertTrue(self._get({"Host": "app.example.com", "Forwarded": value}).allowed, value)
+
+    def test_missing_or_empty_host_is_rejected(self) -> None:
+        for headers in ({}, {"Host": ""}, {"Host": "  "}, [(b"accept", b"*/*")]):
+            d = self._get(headers)
+            self.assertEqual((d.status_code, d.reason), (400, "missing_host_header"), headers)
+
+    def test_absolute_form_request_target_is_rejected(self) -> None:
+        # `GET http://app.example.com/admin HTTP/1.1` reached path rules as "http:/app.example.com/admin".
+        for path in ("http://app.example.com/admin", "https://evil.example/", "admin"):
+            d = self._get({"Host": "app.example.com"}, path=path)
+            self.assertEqual((d.status_code, d.reason), (400, "unsupported_request_target"), path)
+        self.assertTrue(self._get({"Host": "app.example.com"}, path="*", method="OPTIONS").allowed)
+
+    def test_non_ascii_digits_are_not_a_content_length(self) -> None:
+        d = self.gw.evaluate("POST", "/x", "", [(b"host", b"app.example.com"), (b"content-length", b"\xb2")], "203.0.113.10")
+        self.assertEqual((d.status_code, d.reason), (400, "malformed_content_length"))
+
+
+class TestPathRuleRegressions(unittest.TestCase):
+    H = {"Host": "app.example.com"}
+
+    def _gateway(self, **kwargs) -> SecurityGatewayEvaluator:
+        return SecurityGatewayEvaluator(
+            allowed_hosts={"app.example.com"}, allowed_origins={"https://app.example.com"}, **kwargs
+        )
+
+    def test_cors_exemption_stops_at_a_segment_boundary(self) -> None:
+        # Regression: the "/api/v1" exemption also covered /api/v10, /api/v1beta and /api/v1-internal.
+        gw = self._gateway()
+        cross = {**self.H, "Origin": "https://attacker.example.net", "Sec-Fetch-Site": "cross-site"}
+        for path in ("/api/v10/transfer", "/api/v1-internal/users", "/api/v1beta/x", "/api/v2/x"):
+            self.assertEqual(gw.evaluate("POST", path, "", cross, "203.0.113.10").reason, "cross_site_csrf_blocked", path)
+        for path in ("/api/v1", "/api/v1/items", "//api/v1/items"):
+            self.assertTrue(gw.evaluate("POST", path, "", cross, "203.0.113.10").allowed, path)
+        self.assertEqual(gw.build_security_headers("/api/v10/x")["Cross-Origin-Resource-Policy"], "same-site")
+        for bad in (("",), ("api/v1",), "/api/v1"):  # "" (an unset variable) exempted every path
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                self._gateway(cors_open_prefixes=bad)
+
+    def test_ordinary_pages_are_not_scanner_probes(self) -> None:
+        gw = self._gateway(scan_ip_limit=1)
+        for path in (
+            "/blog/graphql-vs-rest", "/blog/graphql", "/docs/metrics", "/docs/metrics-dashboard", "/mcpherson", "/solr-energy",
+            "/.gitbook/assets/logo.png", "/docs/swagger.html", "/wp-admin-tips", "/products/actuator", "/api/v1/models",
+            "/.well-known/oauth-protected-resource/mcp", "/docs/./metrics", "/docs;v=2/metrics", "/;/docs/metrics",
+        ):
+            self.assertTrue(gw.evaluate("GET", path, "", self.H, "203.0.113.10").allowed, path)
+
+    def test_real_scanner_probes_still_match(self) -> None:
+        for idx, path in enumerate((
+            "/.env", "/.env.production", "/.envrc", "/app/.env", "/.git/config", "/.gitignore", "/.git-credentials", "/.github/workflows/x.yml",
+            "/.htpasswd", "/.aws/credentials", "/id_rsa", "/id_rsa.pub", "/wp-admin/", "/blog/wp-login.php", "/wp-config.php~",
+            "/phpMyAdmin-5.2.1/index.html", "/adminer-4.8.1.php", "/swagger-ui.html", "/swagger.json", "/api/swagger/", "/graphql", "/api/graphql",
+            "//metrics", "/%6detrics", "/mcp", "/api/mcp", "/actuator/env", "/actuator;x/env", "/v1/models", "/backup.zip", "/index.php.bak",
+            "/./graphql", "/%2e/actuator/env", "/;/actuator/env", "/.;x=1//./metrics",
+        )):
+            d = self._gateway().evaluate("GET", path, "", self.H, f"198.51.100.{idx + 1}")
+            self.assertEqual(d.reason, "exploit_scanner_path", path)
+
+    def test_third_party_page_cannot_get_its_visitor_banned(self) -> None:
+        # <img src="https://app.example.com/.env"> repeated on any page used to ban the visitor's IP.
+        gw = self._gateway(scan_ip_limit=3)
+        for _ in range(20):
+            d = gw.evaluate("GET", "/.env", "", {**self.H, "Sec-Fetch-Site": "cross-site"}, "203.0.113.10")
+            self.assertEqual((d.status_code, d.reason), (403, "exploit_scanner_path"))
+        self.assertTrue(gw.evaluate("GET", "/", "", self.H, "203.0.113.10").allowed)
+
+    def test_scanner_without_a_client_address_does_not_lock_out_everybody(self) -> None:
+        # An app on a Unix socket sees no client address, so all visitors share one key.
+        gw = self._gateway(scan_ip_limit=1, scan_subnet_limit=1)
+        for _ in range(5):
+            self.assertEqual(gw.evaluate("GET", "/.env", "", self.H, "").reason, "exploit_scanner_path")
+        self.assertTrue(gw.evaluate("GET", "/", "", self.H, "").allowed)
+
+    def test_admin_tier_covers_every_spelling_and_any_csp(self) -> None:
+        build = SecurityGatewayEvaluator.build_security_headers
+        for path in ("/admin", "/%61dmin/users", "/%2561dmin", "/Admin/users", "/api/%61dmin/x"):
+            if path == "/%2561dmin":  # decoded once by servers, so this is not the admin page
+                self.assertEqual(build(path)["X-Frame-Options"], "SAMEORIGIN", path)
+                continue
+            self.assertEqual(build(path)["X-Frame-Options"], "DENY", path)
+            self.assertIn("no-store", build(path)["Cache-Control"], path)
+        for csp in ("default-src 'self'; frame-ancestors https://partner.example; object-src 'none'", "default-src 'self'", "frame-ancestors *"):
+            served = build("/admin", csp=csp)["Content-Security-Policy"]
+            self.assertEqual(served.count("frame-ancestors"), 1, served)
+            self.assertTrue(served.endswith("frame-ancestors 'none'"), served)
+        # Removed from Chromium; naming it only logs "Unrecognized feature" in the console
+        self.assertNotIn("browsing-topics", build("/")["Permissions-Policy"])
+
+
+class TestXmlGuardRegressions(unittest.TestCase):
+    BOMB = '<!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><r>&b;</r>'
+
+    def test_doctype_is_rejected_in_every_encoding(self) -> None:
+        # Regression: the guard searched for ASCII bytes, so the same document in UTF-16 was expanded.
+        documents = [self.BOMB, self.BOMB.encode("utf-8"), b"\xef\xbb\xbf" + self.BOMB.encode("utf-8"), self.BOMB.encode("utf-16")]
+        documents += [f'<?xml version="1.0" encoding="{enc}"?>{self.BOMB}'.encode(enc) for enc in ("UTF-16LE", "UTF-16BE", "ISO-8859-1")]
+        documents += [f"<?xml version='1.0'?><!-- {'x' * 3000} -->{self.BOMB}", '<!DOCTYPE r SYSTEM "http://evil.example/x.dtd"><r/>']
+        for doc in documents:
+            with self.assertRaisesRegex(ValueError, "Forbidden XML declaration", msg=repr(doc[:60])):
+                safe_xml_fromstring(doc)
+
+    def test_text_that_mentions_doctype_is_not_a_declaration(self) -> None:
+        for doc in ("<r><![CDATA[<!DOCTYPE html>]]></r>", "<r><!-- <!ENTITY x 'y'> --></r>", "<!-- <!DOCTYPE r> --><r/>"):
+            self.assertEqual(safe_xml_fromstring(doc.encode("utf-8")).tag, "r", doc)
+
+    def test_decoded_text_ignores_the_declared_encoding(self) -> None:
+        text = '<?xml version="1.0" encoding="euc-kr"?><r>한글</r>'
+        self.assertEqual(safe_xml_fromstring(text).text, "한글")
+
+    def test_malformed_and_endless_prologs(self) -> None:
+        for doc in (b"not xml", b"<!-- unclosed", b"<?xml version='1.0'?>", b"<r><a></r>"):
+            with self.assertRaises(ET.ParseError, msg=repr(doc)) as caught:
+                safe_xml_fromstring(doc)
+            self.assertEqual(len(caught.exception.position), 2)
+        with self.assertRaisesRegex(ValueError, "No XML root element"):
+            safe_xml_fromstring(b"<!--" + b"x" * 200_000 + b"--><r/>")
+
+
+class TestOutboundUrlRegressions(unittest.TestCase):
+    @staticmethod
+    def _check(url: str, **kwargs):
+        return validate_outbound_https_url(url, resolver=lambda _h: ["93.184.216.34"], **kwargs)
+
+    def test_returned_url_names_exactly_the_pinned_host(self) -> None:
+        # Regression: the raw URL came back, so "HOOKS.Example.com." was requested while the DNS
+        # pin was set for "hooks.example.com" and never applied.
+        for raw, expected in (
+            ("https://HOOKS.Example.com./x?a=1#frag", "https://hooks.example.com/x?a=1"),
+            ("https://hooks.example.com:443", "https://hooks.example.com/"),
+            ("https://@hooks.example.com/a%2Fb", "https://hooks.example.com/a%2Fb"),
+        ):
+            url, host, _ = self._check(raw, allowed_exact_hosts={"hooks.example.com"})
+            self.assertEqual((url, host), (expected, "hooks.example.com"), raw)
+
+    def test_malformed_hostnames_are_rejected(self) -> None:
+        # Some URL parsers read '\' as '/', which makes the first name the real host.
+        for raw in (
+            "https://evil.example\\.hooks.example.com/x", "https://a_b.hooks.example.com/x", "https://-a.hooks.example.com/x",
+            "https://a..hooks.example.com/x", "https://hooks.example.com../x", "https://\uff41.hooks.example.com/x",
+        ):
+            with self.assertRaises(ValueError, msg=raw):
+                self._check(raw, allowed_host_suffixes=["hooks.example.com", "example.com"])
+        self.assertEqual(self._check("https://xn--9t4b11yi5a.example.com/x", allowed_host_suffixes=["example.com"])[1], "xn--9t4b11yi5a.example.com")
+
+    def test_deprecated_and_documentation_ranges_are_not_global(self) -> None:
+        for ip in ("fec0::1", "192.88.99.1", "3fff::1", "5f00::1", "2001:10::1", "4000::1", "::ffff:192.88.99.1"):
+            self.assertFalse(is_strictly_global_ip(ip), ip)
+        for ip in ("2001:4860:4860::8888", "2a00:1450:4001::1", "192.88.98.1"):
+            self.assertTrue(is_strictly_global_ip(ip), ip)
+
+
+class TestStorageRegressions(unittest.TestCase):
+    SECRET = "unit-test-jti-revocation-secret-32b"
+
+    def test_data_that_looks_like_a_type_tag_survives(self) -> None:
+        # Regression: {"__dt__": "not-a-date"} made the whole file unreadable, a valid date changed type.
+        store = SignedJsonStore("unit-test-hmac-secret-32-bytes-key")
+        payload = {
+            "a": {"__dt__": "not-a-date"}, "b": {"__d__": "2026-12-07"}, "c": {"__esc__": {"__dt__": "x"}},
+            "d": [{"__dt__": "2026-12-07T00:00:00"}, datetime.date(2026, 12, 7)], "e": {"__dt__": 1, "k": 2},
+        }
+        self.assertEqual(store.loads(store.dumps(payload)), payload)
+        self.assertEqual(store.loads(store.dumps({"__dt__": "root"})), {"__dt__": "root"})
+
+    def test_simultaneous_logouts_in_several_processes_are_all_kept(self) -> None:
+        # Regression: each worker rewrote the file from its own copy, losing the others' logouts.
+        workers, each = 4, 12
+        code = (
+            "import sys, time; sys.path.insert(0, sys.argv[1]); from security_gateway import SignedJtiRevocationStore as S\n"
+            "store = S(sys.argv[2], sys.argv[3])\n"
+            f"for i in range({each}): store.revoke(f'jti-{{sys.argv[4]}}-{{i}}', time.time() + 600)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "revoked.json")
+            here = os.path.dirname(os.path.abspath(__file__))
+            procs = [subprocess.Popen([sys.executable, "-c", code, here, self.SECRET, fp, str(n)]) for n in range(workers)]
+            self.assertEqual([p.wait(timeout=60) for p in procs], [0] * workers)
+            reader = SignedJtiRevocationStore(self.SECRET, fp)
+            missing = [(n, i) for n in range(workers) for i in range(each) if not reader.is_revoked(f"jti-{n}-{i}")]
+            self.assertEqual(missing, [])
+
+    def test_second_revocation_with_the_same_timestamp_is_seen(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "revoked.json")
+            writer, reader = SignedJtiRevocationStore(self.SECRET, fp), SignedJtiRevocationStore(self.SECRET, fp)
+            far = 4_000_000_000.0
+            writer.revoke("jti-one", far)
+            os.utime(fp, (1_700_000_000, 1_700_000_000))
+            self.assertTrue(reader.is_revoked("jti-one"))
+            writer.revoke("jti-two", far)
+            os.utime(fp, (1_700_000_000, 1_700_000_000))  # both writes fell into one clock tick
+            self.assertTrue(reader.is_revoked("jti-two"))
+
+    def test_unreadable_revocation_list_is_an_error_not_an_empty_list(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "revoked.json")
+            SignedJtiRevocationStore(self.SECRET, fp).revoke("jti-one", 4_000_000_000.0)
+            with self.assertRaises(RevocationStoreError):  # e.g. the secret was rotated
+                SignedJtiRevocationStore("another-secret-of-32-bytes-000000", fp).is_revoked("jti-one")
+            with open(fp, "w", encoding="utf-8") as fh:
+                fh.write("{}")
+            fresh = SignedJtiRevocationStore(self.SECRET, fp)
+            with self.assertRaises(RevocationStoreError):
+                fresh.is_revoked("jti-one")
+            with self.assertRaises(RevocationStoreError):  # would overwrite every other logout
+                fresh.revoke("jti-two", 4_000_000_000.0)
+            os.unlink(fp)
+            self.assertFalse(fresh.is_revoked("jti-one"))
+
+            SignedJtiRevocationStore(self.SECRET, fp).revoke("jti-one", 4_000_000_000.0)
+            for target in ("security_gateway._read_bytes", "security_gateway.os.stat"):
+                with mock.patch(target, side_effect=OSError("disk error")), self.assertRaises(RevocationStoreError, msg=target):
+                    SignedJtiRevocationStore(self.SECRET, fp).is_revoked("jti-one")
+
+    def test_checking_a_token_does_not_wait_for_another_workers_write(self) -> None:
+        waiting, finish = threading.Event(), threading.Event()
+
+        @contextlib.contextmanager
+        def lock_held_by_another_worker(_path):
+            waiting.set()
+            finish.wait(10)
+            yield
+
+        with tempfile.TemporaryDirectory() as td, concurrent.futures.ThreadPoolExecutor() as pool:
+            store = SignedJtiRevocationStore(self.SECRET, os.path.join(td, "revoked.json"))
+            store.revoke("jti-one", 4_000_000_000.0)
+            with mock.patch.object(security_gateway, "_interprocess_lock", lock_held_by_another_worker):
+                logout = pool.submit(store.revoke, "jti-two", 4_000_000_000.0)
+                self.assertTrue(waiting.wait(5))
+                try:
+                    self.assertTrue(pool.submit(store.is_revoked, "jti-one").result(timeout=3))
+                finally:
+                    finish.set()
+                self.assertTrue(logout.result(timeout=5))
+            self.assertTrue(store.is_revoked("jti-two"))
+
+
+class TestSmallPrimitiveRegressions(unittest.TestCase):
+    def test_unprefixed_cookie_is_ignored_unless_asked_for(self) -> None:
+        # A sibling subdomain can plant the plain cookie while the visitor has no __Host- one yet.
+        tossed = {"session_id": "tossed-attacker"}
+        self.assertEqual(read_host_cookie(tossed, "session_id"), "")
+        self.assertEqual(read_host_cookie(tossed, "session_id", allow_unprefixed=True), "tossed-attacker")
+
+    def test_redirect_with_control_characters_is_refused(self) -> None:
+        for bad in ("/\t/evil.example", "/\x01/evil.example", "/ok\x7f"):
+            self.assertEqual(safe_internal_redirect(bad), "/", repr(bad))
+
+    def test_json_depth_is_counted_for_text_chunks(self) -> None:
+        self.assertTrue(JsonDepthTracker(3).feed("[[[["))
+        self.assertFalse(JsonDepthTracker(3).feed('{"t": "[[[[["}'))
+
+    def test_sri_audit_sees_protocol_relative_and_modulepreload(self) -> None:
+        for tag in ('<script src="//cdn.example.net/lib.js"></script>', '<link rel="modulepreload" href="https://cdn.example.net/m.js">'):
+            self.assertEqual(len(audit_html_external_sri(tag)), 2, tag)
+        self.assertEqual(audit_html_external_sri('<script src="/static/app.js"></script><script src="app.js"></script>'), [])
+
+    def test_cis_numbers_and_host_level_exposure(self) -> None:
+        base = {
+            "Privileged": False, "ReadonlyRootfs": True, "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"],
+            "PidsLimit": 256, "Memory": 1 << 30, "NetworkMode": "edge_internal", "Binds": ["cache:/dev/shm/app_cache"],
+        }
+        self.assertEqual(audit_container_cis_inspect({"HostConfig": base}), [])
+        for change, control in (
+            ({"CapDrop": []}, "5.4"), ({"Privileged": True}, "5.5"), ({"NetworkMode": "host"}, "5.10"), ({"Memory": 0}, "5.11"),
+            ({"ReadonlyRootfs": False}, "5.13"), ({"PidMode": "host"}, "5.16"), ({"IpcMode": "host"}, "5.17"),
+            ({"SecurityOpt": ["no-new-privileges:true", "seccomp=unconfined"]}, "5.22"), ({"SecurityOpt": []}, "5.26"),
+            ({"PidsLimit": 0}, "5.29"), ({"Binds": ["/var/run/docker.sock:/var/run/docker.sock:ro"]}, "5.32"), ({"Binds": ["/run:/host/run"]}, "5.32"),
+        ):
+            findings = audit_container_cis_inspect({"HostConfig": {**base, **change}})
+            self.assertEqual([f.split(":", 1)[0] for f in findings], [f"CIS {control}"], change)
+        mounted = {"HostConfig": base, "Mounts": [{"Type": "bind", "Source": "/run/docker.sock", "Destination": "/d.sock"}]}
+        self.assertTrue(audit_container_cis_inspect(mounted)[0].startswith("CIS 5.32"))
+
+    def test_pii_audit_catches_current_formats_and_skips_timestamps(self) -> None:
+        for text, label in (
+            ("+82-10-1234-5678", "kr_mobile_phone"), ("+82 (0)10 1234 5678", "kr_mobile_phone"), ("+821012345678", "kr_mobile_phone"),
+            ("3782 822463 10005", "payment_card_pan"), ("2223003122003222", "payment_card_pan"), ("4111 1111 1111 1111", "payment_card_pan"),
+            ("-----BEGIN " + "PRIVATE KEY-----", "private_key_or_cloud_secret"),
+            ("-----BEGIN ENCRYPTED " + "PRIVATE KEY-----", "private_key_or_cloud_secret"),
+            ("github_" + "pat_" + "A1b2" * 8, "private_key_or_cloud_secret"), ("AS" + "IA" + "ABCDEFGH12345678", "private_key_or_cloud_secret"),
+        ):
+            self.assertEqual(audit_text_pii_and_opsec(text), [f"{label}:count=1"], text)
+        for text in ("ts=1798372345678", "order 4111222233334444", "build 2026-12-28 1700"):
+            self.assertEqual(audit_text_pii_and_opsec(text), [], text)
+
+    def test_jsonl_export_uses_the_published_taxonomy_version(self) -> None:
+        path = pathlib.Path(__file__).resolve().parents[2] / "docs" / "SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json"
+        taxonomy = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(TAXONOMY_SCHEMA_VERSION, taxonomy["schema_version"])
+        self.assertEqual(json.loads(export_controls_jsonl(taxonomy["controls"][:1]))["schema_version"], TAXONOMY_SCHEMA_VERSION)
+
+
+class TestWebhookRegressions(unittest.TestCase):
+    SECRET = "raw-utf8-webhook-signing-secret-32b"
+    BODY = b'{"event":"invoice.paid"}'
+
+    def setUp(self) -> None:
+        self.clock = [1_765_000_000.0]
+        self.verifier = StandardWebhookVerifier(self.SECRET, now_fn=lambda: self.clock[0])
+
+    def _headers(self, webhook_id: str = "msg_retry_0001", ahead: int = 0) -> dict[str, str]:
+        return sign_standard_webhook(self.BODY, self.SECRET, webhook_id=webhook_id, timestamp=int(self.clock[0]) + ahead)
+
+    def test_non_ascii_signature_is_a_mismatch_not_a_crash(self) -> None:
+        headers = {**self._headers(), "webhook-signature": "v1,\u00e9\u00e9"}
+        self.assertEqual(self.verifier.verify(self.BODY, headers).reason, "signature_mismatch")
+
+    def test_dotted_id_is_refused(self) -> None:
+        # Signed text is "id.timestamp.body": "a.1765000000" + "1765000001" re-splits into another message.
+        with self.assertRaises(ValueError):
+            self._headers("msg_a.1765000000")
+        self.assertEqual(self.verifier.verify(self.BODY, {**self._headers(), "webhook-id": "msg_a.1765000000"}).reason, "invalid_webhook_id")
+
+    def test_retry_is_accepted_after_the_handler_failed(self) -> None:
+        self.assertTrue(self.verifier.verify(self.BODY, self._headers()).ok)
+        self.clock[0] += 5
+        self.assertEqual(self.verifier.verify(self.BODY, self._headers()).reason, "nonce_replayed")
+        self.verifier.release("msg_retry_0001")
+        self.assertTrue(self.verifier.verify(self.BODY, self._headers()).ok)
+        self.verifier.release("msg_never_seen")
+
+    def test_replay_is_refused_for_as_long_as_the_timestamp_is_valid(self) -> None:
+        headers = self._headers(ahead=300)
+        self.assertTrue(self.verifier.verify(self.BODY, headers).ok)
+        self.clock[0] += 600  # last instant at which the timestamp is still accepted
+        self.assertEqual(self.verifier.verify(self.BODY, headers).reason, "nonce_replayed")
 
 
 if __name__ == "__main__":

@@ -11,9 +11,25 @@ const crypto = require('crypto');
  * - Zero-downtime key rotation (multiple active secrets & space-delimited `v1,<b64>` signatures)
  * - Constant-time verification (`crypto.timingSafeEqual`)
  * - Timestamp skew tolerance window (default +/-300s) + bounded `webhook-id` anti-replay nonce cache
+ *
+ * Pass the raw request body (Buffer, Uint8Array or string), never a parsed object.
+ *
+ * Answering a delivery: a sender repeats it, with the same `webhook-id` and a new timestamp, until
+ * it gets a 2xx. So answer 2xx only once the event is stored, and call `release(webhookId)` if that
+ * fails, or the retry is refused and the event is lost. `nonce_replayed` alone does not mean you
+ * have it: the first delivery may still be in progress. Look the id up in the events you have
+ * stored, and answer 2xx if it is there, 503 if not. You need that record anyway: this cache lives
+ * in one process and only covers the replay window.
  */
 
-const WEBHOOK_ID_RX = /^[A-Za-z0-9._-]{8,128}$/;
+// No '.': it separates id, timestamp and body in the signed text, so a dotted id could be re-split
+const WEBHOOK_ID_RX = /^[A-Za-z0-9_-]{8,128}$/;
+
+/** Raw body as a Buffer, or null. String({...}) is always "[object Object]": every object would share one signature. */
+function rawBodyBytes(rawBody) {
+  if (ArrayBuffer.isView(rawBody)) return Buffer.from(rawBody.buffer, rawBody.byteOffset, rawBody.byteLength);
+  return typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : null;
+}
 
 function decodeWebhookSecret(secret) {
   const s = String(secret || '').trim();
@@ -36,7 +52,10 @@ function timingSafeStrEqual(a, b) {
 }
 
 function signStandardWebhook(rawBody, secret, options = {}) {
-  const bodyBuf = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), 'utf8');
+  const bodyBuf = rawBodyBytes(rawBody);
+  if (bodyBuf === null) {
+    throw new TypeError('rawBody must be the raw request body (Buffer, Uint8Array or string), not a parsed object.');
+  }
   const key = decodeWebhookSecret(secret);
   const webhookId = options.webhookId || `msg_${crypto.randomBytes(12).toString('hex')}`;
   if (!WEBHOOK_ID_RX.test(webhookId)) {
@@ -63,13 +82,20 @@ function createStandardWebhookVerifier(options = {}) {
     throw new Error('At least one signing secret is required.');
   }
   const keys = rawSecrets.map(decodeWebhookSecret);
-  const maxSkewSec = Math.max(1, Number(options.maxSkewSec || 300));
-  const maxNonces = Math.max(16, Number(options.maxNonces || 10000));
+  const maxSkewSec = Math.max(1, Number(options.maxSkewSec ?? 300));
+  const maxNonces = Math.max(16, Number(options.maxNonces ?? 10000));
+  if (!Number.isFinite(maxSkewSec) || !Number.isFinite(maxNonces)) {
+    // Comparisons with NaN are always false, which would accept a delivery of any age
+    throw new Error('maxSkewSec and maxNonces must be numbers.');
+  }
   const nowFn = typeof options.nowFn === 'function' ? options.nowFn : () => Math.floor(Date.now() / 1000);
   const seenNonces = new Map();
 
   function verify(rawBody, headers) {
-    const bodyBuf = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), 'utf8');
+    const bodyBuf = rawBodyBytes(rawBody);
+    if (bodyBuf === null) {
+      return { ok: false, reason: 'invalid_body_type' };
+    }
     const hLow = Object.create(null);
     if (headers && typeof headers === 'object') {
       for (const [k, v] of Object.entries(headers)) {
@@ -135,11 +161,17 @@ function createStandardWebhookVerifier(options = {}) {
         if (dropped >= dropN) break;
       }
     }
-    seenNonces.set(whId, nowSec + Math.max(60, maxSkewSec * 2));
+    // Outlive a timestamp that lies maxSkewSec ahead of our clock
+    seenNonces.set(whId, nowSec + Math.max(60, maxSkewSec * 2 + 1));
     return { ok: true, reason: 'ok', webhookId: whId, timestamp: whTs };
   }
 
-  return { verify };
+  /** Forget a verified id whose processing failed, so the sender's retry is accepted. */
+  function release(webhookId) {
+    seenNonces.delete(webhookId);
+  }
+
+  return { verify, release };
 }
 
 module.exports = {

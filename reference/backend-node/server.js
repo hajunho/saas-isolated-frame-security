@@ -59,6 +59,16 @@ function guard(label, policies, fallback, req, res, pathname) {
   });
 }
 
+// Not `new URL(req.url, base)`: it throws on a target such as `//`, and one uncaught exception in a
+// request handler ends the process for everybody.
+function requestPathname(req, res) {
+  const pathname = req.url.split('?', 1)[0];
+  if (pathname.startsWith('/')) return pathname;
+  res.writeHead(400, { 'Content-Type': 'text/plain' });
+  res.end('Bad request');
+  return null;
+}
+
 function bodyError(status, message) {
   return Object.assign(new Error(message), { status });
 }
@@ -173,7 +183,8 @@ const parentHtml = `<!doctype html>
 const parentServer = http.createServer((req, res) => {
   res.setHeader('Content-Security-Policy', `default-src 'self' 'unsafe-inline'; frame-src ${SANDBOX_ORIGIN}; frame-ancestors 'none';`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const { pathname } = new URL(req.url, PARENT_ORIGIN);
+  const pathname = requestPathname(req, res);
+  if (pathname === null) return;
   if (!guard('Parent SaaS', PARENT_POLICIES, PARENT_DEFAULT_POLICY, req, res, pathname)) return;
 
   if (req.method === 'GET' && pathname === '/') {
@@ -274,7 +285,8 @@ const sandboxServer = http.createServer(async (req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  const { pathname } = new URL(req.url, SANDBOX_ORIGIN);
+  const pathname = requestPathname(req, res);
+  if (pathname === null) return;
   if (!guard('Sandbox Frame', SANDBOX_POLICIES, SANDBOX_DEFAULT_POLICY, req, res, pathname)) return;
 
   if (req.method === 'GET' && pathname === '/form') {
