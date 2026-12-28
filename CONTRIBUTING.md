@@ -34,7 +34,8 @@
 1. 저장소를 Fork한 뒤 작업 브랜치를 만듭니다 (`git checkout -b feat/your-adapter`).
 2. 변경 사항에 맞는 단위 테스트를 추가하고 실행합니다:
    ```bash
-   node --test reference/backend-node/frameToken.test.js
+   node --test reference/backend-node/*.test.js reference/frontend-react/domSanitize.test.js
+   python -W error -m unittest discover -s reference/backend-python-fastapi
    ```
 3. 민감정보나 사내 URL이 섞이지 않았는지 다시 한 번 확인한 뒤 Pull Request를 올려 주세요.
 4. 코드 작성 없이 아이디어·리소스만 제안하고 싶다면 [GitHub Issues](https://github.com/hajunho/saas-isolated-frame-security/issues/new/choose)를 편하게 이용해 주세요!

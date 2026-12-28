@@ -62,11 +62,11 @@ CISO와 보안 담당자가 과장 없이 도입 범위를 결정할 수 있도�
 
 ## 빠른 시작 (5초 로컬 검증)
 
-외부 패키지 설치 없이 Node.js(v18+)만으로 **단위 테스트**와 **이중 출처(`localhost:4100` ↔ `127.0.0.1:4200`) 격리 데모**를 즉시 실행할 수 있습니다.
+외부 패키지 설치 없이 Node.js(v22+)만으로 **단위 테스트**와 **이중 출처(`localhost:4100` ↔ `127.0.0.1:4200`) 격리 데모**를 즉시 실행할 수 있습니다.
 
 ```bash
-# 1) Node.js 7계층 게이트웨이 + 1회용 프레임 토큰 + Fetch Metadata + Standard Webhooks + DOM 새니타이저 테스트
-node --test reference/backend-node/securityGateway.test.js reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js reference/backend-node/standardWebhook.test.js reference/frontend-react/domSanitize.test.js
+# 1) Node.js 7계층 게이트웨이 + 1회용 프레임 토큰 + Fetch Metadata + Standard Webhooks + 데모 서버 + DOM 새니타이저 테스트
+node --test reference/backend-node/securityGateway.test.js reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js reference/backend-node/standardWebhook.test.js reference/backend-node/server.test.js reference/frontend-react/domSanitize.test.js
 
 # 2) Python 7계층 방어 + 자동화 레드팀 자가 점검 레퍼런스 테스트 (Strict warnings-as-errors)
 python -W error -m unittest discover -s reference/backend-python-fastapi -v
@@ -88,16 +88,16 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | 경로 | 설명 |
 |---|---|
 | [templates/caddy/Caddyfile.hardened](templates/caddy/Caddyfile.hardened) | **2026 하드닝 Caddy 2 리버스 프록시 + 격리 프레임 템플릿 (`trusted_proxies`, 오버라이드/Forwarded 헤더 제거, Slowloris 타임아웃, CSP3 + Reporting-Endpoints, `/admin` DENY)** ([가이드](templates/caddy/README.md)) |
-| [templates/nginx/reverse-proxy-hardened.conf](templates/nginx/reverse-proxy-hardened.conf) | **2026 하드닝 Nginx SaaS 리버스 프록시 템플릿 (TLS 1.2/1.3 AEAD, Slowloris 방어, 오버라이드/Forwarded 헤더 제거, 숨김 파일 차단, `/admin` DENY)** |
+| [templates/nginx/reverse-proxy-hardened.conf](templates/nginx/reverse-proxy-hardened.conf) | **2026 하드닝 Nginx SaaS 리버스 프록시 템플릿 (TLS 1.2/1.3 AEAD, Slowloris 방어, IP별 요청 수 제한, 등록되지 않은 호스트 거절, 오버라이드/Forwarded 헤더 제거, 숨김 파일 차단, `/admin` DENY)** |
 | [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
-| [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`)** |
-| [templates/container-hardening/](templates/container-hardening/README.md) | **CIS Docker Benchmark v1.7 컨테이너 하드닝 템플릿 (비루트 멀티스테이지 Dockerfile + `read_only` + `noexec` tmpfs + `cap_drop ALL` + CI 자동 감사기)** |
+| [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`, IPv4·IPv6)** |
+| [templates/container-hardening/](templates/container-hardening/README.md) | **CIS Docker Benchmark v1.8.0 컨테이너 하드닝 템플릿 (비루트 멀티스테이지 Dockerfile + `read_only` + `noexec` tmpfs + `cap_drop ALL` + CI 자동 감사기)** |
 | [reference/backend-node/securityGateway.js](reference/backend-node/securityGateway.js) | **Node.js 무의존성 7계층 보안 게이트웨이 & HTTP/Express 미들웨어 (Python `security_gateway.py` 1:1 패리티: Host/XFH/RFC 7239 `Forwarded` 421, 오버라이드 400, CL.TE 밀수, 다중 경로 탐색, IPv6 NAT64/IMDS SSRF, `Sec-CH-UA` 정합성, CSP3, `__Host-` 쿠키, `JsonDepthTracker`)** |
 | [reference/backend-node/standardWebhook.js](reference/backend-node/standardWebhook.js) | **Node.js 무의존성 Standard Webhooks v1 HMAC-SHA256 서명·검증기 (키 순환, ±300초 타임스탬프, Nonce 재전송 차단)** |
 | [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
 | [reference/backend-node/fetchMetadata.js](reference/backend-node/fetchMetadata.js) | **Node.js 무의존성 Fetch Metadata 정책 (`Sec-Fetch-Site/Mode/Dest`): 리소스 격리 · iframe 전용 폼 문서 · 같은 출처 API · CORS API + 보고 전용 모드** (선택: Chromium·Firefox·WebKit E2E [fetchMetadata.e2e.js](reference/backend-node/fetchMetadata.e2e.js)) |
 | [reference/backend-node/server.js](reference/backend-node/server.js) | `localhost:4100` ↔ `127.0.0.1:4200` 실시간 교차 출처 격리 데모 서버 (Fetch Metadata 적용, `unsafe-inline` 없는 격리 프레임 CSP) |
-| [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 |
+| [reference/backend-kotlin-ktor/FrameTokenService.kt](reference/backend-kotlin-ktor/FrameTokenService.kt) | Kotlin/JVM 백엔드용 범용 1회용 프레임 토큰 레퍼런스 (테스트 프레임워크 없이 실행하는 확인 코드 [FrameTokenServiceCheck.kt](reference/backend-kotlin-ktor/FrameTokenServiceCheck.kt)) |
 | [reference/backend-python-fastapi/security_gateway.py](reference/backend-python-fastapi/security_gateway.py) | **Python 무의존성 7계층 방어 레퍼런스 (Strict JWS · Zero-Pickle HMAC JSON · Safe XML · IPv6 NAT64/IMDS SSRF · Pure ASGI 게이트웨이 · Standard Webhooks · CSP3 리포팅 · RFC 9116 · CIS Docker 감사 · PII/OPSEC 감사 + 단위 테스트)** |
 | [reference/backend-python-fastapi/redteam_audit.py](reference/backend-python-fastapi/redteam_audit.py) | **자동화 7계층 OWASP WSTG 무파괴 레드팀 자가 점검 러너 & 단위 테스트** |
 | [reference/backend-python-fastapi/fetch_metadata.py](reference/backend-python-fastapi/fetch_metadata.py) | Python 표준 라이브러리 Fetch Metadata 정책 + 경로별 순수 ASGI 미들웨어 (FastAPI `add_middleware` 호환, WebSocket CSWSH 차단) |
@@ -109,7 +109,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
 | [docs/DEFENSE_IN_DEPTH_7_LAYERS.md](docs/DEFENSE_IN_DEPTH_7_LAYERS.md) | **7계층 SaaS 심층 방어 · 실시간 봇/스캐너/SSRF/CWE-502 대응 · 15분 IR 플레이북 총정리** |
 | [docs/MODERN_2026_THREAT_MATRIX.md](docs/MODERN_2026_THREAT_MATRIX.md) | **2025–2026 최신 SaaS 해킹 기법(WCP/오버라이드 헤더 · 요청 밀수 · Fetch Metadata · OWASP A01 통합 SSRF · AI 에이전트 스캐너) 대응 매트릭스 & P0–P2 로드맵** |
-| [docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json) | **기계 판독형 오픈 SaaS 7계층 보안 통제 택소노미 JSON (43개 통제 · OWASP 2025/2026 · CWE · ASVS v5.0 · KISA ISMS-P · ISO 27001:2022 · NIST CSF 2.0 매핑, MIT)** |
+| [docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json) | **기계 판독형 오픈 SaaS 7계층 보안 통제 택소노미 JSON (43개 통제 · OWASP Top 10:2025 · CWE · ASVS v5.0 · KISA ISMS-P · ISO 27001:2022 · NIST CSF 2.0 매핑, MIT)** |
 | [docs/FETCH_METADATA_ISOLATION.md](docs/FETCH_METADATA_ISOLATION.md) | **Fetch Metadata로 격리 프레임 굳히기 — 정책 4종, Chromium·Firefox·WebKit 실측 헤더 값, 도입 순서(PG·OAuth 콜백 예외), 정직한 한계** |
 | [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS v5.0 · NIST CSF 2.0 매핑 CISO 도입 체크리스트 |
 | [docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md) | **국내(KISA·CISO협의회·PIPC·FSI 등) 및 글로벌 CISO 보안 기관·가이드 총정리** |
@@ -132,7 +132,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | **국정원 국가사이버안보센터 (NCSC)** | https://www.ncsc.go.kr | 공공·클라우드·국가 망보안체계(N²SF) 및 주요 위협 경보 |
 | **금융보안원 (FSI)** | https://www.fsec.or.kr | 금융권 수준의 웹·API·인증(FIDO/Passkey)·클라우드 보안 가이드라인 |
 | **한국정보보호학회 (KIISC)** | https://www.kiisc.or.kr | 국내 최신 정보보호 연구 논문·학술 행사·기술 동향 |
-| **OWASP 서울 챕터 (OWASP Seoul Chapter)** | https://owasp.org/www-chapter-seoul/ | OWASP 글로벌 웹 보안 표준 한국어 활동 및 실무 커뮤니티 |
+| **OWASP 서울 챕터 (OWASP Seoul Chapter)** | https://owasp.org/chapters/seoul | OWASP 글로벌 웹 보안 표준 한국어 활동 및 실무 커뮤니티 |
 
 ### 🌐 글로벌 표준 · 레퍼런스
 - **OWASP Foundation** (Top 10 / ASVS 5.0 / Cheat Sheet Series): https://owasp.org · https://cheatsheetseries.owasp.org
