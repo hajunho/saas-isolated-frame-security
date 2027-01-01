@@ -4,9 +4,9 @@
 [![Node CI](https://github.com/hajunho/saas-isolated-frame-security/actions/workflows/ci.yml/badge.svg)](https://github.com/hajunho/saas-isolated-frame-security/actions/workflows/ci.yml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-06b6d4.svg)](CONTRIBUTING.md)
 
-> **SaaS 민감 입력 폼 교차 출처 격리 프레임(Cross-Origin Isolated Sandbox Frame) + 7계층 심층 방어(Defense-in-Depth) & 실시간 공격 대응 레퍼런스 키트 + 한국/글로벌 CISO 리소스 허브**
+> **SaaS 민감 입력 폼 교차 출처 격리 프레임(Cross-Origin Isolated Sandbox Frame) + 7계층 심층 방어(Defense-in-Depth) & 실시간 공격 대응 레퍼런스 키트 + 중소기업(SME) FE 바이브 코딩 보안 정책·마스터 프롬프트 + 한국/글로벌 CISO 리소스 허브**
 >
-> *A vendor-neutral, open-source SaaS security architecture & reference kit combining Cross-Origin Sandbox Framing, Single-Use Origin-Bound Frame Tokens, 7-Layer Defense-in-Depth (Pure ASGI Gateway, Strict JWS, CWE-502 Zero-Pickle HMAC JSON, XXE/SSRF DNS-Pinning, Docker Dual-Chain Fake Port Trap), and a Korean/Global CISO Resource Hub — initiated by **Junho Ha (하준호)** at **Yejin Co., Ltd. (주식회사 예진 · ZeliAI)**.*
+> *A vendor-neutral, open-source SaaS security architecture & reference kit combining Cross-Origin Sandbox Framing, Single-Use Origin-Bound Frame Tokens, 7-Layer Defense-in-Depth (Pure ASGI Gateway, Strict JWS, CWE-502 Zero-Pickle HMAC JSON, XXE/SSRF DNS-Pinning, Docker Dual-Chain Fake Port Trap), an SME Frontend Vibe-Coding Security Governance & Master Prompt Kit, and a Korean/Global CISO Resource Hub — initiated by **Junho Ha (하준호)** at **Yejin Co., Ltd. (주식회사 예진 · ZeliAI)**.*
 
 ---
 
@@ -14,7 +14,7 @@
 
 클라우드 SaaS 환경이 보편화되고 **브라우저 확장 프로그램 · 서드파티 분석 스크립트 · 출처 제한형 AI 브라우저 에이전트**가 일상적으로 동작하는 시대가 되면서, 민감한 입력 폼(관리자 포인트/권한 조정, API 키 등록, 결제·구독 변경, 계정 탈퇴, 중요 티켓 제출)을 메인 앱 DOM과 그대로 섞어 두는 구조는 점점 더 큰 위험에 노출되고 있습니다.
 
-이 저장소는 특정 기업의 내부 코드나 비공개 인프라를 포함하지 않고, **모든 SaaS 서비스 운영자 · 보안 엔지니어 · CISO가 자기 서비스에 바로 적용할 수 있도록 완전히 일반화(Generalized)한 보안 설계 패턴, Nginx 헤더 템플릿, 1회용 프레임 토큰 레퍼런스 코드, 그리고 국내외 보안 기관(KISA 등) 리소스 목록**을 무료 오픈소스(MIT)로 제공합니다.
+이 저장소는 특정 기업의 내부 코드나 비공개 인프라를 포함하지 않고, **전담 보안·법무팀이 없는 중소기업(SME)을 포함한 모든 SaaS 서비스 운영자 · 보안 엔지니어 · CISO가 자기 서비스와 보안 정책에 바로 적용할 수 있도록 완전히 일반화(Generalized)한 보안 설계 패턴, Nginx/Caddy 헤더 템플릿, 1회용 프레임 토큰 레퍼런스 코드, AI 바이브 코딩(Vibe Coding) FE 보안 정책·마스터 프롬프트, 그리고 국내외 보안 기관(KISA 등) 리소스 목록**을 무료 오픈소스(MIT)로 제공합니다.
 
 🤝 **함께 만들어 가는 SaaS 보안 오픈소스**: 다른 프레임워크 어댑터(Next.js, Vue, FastAPI, Spring Boot, Cloudflare Workers 등), 실무 보안 헤더 프리셋, 국내외 CISO 참고 기관/가이드 제안을 **Pull Request 및 Issue로 적극 환영합니다!**
 
@@ -57,6 +57,29 @@ CISO와 보안 담당자가 과장 없이 도입 범위를 결정할 수 있도�
 | 장악된 부모 페이지의 위장 폼 바꿔치기 · 전체 권한 브라우저 자동화(Playwright/CDP) · 전체 사이트 권한 확장 프로그램 · OS 레벨 매크로 / Vision 좌표 클릭 봇 | ⚠️ **단독 차단 불가** | 부모 페이지 **CSP/SRI**, **Passkey(FIDO2) Step-Up 재인증**, 레이트 리밋, 행동/봇 검증, 감사 로그 |
 
 > 상세 설계 및 구현 주의사항(비밀번호 관리자 자동완성 호환성 등)은 [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md)와 [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md)를 참고하세요.
+
+---
+
+## 중소기업(SME)을 위한 FE 바이브 코딩 보안 정책 & 마스터 프롬프트
+
+AI 코딩 도구(Cursor · Antigravity · Claude Code · Copilot 등)를 활용한 **바이브 코딩(Vibe Coding)** 이 보편화되면서, 전담 보안팀이 없는 중소기업·스타트업에서도 사내 개발보안지침과 AI 코딩 규칙을 즉시 수립할 수 있도록 **법적 조항 형식의 FE 마스터 프롬프트 · PR 체크리스트 · 대한민국 법령 검토 가이드**를 함께 제공합니다.
+
+### 3대 핵심 거버넌스 원칙
+1. **기본 보안 기준선 의무 적용**: 모든 FE 개발 마스터 프롬프트([`templates/vibe-coding/FE_MASTER_PROMPT.md`](templates/vibe-coding/FE_MASTER_PROMPT.md))는 이 저장소의 FE·브라우저 경계 보안 통제(교차 출처 격리 프레임, 최소 권한 `sandbox`, 1회용 프레임 토큰 & CSPRNG `nonce`, 엄격 `postMessage`, `domSanitize` Prototype Pollution/`safeHref`/JSON-LD 이스케이프, CSP3·SRI·Fetch Metadata·PII 무유출)를 기본값으로 적용합니다.
+2. **추가 보안 처리의 상류 PR 기여 의무**: FE 개발 중 이 저장소에 없는 신규 보안 처리를 구현한 경우, 사내 기밀·영업비밀·개인정보를 완전히 제거·일반화(`Zero Internal Data Policy`)하고 소속 조직의 오픈소스 반출 승인을 거쳐 이 저장소에 Pull Request로 기여합니다.
+3. **바이브 코딩 보안 미적용·임의 프롬프트 사용 시 커밋 실행자('사람') 책임 귀속**: AI는 법적 권리·의무의 주체가 아니므로, 이 저장소의 바이브 코딩 보안 사안을 적용하지 않거나 임의의 프롬프트로 보안 통제를 누락·우회하여 코드를 반영한 경우 발생하는 보안 책임은 **해당 `commit`을 실행한 사용자 또는 바이브 코딩 산출물을 최종 `commit`한 자연인('사람')**에게 귀속됩니다.
+
+### 5분 도입 (대상 FE 저장소에 바로 복사)
+```bash
+# 1) AI 코딩 도구 Rules에 법적 조항형 FE 마스터 프롬프트 배치 (AGENTS.md / .cursor/rules / Copilot 등)
+cp templates/vibe-coding/FE_MASTER_PROMPT.md <your-fe-repo>/AGENTS.md
+
+# 2) GitHub PR 템플릿에 보안 점검 및 커밋 실행자('사람') 책임 확인 체크박스 배치
+mkdir -p <your-fe-repo>/.github
+cp templates/vibe-coding/PULL_REQUEST_TEMPLATE.md <your-fe-repo>/.github/pull_request_template.md
+```
+
+> 📖 **전체 정책 가이드 & 법적 검토 보기**: [docs/FE_VIBE_CODING_SECURITY_POLICY.md](docs/FE_VIBE_CODING_SECURITY_POLICY.md) (개인정보 보호법·민법 제756조·근로기준법 제20조/제94조·저작권법 제9조·부정경쟁방지법 검토, **임직원 개발보안지침/서약서 및 외주 계약 특약 편입용 표준 조항 초안** 포함) · 5분 적용 키트: [templates/vibe-coding/](templates/vibe-coding/README.md)
 
 ---
 
@@ -149,7 +172,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 
 이 프로젝트는 **국내외 SaaS 운영자, 개발자, 보안 담당자, CISO가 함께 안전한 웹 표준을 공유하는 열린 공간**을 지향합니다.
 
-- 💡 **새로운 방어 기법/어댑터 PR**: Next.js Middleware, Cloudflare Workers, FastAPI, Spring Security, Vue/Svelte 예제를 추가해 주세요.
+- 💡 **새로운 방어 기법/어댑터 PR**: Next.js Middleware, Cloudflare Workers, FastAPI, Spring Security, Vue/Svelte 예제와 FE 개발·바이브 코딩 과정에서 도출된 추가 보안 처리 패턴(비식별·일반화 필수)을 PR로 공유해 주세요. ([FE 바이브 코딩 보안 정책](docs/FE_VIBE_CODING_SECURITY_POLICY.md))
 - 📋 **CISO 리소스·체크리스트 보강**: 실무에 도움이 되는 공식 보안 가이드, 인증 대응 팁, 오탐/우회 주의사항을 공유해 주세요.
 - 🐛 **보안 설계 리뷰**: 위협 모델의 빈틈이나 헤더 개선 아이디어는 [Issue](https://github.com/hajunho/saas-isolated-frame-security/issues) 또는 [SECURITY.md](SECURITY.md)로 알려 주세요.
 
