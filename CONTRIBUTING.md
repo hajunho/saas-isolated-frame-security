@@ -10,6 +10,7 @@
 
 1. **프레임워크 / 인프라 어댑터 추가 (`reference/`, `templates/`)**
    - Next.js / Nuxt / Vue / Svelte / Angular용 `<IsolatedSecureFrame />` 래퍼
+   - FE 개발·바이브 코딩 과정에서 도출된 추가 보안 처리 패턴의 일반화 PR ([FE 바이브 코딩 보안 정책 가이드](docs/FE_VIBE_CODING_SECURITY_POLICY.md))
    - FastAPI / Django / Spring Boot / Go / Rust용 1회용 스코프 프레임 토큰 + Redis anti-replay 예제
    - Cloudflare Workers / AWS CloudFront Functions / Caddy / Envoy용 보안 헤더 템플릿
 2. **위협 모델 & 방어 기법 고도화 (`docs/`)**

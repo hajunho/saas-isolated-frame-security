@@ -92,6 +92,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
 | [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`, IPv4·IPv6)** |
 | [templates/container-hardening/](templates/container-hardening/README.md) | **CIS Docker Benchmark v1.8.0 컨테이너 하드닝 템플릿 (비루트 멀티스테이지 Dockerfile + `read_only` + `noexec` tmpfs + `cap_drop ALL` + CI 자동 감사기)** |
+| [templates/vibe-coding/](templates/vibe-coding/README.md) | **중소기업(SME) FE 바이브 코딩 5분 적용 키트 (법적 조항형 `FE_MASTER_PROMPT.md` + 커밋 실행자('사람') 책임 확인 `PULL_REQUEST_TEMPLATE.md`)** |
 | [reference/backend-node/securityGateway.js](reference/backend-node/securityGateway.js) | **Node.js 무의존성 7계층 보안 게이트웨이 & HTTP/Express 미들웨어 (Python `security_gateway.py` 1:1 패리티: Host/XFH/RFC 7239 `Forwarded` 421, 오버라이드 400, CL.TE 밀수, 다중 경로 탐색, IPv6 NAT64/IMDS SSRF, `Sec-CH-UA` 정합성, CSP3, `__Host-` 쿠키, `JsonDepthTracker`)** |
 | [reference/backend-node/standardWebhook.js](reference/backend-node/standardWebhook.js) | **Node.js 무의존성 Standard Webhooks v1 HMAC-SHA256 서명·검증기 (키 순환, ±300초 타임스탬프, Nonce 재전송 차단)** |
 | [reference/backend-node/frameToken.js](reference/backend-node/frameToken.js) | Node.js 무의존성 1회용 스코프 프레임 토큰 발급·검증·재사용 차단 모듈 |
@@ -112,6 +113,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | [docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json) | **기계 판독형 오픈 SaaS 7계층 보안 통제 택소노미 JSON (43개 통제 · OWASP Top 10:2025 · CWE · ASVS v5.0 · KISA ISMS-P · ISO 27001:2022 · NIST CSF 2.0 매핑, MIT)** |
 | [docs/FETCH_METADATA_ISOLATION.md](docs/FETCH_METADATA_ISOLATION.md) | **Fetch Metadata로 격리 프레임 굳히기 — 정책 4종, Chromium·Firefox·WebKit 실측 헤더 값, 도입 순서(PG·OAuth 콜백 예외), 정직한 한계** |
 | [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS v5.0 · NIST CSF 2.0 매핑 CISO 도입 체크리스트 |
+| [docs/FE_VIBE_CODING_SECURITY_POLICY.md](docs/FE_VIBE_CODING_SECURITY_POLICY.md) | **중소기업(SME) FE 개발 보안 정책 · 바이브 코딩 마스터 프롬프트 · 대한민국 법령 검토(개인정보 보호법·민법·근로기준법) & 사내 규정/외주 특약 초안** |
 | [docs/CISO_RESOURCES.md](docs/CISO_RESOURCES.md) | **국내(KISA·CISO협의회·PIPC·FSI 등) 및 글로벌 CISO 보안 기관·가이드 총정리** |
 
 ---
