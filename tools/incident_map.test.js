@@ -1,0 +1,417 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { findProblems, renderMap, renderLists, main, DATA, MAP_DOC } = require('./incident_map');
+const world = require('./incident_world');
+const decisions = require('./incident_decisions');
+
+/** A small valid example. Every test changes one thing in it. */
+function example() {
+  return {
+    title_ko: '제목', as_of: '2027-01-02', written_by: '작성자',
+    basis: { official: '당국이 밝힘', company: '회사가 밝힘', reported: '보도', claimed: '주장', unknown: '모름' },
+    types: { incident: '사고', claim: '주장만 있음' }, sectors: { shop: '쇼핑몰', school: '학교' },
+    status: { 있음: '있다', 일부: '모자란다', 없음: '없다', 모름: '모른다' },
+    start_here: [{ do_ko: '확인한다', how_ko: '이렇게 한다.', problems: ['P01'] }],
+    problems: [
+      { id: 'P01', name_ko: '조회 기능', what_ko: '설명.', steps_ko: ['먼저 한다.'], status: '있음',
+        controls: [{ path: 'src/gate.js', symbol: 'createGate', does_ko: '주인을 확인한다' }], gap_ko: '모자란 점.', unknown_ko: '' },
+      { id: 'P99', name_ko: '원인 모름', what_ko: '설명.', steps_ko: ['고친다.'], status: '모름', controls: [], gap_ko: '모름.', unknown_ko: '무엇으로 막을지.' },
+    ],
+    incidents: [{
+      id: 'shop-2026-order', type: 'incident', name_ko: '가게 주문 노출', org_ko: '가게', sector: 'shop', occurred: '2026-04', disclosed: '2026-05-01',
+      summary_ko: '주문이 보였다.', scale_ko: '10명.', causes: [{ cause_ko: '주인 확인 누락', basis: 'official' }], problems: ['P01'],
+      outcome_ko: '과태료.', lesson_ko: '확인한다.', unknowns_ko: [],
+      sources: [{ publisher: '신문', url: 'https://news.example.com/1', date: '2026-05-01', kind: 'news' }],
+    }],
+    rules: { statistics: [], laws: [], support: [] },
+    coverage: { period_ko: '2026년.', searched_at: '2027-01-02', limits_ko: ['일부만 봤다.'], next_ko: [], searches: [{ topic: 'a', queries: ['b', 'c'] }] },
+  };
+}
+
+/** A small valid example of the overseas data. */
+function abroadExample() {
+  return {
+    title_ko: '해외 사고', as_of: '2027-01-02', written_by: '작성자', reading_ko: ['읽는 법.'], findings: [{ what_ko: '확인이 먼저다.', why_ko: '주문이 보였다.', problems: ['P01'], incidents: ['shop-2026-jp'] }],
+    countries: { JP: '일본', US: '미국' }, languages: { ja: '일본어', en: '영어' }, types: { incident: '사고', enforcement: '당국의 처분' },
+    pages: [{ key: 'japan', file: 'docs/world/JAPAN.md', title_ko: '일본', intro_ko: '소개.' }, { key: 'us', file: 'docs/world/US.md', title_ko: '미국', intro_ko: '소개.' }],
+    incidents: [{
+      id: 'shop-2026-jp', page: 'japan', country: 'JP', lang: 'ja', type: 'incident', sector: 'shop', name_orig: '店舗の情報漏えい', name_ko: '가게 정보 유출', org_orig: '店舗', org_ko: '가게',
+      occurred: '2026-04', disclosed: '2026-05-01', summary_orig: '注文が見えた。', summary_ko: '주문이 보였다.', scale_orig: '10人。', scale_ko: '10명.',
+      causes: [{ cause_orig: '確認の漏れ。', cause_ko: '확인 누락.', basis: 'company' }], response_orig: '店舗は謝罪した。', response_ko: '가게는 사과했다.',
+      quotes: [{ text_orig: 'Report it.', text_ko: '신고하라.', lang: 'en', publisher: 'CISA', source_url: 'https://www.example.gov/1', free_text_reason: '미국 정부 저작물' }],
+      problems: ['P01'], unknowns_ko: [], lesson_ko: '확인한다.', sources: [{ publisher: '新聞', url: 'https://news.example.jp/1', date: '2026-05-01', lang: 'ja', kind: 'news', opened: true }, { publisher: '店舗', url: 'https://shop.example.jp/1', kind: 'company', opened: false }],
+    }],
+    rules: [{ id: 'jp-report', country: 'JP', lang: 'ja', law_orig: '個人情報保護法', law_ko: '개인정보보호법', article: '第26条', text_orig: '報告しなければならない。', text_ko: '보고해야 한다.',
+      verbatim: true, free_text_reason: '법 조문', deadline_ko: '3~5일', who_ko: '일본 고객이 있는 회사', authority_orig: '委員会', authority_ko: '위원회', source_url: 'https://law.example.jp/1' }],
+    rules_overview: [{ country: 'JP', applies_ko: '일본 고객이 있으면.', authority_deadline_ko: '3~5일', people_deadline_ko: '빨리', first_step_ko: '위원회에 보고한다.', authority_ko: '위원회', report_url: 'https://report.example.jp/', rule_ids: ['jp-report'] }],
+    statistics: [{ country: 'JP', lang: 'ja', name_orig: '件数', name_ko: '건수', what_orig: '十件。', what_ko: '열 건.', period: '2025년', publisher: '警察庁', url: 'https://police.example.jp/1' }],
+    coverage: { limits_ko: ['일부만 봤다.'], searches: [{ topic: 'a', queries: ['b'] }] },
+  };
+}
+
+/** A small valid example of the official decisions. */
+function officialExample() {
+  return {
+    title_ko: '결정 목록', as_of: '2027-01-02', written_by: '작성자', reading_ko: ['읽는 법.'], learned_ko: ['늦게 알린 곳이 많다.'], limits_ko: ['일부만 봤다.'],
+    decisions: [
+      { no: '제2026-001-002호', decided: '2026-06-10', org_ko: '가게', business_ko: '쇼핑몰', sector: 'shop', occurred: '2026-04', people_ko: '10명', what_ko: '주인을 확인하지 않았다.',
+        problems: ['P01'], sanction_ko: '과태료 300만 원', url: 'https://www.example.go.kr/view.do?id=2026-0002', incident: 'shop-2026-order' },
+      { no: '제2026-003-004호', decided: '2026-07-10', org_ko: null, business_ko: '학원', sector: 'school', occurred: '결정문에 가려져 있음', people_ko: '약 20명', what_ko: '원인은 밝혀지지 않았다.',
+        problems: ['P99', 'P01'], sanction_ko: '과태료 100만 원', url: 'https://www.example.go.kr/view.do?id=2026-0004' },
+    ],
+  };
+}
+
+const listOf = (data) => renderLists(data)[0][1];
+const mapOf = (data = example(), abroad = abroadExample(), official = officialExample()) => renderMap(data, abroad, official);
+
+function project(data = example(), abroad = abroadExample(), official = officialExample()) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'incident-map-'));
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.mkdirSync(path.join(root, 'docs'));
+  fs.writeFileSync(path.join(root, 'src/gate.js'), 'function createGate() {}\n');
+  fs.writeFileSync(path.join(root, DATA), JSON.stringify(data));
+  fs.writeFileSync(path.join(root, world.DATA), JSON.stringify(abroad));
+  fs.writeFileSync(path.join(root, decisions.DATA), JSON.stringify(official));
+  return root;
+}
+
+const root = project();
+test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+function problemsAfter(change) {
+  const data = example();
+  change(data);
+  return findProblems(data, root).join('\n');
+}
+
+test('accepts the valid example', () => {
+  assert.equal(problemsAfter(() => {}), '');
+});
+
+test('a countermeasure must still be where the document says it is', () => {
+  const control = (data) => data.problems[0].controls[0];
+  assert.match(problemsAfter((data) => { control(data).path = 'src/gone.js'; }), /does not exist/);
+  assert.match(problemsAfter((data) => { control(data).path = 'src'; }), /does not exist/);
+  assert.match(problemsAfter((data) => { control(data).symbol = 'createOldGate'; }), /no longer in src\/gate\.js/);
+  assert.match(problemsAfter((data) => { control(data).path = '../outside.js'; }), /inside this repository/);
+});
+
+test('a renamed function is noticed, also when the old name is part of the new one or left in a comment', () => {
+  const after = (code, symbol = 'createGate', name = 'gate.js') => {
+    fs.writeFileSync(path.join(root, 'src', name), code);
+    return problemsAfter((data) => Object.assign(data.problems[0].controls[0], { path: `src/${name}`, symbol }));
+  };
+  assert.match(after('function createGateV2() {}\n'), /no longer in/);
+  assert.match(after('// createGate was here\nfunction openGate() {}\n'), /no longer in/);
+  assert.equal(after('async function createGate() {}\n'), '');
+  assert.match(after('def scan_all():\n', 'def scan', 'scan.py'), /no longer in/);
+  assert.equal(after('def scan(text):\n', 'def scan', 'scan.py'), '');
+  assert.equal(after('see https://app.example.com\n', 'https://', 'list.txt'), '');
+  fs.writeFileSync(path.join(root, 'src/gate.js'), 'function createGate() {}\n');
+  assert.match(problemsAfter((data) => { data.problems[0].controls[0].path = 'src/Gate.js'; }), /does not exist/); // GitHub sees the difference
+});
+
+test('a status must fit what is really there', () => {
+  assert.match(problemsAfter((data) => { data.problems[0].controls = []; }), /does not fit its controls/);
+  assert.match(problemsAfter((data) => { data.problems[0].status = '없음'; }), /does not fit its controls/);
+  assert.match(problemsAfter((data) => { data.problems[0].status = '완벽'; }), /there is no status/);
+  assert.match(problemsAfter((data) => { data.problems[1].unknown_ko = ''; }), /say what is not known/);
+});
+
+test('what the law demands needs a text and a link to the law', () => {
+  const law = { where_ko: '어느 법 제1조', what_ko: '지워야 한다.', url: 'https://law.example.com/1' };
+  const withLaw = (values) => (data) => { data.problems[0].law = [{ ...law, ...values }]; };
+  assert.equal(problemsAfter(withLaw({})), '');
+  assert.match(problemsAfter(withLaw({ what_ko: '' })), /"what_ko" is empty/);
+  assert.match(problemsAfter(withLaw({ url: 'law.example.com' })), /plain https/);
+  const data = example();
+  assert.doesNotMatch(mapOf(data), /법이 이미 요구하는 것/);
+  withLaw({})(data);
+  assert.match(mapOf(data), /\*\*법이 이미 요구하는 것\*\*\n\n- \[어느 법 제1조\]\(https:\/\/law\.example\.com\/1\): 지워야 한다\./);
+});
+
+test('an incident needs a source, a problem type and an honest cause', () => {
+  const set = (values) => (data) => Object.assign(data.incidents[0], values);
+  assert.match(problemsAfter(set({ sources: [] })), /needs a source/);
+  assert.match(problemsAfter(set({ sources: [{ publisher: '신문', url: 'http://news.example.com/1', kind: 'news' }] })), /plain https/);
+  assert.match(problemsAfter(set({ sources: [{ publisher: '신문', url: 'https://a.example.com/1)', kind: 'news' }] })), /plain https/);
+  assert.match(problemsAfter(set({ problems: [] })), /at least one problem id/);
+  assert.match(problemsAfter(set({ problems: ['P77'] })), /no problem "P77"/);
+  assert.match(problemsAfter(set({ problems: ['P01', 'P01'] })), /twice/);
+  assert.match(problemsAfter(set({ causes: [{ cause_ko: '공격자 주장', basis: 'claimed' }] })), /add P99/);
+  assert.match(problemsAfter(set({ causes: [{ cause_ko: '주인 확인 누락', basis: 'sure' }] })), /no basis "sure"/);
+  assert.match(problemsAfter(set({ occurred: '2026-04 or earlier' })), /"occurred" must be dates/);
+  assert.match(problemsAfter(set({ disclosed: '2026-02-30' })), /disclosed/);
+  assert.match(problemsAfter(set({ disclosed: '2027-02' })), /later than "as_of"/);
+  assert.match(problemsAfter(set({ summary_ko: ' ' })), /summary_ko/);
+  assert.match(problemsAfter(set({ lesson_ko: 'TODO 나중에' })), /lesson_ko/);
+  assert.match(problemsAfter(set({ summary_ko: '자료는 https://leak.example/1 에 있다.' })), /belongs into "sources"/);
+  assert.match(problemsAfter(set({ id: undefined })), /an id has small letters/);
+  assert.match(problemsAfter(set({ occurred: '2026-06-01' })), /before it happened/);
+  assert.equal(problemsAfter(set({ occurred: '2026-05-01', disclosed: '2026-05' })), '');
+  const source = example().incidents[0].sources[0];
+  assert.match(problemsAfter(set({ sources: [{ ...source, date: '2027-05-01' }] })), /later than "as_of"/);
+  assert.match(problemsAfter(set({ sources: [{ ...source, url: `${source.url}?utm_source=mail` }] })), /plain https/);
+  assert.match(problemsAfter(set({ sources: { url: source.url } })), /needs a source/);
+  assert.match(problemsAfter(set({ unknown_ko: ['때'] })), /no field "unknown_ko"/);
+  assert.match(problemsAfter((data) => { data.incidents.push({ ...example().incidents[0], id: 'shop-again' }); }), /"가게 주문 노출" is there twice/);
+  assert.match(problemsAfter((data) => { delete data.problems[0].controls; }), /does not fit its controls/);
+  assert.match(problemsAfter((data) => { data.as_of = '2027-01'; }), /must be a date/);
+  assert.match(problemsAfter((data) => { data.as_of = '2999-01-02'; }), /in the future/);
+  assert.match(problemsAfter((data) => { data.coverage.next_ko = [{ what_ko: '목록', url: 'example.com' }]; }), /coverage\.next_ko/);
+  assert.match(problemsAfter((data) => data.incidents.push(example().incidents[0])), /"shop-2026-order" is there twice/);
+});
+
+test('the documents link the incident, the problem and the code to each other', () => {
+  const map = mapOf();
+  assert.match(map, /\[`gate\.js`\]\(\.\.\/src\/gate\.js\) `createGate`/);
+  assert.match(map, /\(korea\/2026\.md#shop-2026-order\)/);
+  assert.match(map, /\| \[P01\]\(#p01\) 조회 기능 \| 1 \| 1 \| 2 \| 있음 \|/);
+  assert.match(map, /2026-05-01 \[가게 정보 유출\]\(world\/JAPAN\.md#shop-2026-jp\) \(일본\)/);
+  assert.match(map, /Opus 5\.6도 모르는 것:\*\* 무엇으로 막을지/);
+  assert.match(map, /검색어 2개/);
+  const list = listOf(example());
+  assert.match(list, /<a id="shop-2026-order"><\/a>/);
+  assert.match(list, /\(\.\.\/KOREA_INCIDENTS_2025_2026\.md#p01\)/);
+  assert.match(list, /\[당국\] 주인 확인 누락/);
+  assert.match(list, /\[신문 2026-05-01\]\(https:\/\/news\.example\.com\/1\)/);
+});
+
+test('the kind of business is known, and its table shows the most frequent problems of both lists', () => {
+  assert.match(problemsAfter((data) => { data.incidents[0].sector = 'Shop'; }), /no kind of business "Shop"/);
+  assert.match(problemsAfter((data) => { delete data.incidents[0].sector; }), /no kind of business/);
+  const data = example();
+  const abroad = abroadExample();
+  for (const id of ['P02', 'P03', 'P04']) data.problems.push({ ...data.problems[0], id, name_ko: `문제 ${id}` });
+  data.incidents[0].problems = ['P03', 'P04', 'P99'];
+  abroad.incidents[0].problems = ['P02', 'P04'];
+  const map = mapOf(data, abroad);
+  assert.match(map, /\| 쇼핑몰 \| 1 \| 1 \| \[P04\]\(#p04\) 문제 P04 2건, \[P02\]\(#p02\) 문제 P02 1건, \[P03\]\(#p03\) 문제 P03 1건 \|/);
+  assert.match(map, /\| 학교 \| 0 \| 0 \| {2}\|/);
+  assert.match(listOf(data), /- \*\*대상\*\*: 가게\n- \*\*업종\*\*: 쇼핑몰\n/);
+  assert.match(new Map(world.render(abroad, data)).get('docs/world/JAPAN.md'), /- \*\*업종\*\*: 쇼핑몰\n/);
+});
+
+test('text from the data cannot start HTML or break a table', () => {
+  const data = example();
+  data.incidents[0].summary_ko = '<script>alert(1)</script> | 둘~셋';
+  const list = listOf(data);
+  assert.ok(!list.includes('<script>'));
+  assert.ok(list.includes('&lt;script>alert(1)&lt;/script> \\| 둘\\~셋'));
+  data.problems[0].what_ko = '<b>1~8월</b> `a~<b>` [밖](b.md)';
+  assert.ok(mapOf(data).includes('&lt;b>1\\~8월&lt;/b> `a~<b>` [밖](b.md)'));
+});
+
+test('a damaged data file is named, a page that nobody writes any more is found', (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'log', () => {});
+  const place = project();
+  t.after(() => fs.rmSync(place, { recursive: true, force: true }));
+  const good = JSON.stringify(example());
+  const after = (text) => {
+    fs.writeFileSync(path.join(place, DATA), text);
+    return main(['--write'], place) ? errors.mock.calls.at(-1).arguments[0] : 'fine';
+  };
+  assert.equal(after(good), 'fine');
+  assert.equal(after(`\ufeff${good}`), 'fine');
+  assert.match(after(good.replace('}', ',}')), /KOREA.*is not valid JSON/);
+  assert.match(after(good.replace('"as_of":', '"as_of":"2026-01-01","as_of":')), /KOREA.*a key is there twice/);
+  for (const old of ['docs/world/OLD.md', 'docs/korea/2019.md']) {
+    fs.writeFileSync(path.join(place, old), '# old\n');
+    assert.match(after(good), new RegExp(`${old} is not written by this tool`));
+    fs.rmSync(path.join(place, old));
+  }
+});
+
+test('the incidents in Korea stand on one page per year, and a page that is too long to review is refused', (t) => {
+  const data = example();
+  for (const [id, disclosed] of [['shop-2027', '2027-01-01'], ['shop-2025', '2025-12'], ['shop-2023', '2023-11-30']]) {
+    data.incidents.push({ ...data.incidents[0], id, name_ko: id, occurred: 'unknown', disclosed });
+  }
+  const pages = new Map(renderLists(data));
+  assert.deepEqual([...pages.keys()], ['docs/korea/2027.md', 'docs/korea/2026.md', 'docs/korea/2025.md']);
+  assert.match(pages.get('docs/korea/2027.md'), /# 한국 사고 목록: 2027년에 알려진 1건\n[\s\S]* 다른 해: \[2026년\]\(2026\.md\), \[2025년까지\]\(2025\.md\)\n/);
+  assert.match(pages.get('docs/korea/2025.md'), /# 한국 사고 목록: 2025년까지 알려진 2건\n[\s\S]*id="shop-2025"[\s\S]*id="shop-2023"/);
+  assert.match(mapOf(data), /\[2027년에 알려진 1건\]\(korea\/2027\.md\), \[2026년에 알려진 1건\]\(korea\/2026\.md\), \[2025년까지 알려진 2건\]\(korea\/2025\.md\)\n/);
+  assert.match(mapOf(data), /2023-11-30 \[shop-2023\]\(korea\/2025\.md#shop-2023\)/);
+
+  t.mock.method(console, 'log', () => {});
+  const errors = t.mock.method(console, 'error', () => {});
+  data.incidents[0].summary_ko = '가'.repeat(170_000); // 3 bytes each
+  const place = project(data);
+  t.after(() => fs.rmSync(place, { recursive: true, force: true }));
+  assert.equal(main(['--write'], place), 1);
+  assert.match(errors.mock.calls[0].arguments[0], /docs\/korea\/2026\.md has 51\d{4} bytes/);
+  assert.equal(errors.mock.callCount(), 1);
+});
+
+test('--check fails until --write has been run, and ignores Windows line ends', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const errors = t.mock.method(console, 'error', () => {});
+  const place = project();
+  t.after(() => fs.rmSync(place, { recursive: true, force: true }));
+  assert.equal(main([], place), 2);
+  assert.equal(main(['--check'], place), 1);
+  assert.match(errors.mock.calls.at(-1).arguments[0], /out of date/);
+  assert.equal(main(['--write'], place), 0);
+  assert.equal(main(['--check'], place), 0);
+  for (const file of [MAP_DOC, 'docs/korea/2026.md', decisions.DOC, world.DOC, world.RULES_DOC, 'docs/world/JAPAN.md']) {
+    const target = path.join(place, file);
+    fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replace(/\n/g, '\r\n'));
+  }
+  assert.equal(main(['--check'], place), 0);
+  for (const file of [MAP_DOC, 'docs/world/JAPAN.md']) {
+    fs.appendFileSync(path.join(place, file), '직접 고침\n');
+    assert.equal(main(['--check'], place), 1);
+    assert.equal(main(['--write'], place), 0);
+  }
+});
+
+test('wrong data writes nothing', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const data = example();
+  data.incidents[0].sources = [];
+  const place = project(data);
+  t.after(() => fs.rmSync(place, { recursive: true, force: true }));
+  assert.equal(main(['--write'], place), 1);
+  assert.ok(!fs.existsSync(path.join(place, MAP_DOC)));
+  const abroad = abroadExample();
+  abroad.incidents[0].summary_ko = '';
+  const other = project(example(), abroad);
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  assert.equal(main(['--write'], other), 1);
+  assert.ok(!fs.existsSync(path.join(other, MAP_DOC)));
+  const official = officialExample();
+  official.decisions[0].url = '';
+  const third = project(example(), abroadExample(), official);
+  t.after(() => fs.rmSync(third, { recursive: true, force: true }));
+  assert.equal(main(['--write'], third), 1);
+  assert.ok(!fs.existsSync(path.join(third, MAP_DOC)));
+});
+
+test('official decisions: every field is checked, and an incident must be in the long list', () => {
+  const after = (values) => {
+    const official = officialExample();
+    Object.assign(official.decisions[0], values);
+    return decisions.findProblems(official, example()).join('\n');
+  };
+  assert.equal(after({}), '');
+  assert.equal(after({ org_ko: null, incident: undefined }), '');
+  assert.match(after({ no: '제2026-003-004호' }), /twice/);
+  assert.match(after({ no: '2026-1-2' }), /a number looks like/);
+  assert.match(after({ org_ko: '' }), /"org_ko" must be a name/);
+  assert.match(after({ people_ko: '' }), /"people_ko" is empty/);
+  assert.match(after({ decided: '2026-06' }), /"decided" must be/);
+  assert.match(after({ decided: '2027-06-01' }), /later than "as_of"/);
+  assert.match(after({ what_ko: '가'.repeat(201) }), /more than 200 characters/);
+  assert.match(after({ sector: 'moon' }), /no kind of business "moon"/);
+  assert.match(after({ url: 'http://www.example.go.kr' }), /plain https/);
+  assert.match(after({ problems: [] }), /at least one problem id/);
+  assert.match(after({ problems: ['P55'] }), /no problem "P55"/);
+  assert.match(after({ incident: 'gone' }), /no incident "gone"/);
+  assert.match(after({ note_ko: '주의' }), /no field "note_ko"/);
+  const official = officialExample();
+  official.limits_ko = [''];
+  official.as_of = '2999-01-02';
+  assert.match(decisions.findProblems(official, example()).join('\n'), /in the future[\s\S]*an empty text/);
+  const silent = officialExample();
+  silent.learned_ko = [' '];
+  assert.match(decisions.findProblems(silent, example()).join('\n'), /an empty text/);
+});
+
+test('official decisions: each stands once, under its first problem, and the map leads there', () => {
+  const page = decisions.render(officialExample(), example());
+  assert.match(page, /결정 2건을 한 줄씩 적었습니다\. 결정한 날은 2026-06-10부터 2026-07-10까지입니다\./);
+  assert.match(page, /\| \[P01\]\(KOREA_INCIDENTS_2025_2026\.md#p01\) 조회 기능 \| 2 \| 있음 \|\n\| \[P99\]/);
+  assert.match(page, /### <a id="p01"><\/a>P01 조회 기능: 1건\n/);
+  assert.match(page, /\n\| 2026-06-10<br>\[제2026-001-002호\]\(https:\/\/www\.example\.go\.kr\/view\.do\?id=2026-0002\) \| \[가게\]\(korea\/2026\.md#shop-2026-order\)<br>\(쇼핑몰\) \| 주인을 확인하지 않았다\. \| 2026-04<br>10명 \| 과태료 300만 원 \|\n/);
+  assert.match(page, /\| 개인사업자<br>\(학원\) \| 원인은 밝혀지지 않았다\.<br>함께 볼 것: \[P01\]/);
+  assert.match(mapOf(), /한국 1건, 해외 1건<\/summary>\n\n- \[개인정보보호위원회 결정 2건\]\(KOREA_DECISIONS_2025_2026\.md#p01\)\n- 2026-05-01/);
+  const official = officialExample();
+  official.decisions.shift(); // now P01 is only the second problem of a decision: no heading to jump to
+  assert.match(mapOf(example(), abroadExample(), official), /\[개인정보보호위원회 결정 1건\]\(KOREA_DECISIONS_2025_2026\.md\)\n/);
+  official.decisions[0].problems = ['P99'];
+  assert.match(mapOf(example(), abroadExample(), official), /한국 1건, 해외 1건<\/summary>\n\n- 2026-05-01/);
+});
+
+function abroadAfter(change) {
+  const data = abroadExample();
+  change(data);
+  return world.findProblems(data, example()).join('\n');
+}
+
+test('overseas data: every text in two languages, each in the right one', () => {
+  assert.equal(abroadAfter(() => {}), '');
+  const set = (values) => (data) => Object.assign(data.incidents[0], values);
+  assert.match(abroadAfter(set({ summary_orig: '' })), /"summary_orig" is empty/);
+  assert.match(abroadAfter(set({ summary_orig: '주문이 보였다.' })), /"summary_orig" must be in the language/);
+  assert.match(abroadAfter(set({ response_ko: '店舗は謝罪した。' })), /"response_ko" must be Korean/);
+  assert.match(abroadAfter(set({ summary_ko: '첫 줄.\n둘째 줄.' })), /line break/);
+  assert.match(abroadAfter(set({ causes: [{ cause_ko: '확인 누락.', basis: 'company' }] })), /a cause is empty/);
+  assert.match(abroadAfter(set({ country: 'XX' })), /name the country "XX"/);
+  assert.match(abroadAfter(set({ sector: 'software' })), /no kind of business "software"/);
+  assert.match(abroadAfter(set({ lang: 'fr' })), /name the language "fr"/);
+  assert.match(abroadAfter(set({ page: 'mars' })), /no page "mars"/);
+  assert.match(abroadAfter(set({ problems: ['P55'] })), /no problem "P55"/);
+  assert.match(abroadAfter(set({ sources: [] })), /needs a source/);
+  assert.match(abroadAfter(set({ summary_orig: 'The order was visible.' })), /"summary_orig" is not written in the language "ja"/);
+  assert.match(abroadAfter(set({ quote: [] })), /no field "quote"/);
+  assert.match(abroadAfter((data) => {
+    data.pages.push({ ...data.pages[0], key: 'europe', file: 'docs/world/EUROPE.md' });
+    data.incidents.push({ ...data.incidents[0], id: 'shop-two', name_ko: '둘째 가게', page: 'europe' });
+  }), /shop-two: other incidents of JP are on the page "japan"/);
+  const unread = { publisher: '新聞', url: 'https://news.example.jp/1', kind: 'news' };
+  assert.match(abroadAfter(set({ sources: [unread] })), /"opened"/);
+  assert.match(abroadAfter(set({ sources: [{ ...unread, opened: false }] })), /somebody has read/);
+  assert.match(abroadAfter(set({ id: 'shop-2026-order' })), /twice/); // the id of an incident in Korea
+});
+
+test('overseas data: a copied text says why it may be copied, and stays short', () => {
+  const quote = (values) => (data) => Object.assign(data.incidents[0].quotes[0], values);
+  assert.match(abroadAfter(quote({ free_text_reason: '' })), /free_text_reason/);
+  assert.match(abroadAfter(quote({ source_url: 'http://example.gov' })), /plain https/);
+  assert.match(abroadAfter(quote({ text_orig: 'x'.repeat(1300) })), /too long/);
+  assert.match(abroadAfter(quote({ lang: 'xx' })), /name the language "xx"/);
+  const rule = (values) => (data) => Object.assign(data.rules[0], values);
+  assert.match(abroadAfter(rule({ verbatim: undefined })), /"verbatim"/);
+  assert.match(abroadAfter(rule({ free_text_reason: 'own summary' })), /only for verbatim false/);
+  assert.match(abroadAfter(rule({ verbatim: false })), /only for verbatim false/);
+  assert.match(abroadAfter(rule({ note_ko: '주의' })), /no field "note_ko"/);
+  assert.match(abroadAfter(rule({ deadline_ko: '' })), /deadline_ko/);
+  assert.match(abroadAfter(rule({ report_url: 'example.jp' })), /plain https/);
+  assert.match(abroadAfter((data) => { data.rules_overview = []; }), /no line in "rules_overview"/);
+  assert.match(abroadAfter((data) => { data.rules_overview[0].rule_ids = ['gone']; }), /must name rules/);
+  assert.match(abroadAfter((data) => { data.findings[0].incidents = ['gone']; }), /must name incidents/);
+  assert.match(abroadAfter((data) => { data.findings[0].problems = []; }), /at least one problem id/);
+});
+
+test('the overseas pages show the original first and the translation below it', () => {
+  const pages = new Map(world.render(abroadExample(), example()));
+  const japan = pages.get('docs/world/JAPAN.md');
+  assert.match(japan, /\*\*무슨 일이 있었나\*\*\n\n> \*\*일본어\*\*<br>注文が見えた。\n>\n> \*\*한국어\*\*<br>주문이 보였다\./);
+  assert.match(japan, /- \*\*대상\*\*: 가게 \(店舗\)\n/);
+  const sameName = abroadExample();
+  sameName.incidents[0].org_ko = '가게(店舗)';
+  assert.match(new Map(world.render(sameName, example())).get('docs/world/JAPAN.md'), /- \*\*대상\*\*: 가게\(店舗\)\n/);
+  assert.match(japan, /\*\*처리와 대응\*\*\n\n> \*\*일본어\*\*<br>店舗は謝罪した。\n>\n> \*\*한국어\*\*<br>가게는 사과했다\./);
+  assert.match(japan, /\*\*공식 문서의 원문\*\* \(\[CISA\]\(https:\/\/www\.example\.gov\/1\), 미국 정부 저작물\)\n\n> \*\*영어\*\*<br>Report it\./);
+  assert.match(japan, /\[P01 조회 기능\]\(\.\.\/KOREA_INCIDENTS_2025_2026\.md#p01\)/);
+  assert.match(japan, /\[新聞\]\(https:\/\/news\.example\.jp\/1\) 2026-05-01, 일본어 · \[店舗\]\(https:\/\/shop\.example\.jp\/1\) 직접 열지 못함\n/);
+  assert.match(pages.get(world.RULES_DOC), /\| \[일본\]\(#jp\) \| 3\\~5일 \| 빨리 \| 일본 고객이 있으면\. \|/);
+  assert.match(pages.get(world.RULES_DOC), /\*\*원문 그대로\*\* \(\[출처\]\(https:\/\/law\.example\.jp\/1\), 법 조문\)/);
+  assert.match(pages.get(world.DOC), /\| \[P01\]\(KOREA_INCIDENTS_2025_2026\.md#p01\) 조회 기능 \| 1 \|  \| 1 \| 1 \| 있음 \|/);
+  assert.match(pages.get(world.DOC), /- \*\*확인이 먼저다\.\*\* 주문이 보였다\. 막는 방법: \[P01\]\(KOREA_INCIDENTS_2025_2026\.md#p01\)<br>예: \[가게 정보 유출\]\(world\/JAPAN\.md#shop-2026-jp\) \(일본\)\n/);
+  assert.match(pages.get(world.DOC), /\[일본\]\(world\/JAPAN\.md\) \| 1 \| 일본/);
+  assert.equal(pages.size, 4);
+  const two = abroadExample(); // several figures from one report: one heading, one link
+  two.statistics.push({ ...two.statistics[0], what_orig: '二十件。', what_ko: '스무 건.' });
+  const overview = new Map(world.render(two, example())).get(world.DOC);
+  assert.equal(overview.split('### 건수 (일본, 2025년)').length, 2);
+  assert.match(overview, /열 건\.\n\n> \*\*일본어\*\*<br>二十件。\n>\n> \*\*한국어\*\*<br>스무 건\.\n\n출처: \[警察庁\]/);
+});
