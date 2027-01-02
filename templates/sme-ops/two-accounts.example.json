@@ -1,0 +1,23 @@
+{
+  "base": "https://staging.example.com",
+  "login_page": "/login",
+  "denied_texts": ["조회 권한이 없습니다", "로그인이 필요합니다"],
+  "belongs_to_a": [
+    {"name": "A의 주문", "path": "/orders/1001", "own_text": "시험고객 가나다"},
+    {"name": "A의 주문을 주는 기능(API)", "path": "/api/orders/1001", "own_text": "시험고객 가나다"},
+    {"name": "A의 첨부 파일", "path": "/orders/1001/files/1"}
+  ],
+  "belongs_to_b": [
+    {"name": "B의 주문", "path": "/orders/1002", "own_text": "시험고객 라마바"}
+  ],
+  "shown_to_others": [
+    {"name": "A의 프로필을 남이 볼 때", "path": "/api/members/1001", "shown_text": "시험별명 하나", "own_path": "/me", "hidden_texts": ["010-0000-1234", "시험로 1길"]}
+  ],
+  "login_only": [
+    {"name": "내 정보", "path": "/me"}
+  ],
+  "half_login_page": "/login/second-factor",
+  "steps": [
+    {"name": "2단계 인증 뒤에만 열리는 이체 화면", "path": "/transfer"}
+  ]
+}

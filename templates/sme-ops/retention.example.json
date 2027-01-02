@@ -1,0 +1,35 @@
+{
+  "rules": [
+    {
+      "name_ko": "탈퇴한 회원",
+      "table": "members",
+      "date_column": "withdrawn_at",
+      "equals": {"status": "withdrawn"},
+      "also_deletes": ["cart_items"],
+      "keep_days": 30,
+      "reason_ko": "우리 회사의 결정: 실수로 탈퇴한 회원이 되돌릴 수 있게 30일. 개인정보 처리방침에도 적었습니다"
+    },
+    {
+      "name_ko": "끝난 주문과 결제",
+      "table": "orders",
+      "date_column": "completed_at",
+      "keep_days": 2372,
+      "reason_ko": "전자상거래법 시행령 제6조: 계약, 결제, 공급 기록 5년(1827일). 세금 증거로도 쓰므로 국세기본법 제85조의3에 따라 신고기한이 지난 날부터 5년"
+    },
+    {
+      "name_ko": "처리를 마친 고객 불만",
+      "table": "complaints",
+      "date_column": "closed_at",
+      "keep_days": 1096,
+      "reason_ko": "전자상거래법 시행령 제6조: 불만이나 분쟁을 처리한 기록 3년"
+    },
+    {
+      "name_ko": "관리자 화면 접속기록",
+      "table": "admin_access_log",
+      "date_column": "accessed_at",
+      "hold_ko": "2026년 12월 30일에 있었던 낯선 로그인을 조사하고 있습니다. 끝나면 이 줄을 지웁니다",
+      "keep_days": 731,
+      "reason_ko": "안전성 확보조치 기준 제8조: 1년 이상, 5만 명 이상의 정보를 다루면 2년 이상"
+    }
+  ]
+}

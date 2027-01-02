@@ -1,0 +1,221 @@
+{
+  "backups": [
+    {
+      "name": "주문 DB",
+      "primary_location": "클라우드 서울 지역",
+      "every_hours": 24,
+      "last_success": "2027-01-01",
+      "copies": [
+        {"location": "클라우드 서울 지역", "offline_or_immutable": false, "deletable_with_daily_account": true},
+        {"location": "클라우드 부산 지역", "offline_or_immutable": true, "deletable_with_daily_account": false}
+      ],
+      "last_restore_test": "2026-11-20",
+      "restore_took_minutes": 95
+    },
+    {
+      "name": "상품 사진",
+      "primary_location": "매장 사무실",
+      "every_hours": 168,
+      "last_success": "2026-12-28",
+      "copies": [
+        {"location": "매장 사무실", "offline_or_immutable": false, "deletable_with_daily_account": true},
+        {"location": "매장 사무실", "offline_or_immutable": true, "deletable_with_daily_account": false}
+      ],
+      "last_restore_test": "2026-09-15",
+      "restore_took_minutes": 40
+    }
+  ],
+  "people": [
+    {"id": "p01", "status": "active", "left_on": null},
+    {"id": "p02", "status": "active", "left_on": null},
+    {"id": "p03", "status": "left", "left_on": "2026-11-30"},
+    {"id": "p04", "status": "active", "left_on": null}
+  ],
+  "accounts": [
+    {"system": "쇼핑몰 관리자 화면", "account": "owner", "owner": "p01", "kind": "person", "admin": true, "mfa": true, "last_used": "2027-01-01", "ends_on": null},
+    {"system": "쇼핑몰 관리자 화면", "account": "orders-1", "owner": "p04", "kind": "person", "admin": false, "mfa": true, "last_used": "2026-12-31", "ends_on": null},
+    {"system": "쇼핑몰 관리자 화면", "account": "orders-2", "owner": "p03", "kind": "person", "admin": false, "mfa": true, "last_used": "2026-11-28", "ends_on": null},
+    {"system": "클라우드 콘솔", "account": "ops", "owner": "p02", "kind": "person", "admin": true, "mfa": true, "last_used": "2026-12-30", "ends_on": null},
+    {"system": "주문 DB", "account": "app", "owner": "p02", "kind": "service", "admin": false, "mfa": false, "last_used": "2027-01-01", "ends_on": null},
+    {"system": "택배 접수 화면", "account": "label", "owner": "p04", "kind": "person", "admin": false, "mfa": true, "last_used": "2026-08-10", "ends_on": null},
+    {"system": "사무실 VPN 장비", "account": "trip", "owner": "p02", "kind": "temporary", "admin": false, "mfa": true, "last_used": "2026-12-30", "ends_on": "2027-01-08"}
+  ],
+  "secrets": [
+    {
+      "name": "결제 연동 키",
+      "kind": "API 키",
+      "owner": "p02",
+      "stored_in": "secret_manager",
+      "known_by": ["p02"],
+      "last_rotated": "2026-12-05",
+      "max_age_days": 180,
+      "expires": "none"
+    },
+    {
+      "name": "주문 DB 비밀번호",
+      "kind": "비밀번호",
+      "owner": "p02",
+      "stored_in": "env_file_restricted",
+      "known_by": ["p02", "p03", "예시 서버관리"],
+      "last_rotated": "2026-08-01",
+      "max_age_days": 365,
+      "expires": "none"
+    },
+    {
+      "name": "홈페이지 인증서",
+      "kind": "인증서",
+      "owner": "p02",
+      "stored_in": "env_file_restricted",
+      "known_by": ["p02"],
+      "last_rotated": "2026-10-24",
+      "max_age_days": 90,
+      "expires": "2027-01-22"
+    }
+  ],
+  "vendors": [
+    {
+      "name": "예시 서버관리",
+      "access": "remote",
+      "always_open": true,
+      "mfa": true,
+      "separate_account": true,
+      "notify_within_hours": 24,
+      "contract_ends": "2027-06-30",
+      "deletion_confirmed_on": null,
+      "shares_personal_data": true
+    },
+    {
+      "name": "예시 택배",
+      "access": "api_key",
+      "always_open": null,
+      "mfa": null,
+      "separate_account": true,
+      "notify_within_hours": 24,
+      "contract_ends": "none",
+      "deletion_confirmed_on": null,
+      "shares_personal_data": true
+    },
+    {
+      "name": "예시 문자발송",
+      "access": "none",
+      "always_open": null,
+      "mfa": null,
+      "separate_account": null,
+      "notify_within_hours": 24,
+      "contract_ends": "2026-09-30",
+      "deletion_confirmed_on": "2026-10-08",
+      "shares_personal_data": true
+    }
+  ],
+  "servers": [
+    {
+      "name": "쇼핑몰 서버",
+      "public": true,
+      "in_use": true,
+      "owner": "p02",
+      "last_patched": "2026-12-20",
+      "support_ends": "2029-04-30",
+      "open_admin_ports": [],
+      "default_password_changed": true,
+      "test_with_real_data": false
+    },
+    {
+      "name": "사무실 VPN 장비",
+      "public": true,
+      "in_use": true,
+      "owner": "p02",
+      "last_patched": "2026-12-22",
+      "support_ends": "2028-12-31",
+      "open_admin_ports": [],
+      "default_password_changed": true,
+      "test_with_real_data": false
+    },
+    {
+      "name": "매장 NAS",
+      "public": false,
+      "in_use": true,
+      "owner": "p02",
+      "last_patched": "2026-12-10",
+      "support_ends": "none",
+      "open_admin_ports": [22],
+      "default_password_changed": true,
+      "test_with_real_data": false
+    },
+    {
+      "name": "창고 카메라",
+      "public": false,
+      "in_use": true,
+      "owner": "p01",
+      "last_patched": "2026-10-15",
+      "support_ends": "2028-06-30",
+      "open_admin_ports": [],
+      "default_password_changed": null,
+      "test_with_real_data": false
+    }
+  ],
+  "exceptions": [
+    {
+      "name": "매장 NAS 업데이트를 미룸",
+      "reason": "백업 프로그램이 새 버전에서 움직이는지 아직 확인하지 못함",
+      "owner": "p02",
+      "since": "2026-12-10",
+      "ends_on": "2027-01-15",
+      "stopgap": "매장 안에서만 접속되게 막아 둠"
+    },
+    {
+      "name": "주문 알림 메일의 첨부 검사를 끔",
+      "reason": "정상 주문서가 자꾸 막혀서 설정을 고치는 중",
+      "owner": "p04",
+      "since": "2026-12-14",
+      "ends_on": "2026-12-21",
+      "stopgap": "첨부 파일을 열지 않고 관리자 화면에서 주문을 봄"
+    }
+  ],
+  "personal_data": [
+    {
+      "name": "주문과 배송 정보",
+      "purpose": "주문 처리와 배송",
+      "has_resident_number": false,
+      "legal_basis_for_resident_number": null,
+      "encrypted": true,
+      "retention_days": 1827,
+      "oldest_record": "2022-03-02",
+      "last_purge": "2026-12-01"
+    },
+    {
+      "name": "고객 문의",
+      "purpose": "문의 답변과 분쟁 처리",
+      "has_resident_number": false,
+      "legal_basis_for_resident_number": null,
+      "encrypted": true,
+      "retention_days": 1096,
+      "oldest_record": "2024-02-10",
+      "last_purge": "2026-12-01"
+    }
+  ],
+  "logs": {
+    "retention_days": 400,
+    "needs_two_years": false,
+    "copy_outside_server": true,
+    "last_review": "2026-12-15",
+    "alert_tested_on": "2026-10-01",
+    "night_and_weekend_alerts_to": "p01"
+  },
+  "incident_plan": {
+    "decision_maker": "p01",
+    "deputy": "p02",
+    "contacts": ["KISA 118", "서버 업체 긴급 전화", "법률 상담 창구"],
+    "last_drill": "2026-09-10",
+    "notice_template_ready": true,
+    "network_cut_decider": "p02",
+    "outage_plan_ready": true
+  },
+  "money": {
+    "can_pay_or_transfer": true,
+    "two_person_approval": true,
+    "daily_limit": 3000000,
+    "allowed_accounts_only": true,
+    "changed_account_confirmed_by_phone": true
+  },
+  "none_because": {}
+}

@@ -1,0 +1,53 @@
+{
+  "allowed_hosts": ["app.example.com", "db.example.com", "office.example.com"],
+  "pages": [
+    {
+      "name": "관리자 화면",
+      "url": "https://app.example.com/admin",
+      "expect_status": [401, 403, 404],
+      "expect_redirect_to": "https://app.example.com/admin/login"
+    },
+    {
+      "name": "관리자 로그인 창에 안쪽 메뉴가 보이는지",
+      "url": "https://app.example.com/admin/login",
+      "expect_status": [200],
+      "must_not_contain": ["회원 목록", "주문 내려받기"]
+    },
+    {
+      "name": "회원 목록을 주는 기능(API)",
+      "url": "https://app.example.com/api/admin/members",
+      "expect_status": [401, 403, 404]
+    },
+    {
+      "name": "서버 진단 기능",
+      "url": "https://app.example.com/api/internal/diagnostics",
+      "expect_status": [401, 403, 404]
+    },
+    {
+      "name": "설정 파일",
+      "url": "https://app.example.com/.env",
+      "expect_status": [403, 404]
+    },
+    {
+      "name": "DB 백업 파일",
+      "url": "https://app.example.com/backup.sql",
+      "expect_status": [403, 404]
+    },
+    {
+      "name": "첫 화면(열려 있어야 합니다. 맨 끝에 두세요)",
+      "url": "https://app.example.com/",
+      "expect_status": [200],
+      "must_not_contain": ["Traceback (most recent call last)", "SQLSTATE[", "Index of /"]
+    }
+  ],
+  "closed_ports": [
+    {"name": "PostgreSQL", "host": "db.example.com", "port": 5432},
+    {"name": "MySQL, MariaDB", "host": "db.example.com", "port": 3306},
+    {"name": "Microsoft SQL Server", "host": "db.example.com", "port": 1433},
+    {"name": "MongoDB", "host": "db.example.com", "port": 27017},
+    {"name": "Redis", "host": "db.example.com", "port": 6379},
+    {"name": "Windows 원격 데스크톱", "host": "app.example.com", "port": 3389},
+    {"name": "SSH 원격 접속", "host": "app.example.com", "port": 22},
+    {"name": "사무실 저장장치(NAS) 관리 화면", "host": "office.example.com", "port": 5001}
+  ]
+}
