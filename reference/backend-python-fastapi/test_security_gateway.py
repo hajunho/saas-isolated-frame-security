@@ -886,10 +886,24 @@ class TestPiiOpsecAndJsonlExport(unittest.TestCase):
         for text in ("order 4512 4111 1111 1111 1112", "41111111111111111", "AKIAUNDER_THE_LIMIT", "roughs_and_more"):
             self.assertEqual(audit_text_pii_and_opsec(text), [], text)
 
+    def test_numbers_are_found_inside_korean_sentences_and_file_names(self) -> None:
+        # Regression: \b sees no edge between a digit and a Korean letter, so ordinary Korean text was never noticed
+        for text, label in (
+            ("전화는 010-1234-5678로 주세요", "kr_mobile_phone"), ("전화01012345678", "kr_mobile_phone"), ("+82-10-1234-5678로", "kr_mobile_phone"),
+            ("tel_01012345678_old", "kr_mobile_phone"), ("주민번호900101-1234567입니다", "kr_resident_or_foreigner_id"),
+            ("hong_900101-1234567.pdf", "kr_resident_or_foreigner_id"), ("카드4111-1111-1111-1111로", "payment_card_pan"),
+            ("카드 378282246310005입니다", "payment_card_pan"), ("메일은 hong@example.com으로", "email_address"), ("...hong@example.com_old", "email_address"),
+        ):
+            self.assertEqual(audit_text_pii_and_opsec(text), [f"{label}:count=1"], text)
+        self.assertEqual(audit_text_pii_and_opsec("_desk@example.com", allow_emails=("_desk@example.com",)), [])
+        for text in ("문의는 security@example.com으로", " ...security@example.com", "SN9001011234567X", "90010112345678", "010123456789", "a4111111111111111"):
+            self.assertEqual(audit_text_pii_and_opsec(text, allow_emails=("security@example.com",)), [], text)
+
     def test_long_text_is_audited_in_linear_time(self) -> None:
         # Regression: 64 KB of "a-a-a-..." in a comment took 2 s, and 1 MB would have taken minutes.
         started = time.perf_counter()
-        self.assertEqual(audit_text_pii_and_opsec("a-" * 100_000), [])
+        for text in ("a-" * 100_000, "a_" * 100_000, "가0" * 100_000):
+            self.assertEqual(audit_text_pii_and_opsec(text), [])
         self.assertLess(time.perf_counter() - started, 2.0)
 
     def test_export_controls_jsonl_roundtrip(self) -> None:
