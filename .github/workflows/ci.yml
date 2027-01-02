@@ -21,8 +21,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Run Node.js Security Gateway, Frame Token, Fetch Metadata, Standard Webhook, demo server, and DOM Sanitizer tests
-        run: node --test reference/backend-node/*.test.js reference/frontend-react/domSanitize.test.js
+      - name: Run all Node.js reference, demo server, DOM Sanitizer, and document tool tests
+        run: node --test reference/backend-node/*.test.js reference/frontend-react/domSanitize.test.js tools/*.test.js
       - name: Syntax check demo server, gateway, and React helpers
         run: |
           node --check reference/backend-node/server.js
@@ -47,6 +47,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run 7-Layer Defense-in-Depth & Red-Team Python unit tests (warnings as errors)
         run: python -W error -m unittest discover -s reference/backend-python-fastapi -v
+      - name: Run the unit tests of the operations tools (warnings as errors)
+        run: python -W error -m unittest discover -s reference/ops-python -v
 
   check-reference-kotlin:
     runs-on: ubuntu-latest
@@ -68,14 +70,54 @@ jobs:
       - name: nginx -t (throwaway self-signed certificates)
         run: |
           mkdir -p "$RUNNER_TEMP/ssl"
-          for host in app.example.com sandbox.example-secure.net; do
+          for host in app.example.com sandbox.example-secure.net files.example.com shop.example.com; do
             openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$host" \
               -keyout "$RUNNER_TEMP/ssl/$host.key" -out "$RUNNER_TEMP/ssl/$host.crt"
           done
-          for conf in reverse-proxy-hardened isolated-sandbox-frame; do
+          for conf in reverse-proxy-hardened isolated-sandbox-frame uploads-no-exec checkout-csp; do
             docker run --rm -v "$RUNNER_TEMP/ssl:/etc/nginx/ssl:ro" \
               -v "$PWD/templates/nginx/$conf.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable nginx -t
           done
+      - name: Apache refuses leftover files and serves the rest
+        run: |
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site/.git" "$site/.well-known"
+          cp templates/apache/leftover-files.htaccess "$site/.htaccess"
+          for f in index.html shop.sql config.php.bak dbconn.inc config.ini .env .git/HEAD .well-known/security.txt; do echo example > "$site/$f"; done
+          docker run -d -p 127.0.0.1:8081:80 -v "$site:/usr/local/apache2/htdocs:ro" httpd:2.4 \
+            sh -c "sed -i 's/AllowOverride None/AllowOverride All/' conf/httpd.conf && exec httpd-foreground"
+          for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8081/index.html && break; sleep 1; done
+          code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8081/$1"; }
+          for name in index.html .well-known/security.txt; do
+            [ "$(code "$name")" = 200 ] || { echo "not served: $name"; exit 1; }
+          done
+          for name in shop.sql config.php.bak dbconn.inc config.ini .env .git/HEAD; do
+            case "$(code "$name")" in 403|404) ;; *) echo "not refused: $name"; exit 1 ;; esac
+          done
+      - name: sshd -t (throwaway host key)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends openssh-server
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/hostkey"
+          sudo mkdir -p /run/sshd
+          conf="$PWD/templates/remote-access/sshd-hardened.conf"
+          sudo /usr/sbin/sshd -t -f "$conf" -h "$RUNNER_TEMP/hostkey"
+          effective=$(sudo /usr/sbin/sshd -T -f "$conf" -h "$RUNNER_TEMP/hostkey")
+          for line in 'passwordauthentication no' 'kbdinteractiveauthentication no' 'permitrootlogin no'; do
+            grep -qix "$line" <<< "$effective" || { echo "missing: $line"; exit 1; }
+          done
+      - name: postgres-open-check.sql reports the open tables and is silent about the closed ones
+        run: |
+          docker run -d --name open-check --network none -e POSTGRES_HOST_AUTH_METHOD=trust \
+            -v "$PWD/templates/sme-ops:/sheets:ro" -v "$PWD/tools:/examples:ro" postgres:17-alpine
+          for _ in $(seq 1 60); do docker exec open-check pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 1; done
+          docker exec open-check psql -U postgres -q -v ON_ERROR_STOP=1 -f /examples/postgres-open-check.example.sql
+          found=$(docker exec open-check psql -U postgres -At -v ON_ERROR_STOP=1 -f /sheets/postgres-open-check.sql)
+          echo "$found"
+          for table in open_orders open_to_members open_forgotten_rule; do
+            grep -q "$table" <<< "$found" || { echo "missing: $table"; exit 1; }
+          done
+          ! grep 'closed_' <<< "$found"
       - name: docker compose config
         run: docker compose -f templates/container-hardening/docker-compose.hardened.yml config --quiet
 
@@ -83,6 +125,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Incident data is complete, its documents match the data, and no link between documents is broken
+        run: |
+          node tools/incident_map.js --check
+          node tools/check_links.js
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
@@ -134,5 +183,7 @@ jobs:
               assert ref and (root / ref).exists(), f"Missing reference path {ref} for {cid}"
               for num, name in re.findall(r"(A\d\d):2025 ([^/]+)", c["owasp"]):
                   assert owasp_2025.get(num) == name.strip(), f"{num}:2025 is not '{name.strip()}' in {cid}"
+          stated = re.findall(r"(\d+)개 통제", (root / "README.md").read_text(encoding="utf-8"))
+          assert stated == [str(len(seen_ids))], f"README.md says {stated} controls, the taxonomy has {len(seen_ids)}"
           print(f"Public repo hygiene, zero-pickle AST & taxonomy ({len(seen_ids)} controls) check PASSED.")
           PY

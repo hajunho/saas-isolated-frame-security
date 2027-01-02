@@ -66,6 +66,8 @@ Modern SaaS exploitation targets **boundary seams**: proxy-to-app header normali
 
 ## 4. 15-Minute Incident Response (IR) & 72-Hour PIPC/KISA Checklist
 
+> 빈칸을 채워 바로 쓰는 [첫 1시간 순서표, 신고·통지 초안](../templates/sme-ops/INCIDENT_NOTICE.md)이 따로 있습니다. 사고가 나기 전에 1장을 채워 종이로 뽑아 두세요. / A fill-in first-hour sheet and notice drafts (Korean) are in the same file.
+
 ### First 15 Minutes (초동 15분 대응)
 1. **T+0–3m (Contain / 격리)**:
    - 의심 IP/서브넷을 엣지 WAF 또는 `nftables` `input`/`forward` 체인에서 즉시 차단.
@@ -89,6 +91,7 @@ Modern SaaS exploitation targets **boundary seams**: proxy-to-app header normali
 | 침해사고로 ① 장애·중단이 2시간 이상 지속, ② 이용자 정보가 유출·훼손됐거나 그 가능성, ③ 그에 준하는 중대한 영향 (2026-10-01 신설) | 해당 서비스 이용자 | **지체 없이** 통지 | 같은 법 제48조의3 제4항, [시행령 제58조의9](https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EC%A0%95%EB%B3%B4%ED%86%B5%EC%8B%A0%EB%A7%9D%EC%9D%B4%EC%9A%A9%EC%B4%89%EC%A7%84%EB%B0%8F%EC%A0%95%EB%B3%B4%EB%B3%B4%ED%98%B8%EB%93%B1%EC%97%90%EA%B4%80%ED%95%9C%EB%B2%95%EB%A5%A0%EC%8B%9C%ED%96%89%EB%A0%B9/%EC%A0%9C58%EC%A1%B0%EC%9D%989) |
 
 - **조사가 끝날 때까지 기다리지 마세요.** 기한은 사실을 알게 된 때부터 셉니다. 원인이나 규모를 다 파악하지 못했다면 확인된 내용부터 알리고, 나머지는 확인되는 즉시 추가합니다(침해사고 신고는 확인 후 24시간 이내).
+- **유출 통지에 넣을 내용은 여섯 가지입니다.** 유출된 항목, 시점과 경위, 피해를 줄이는 방법, 회사의 대응과 피해 구제 절차, 담당 부서와 연락처, 그리고 2026-09-11부터 **손해배상·분쟁조정 등 정보주체의 권리와 행사 방법**입니다(법 제34조 제1항). 항목이나 시점을 아직 모르면 그때까지 확인된 내용과 나머지 네 가지를 먼저 알립니다(시행령 제39조 제2항).
 - **유출 가능성 통지는 결론까지 알려야 끝납니다.** 72시간 안에 실제 유출이 확인되면 가능성 통지 대신 유출 통지를 합니다. 가능성을 통지한 뒤 유출로 확인되면 유출 통지를 다시 하고, 유출이 아닌 것으로 확인되면 그 사실을 즉시 알립니다(시행령 제39조의3).
 - **72시간 기한의 예외는 좁습니다.** 천재지변 등 부득이한 사유가 있거나, 유출 통지(표 첫 줄)에서 추가 유출을 막는 긴급 조치가 필요할 때는 사유가 해소된 즉시 알립니다. 유출 경로를 확인하고 정보를 회수·삭제해 피해 가능성이 현저히 낮아졌다면 신고(표 셋째 줄)는 생략할 수 있지만, 정보주체 통지는 생략할 수 없습니다. 연락처를 모르는 등 정당한 사유가 있으면 홈페이지에 30일 이상 게시하는 것으로 갈음할 수 있습니다.
 - **증적 보존**: 접속기록은 1년 이상 보관합니다. 5만 명 이상의 개인정보, 고유식별정보·민감정보를 처리하는 시스템이거나 기간통신사업자라면 2년 이상입니다. 권한 부여·변경·말소 내역은 3년 이상 보관합니다. ([안전성 확보조치 기준](https://www.law.go.kr/%ED%96%89%EC%A0%95%EA%B7%9C%EC%B9%99/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EC%9D%98%EC%95%88%EC%A0%84%EC%84%B1%ED%99%95%EB%B3%B4%EC%A1%B0%EC%B9%98%EA%B8%B0%EC%A4%80) 제8조 제1항, 제5조 제3항)
@@ -108,4 +111,8 @@ node --test reference/backend-node/*.test.js reference/frontend-react/domSanitiz
 
 # Python 7-Layer & Automated Red-Team tests (strict warnings-as-errors)
 python -W error -m unittest discover -s reference/backend-python-fastapi -v
+
+# SME operations checks (Python) and the incident map (Node.js)
+python -W error -m unittest discover -s reference/ops-python -v
+node --test tools/*.test.js && node tools/incident_map.js --check && node tools/check_links.js
 ```

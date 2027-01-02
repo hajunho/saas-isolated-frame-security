@@ -19,6 +19,10 @@
    - 실전 브라우저 호환성(Safari ITP, Chrome Partitioned Storage/CHIPS) 경험 공유
 3. **국내 · 글로벌 CISO 리소스 보강 (`docs/CISO_RESOURCES.md`, `docs/CISO_CHECKLIST.md`)**
    - KISA, PIPC, FSI, OWASP, NIST 등 공신력 있는 공식 보안 가이드 및 실무 감사 팁
+4. **국내외 사고와 대비책 (`docs/KOREA_INCIDENTS_2025_2026.json`, `docs/WORLD_INCIDENTS_2025_2026.json`, `docs/KOREA_DECISIONS_2025_2026.json`)**
+   - 새로 알려진 사고, 나중에 밝혀진 원인, 틀린 내용의 수정. 순서는 [AGENTS.md](AGENTS.md)에 있습니다.
+   - 해외 사고의 현지 말 요약과 한국어 번역을 읽고 어색하거나 틀린 곳을 고쳐 주세요. AI가 쓰고 원어민이 아직 읽지 않았습니다.
+   - 대비책이 "일부"나 "모름"인 문제를 줄이는 코드와 문서
 
 ---
 
@@ -35,8 +39,11 @@
 1. 저장소를 Fork한 뒤 작업 브랜치를 만듭니다 (`git checkout -b feat/your-adapter`).
 2. 변경 사항에 맞는 단위 테스트를 추가하고 실행합니다:
    ```bash
-   node --test reference/backend-node/*.test.js reference/frontend-react/domSanitize.test.js
+   node --test reference/backend-node/*.test.js reference/frontend-react/domSanitize.test.js tools/*.test.js
    python -W error -m unittest discover -s reference/backend-python-fastapi
+   python -W error -m unittest discover -s reference/ops-python
+   node tools/incident_map.js --check
+   node tools/check_links.js
    ```
 3. 민감정보나 사내 URL이 섞이지 않았는지 다시 한 번 확인한 뒤 Pull Request를 올려 주세요.
 4. 코드 작성 없이 아이디어·리소스만 제안하고 싶다면 [GitHub Issues](https://github.com/hajunho/saas-isolated-frame-security/issues/new/choose)를 편하게 이용해 주세요!

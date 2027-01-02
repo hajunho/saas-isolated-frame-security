@@ -1711,7 +1711,7 @@ def audit_text_pii_and_opsec(
 
 
 # `schema_version` of docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json (a unit test keeps them equal)
-TAXONOMY_SCHEMA_VERSION = "1.12.0"
+TAXONOMY_SCHEMA_VERSION = "1.13.0"
 
 
 def export_controls_jsonl(
