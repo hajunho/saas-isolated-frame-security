@@ -11,10 +11,11 @@
 # .zip 같은 압축 파일은 막지 않습니다. 손님에게 일부러 내주는 곳이 있기 때문입니다.
 #
 # 이름을 가려내는 규칙은 nginx용(templates/nginx/reverse-proxy-hardened.conf)과 같습니다. 이 파일을 쓴 AI는
-# Apache가 없는 곳에서 공식 문서를 보고 썼습니다. 진짜 Apache로 하는 시험은 이 저장소의 자동 검사(CI)에 있습니다.
+# Apache가 없는 곳에서 공식 문서를 보고 썼습니다. 진짜 Apache 2.4로는 이 저장소의 자동 검사(CI)가 몇 가지 이름을
+# 시험합니다. 임대 서버에서는 해 보지 못했습니다.
 
 # 1) DB 파일, 옛 사본(config.php.bak, config.php_20260101), 설정 파일(.inc, .ini), .env처럼 점으로 시작하는 파일
-<FilesMatch "(?i)^\.|\.(?:sql|dump|dmp|bacpac|mdf|mdb|accdb|sqlite3?|db3?|bak|backup|old|orig|swp|inc|ini|conf|cnf|cfg)\d*(?:\.(?:gz|bz2|xz|zip|7z))?(?:[._-]\d[\d._-]*)?$|~$|\.(?:php|jspx?|aspx?|config)[._-](?:\d|old|bak|org|copy|save)[^/]*$">
+<FilesMatch "(?i)^\.|(?:\.(?:sql|dump|dmp|bacpac|mdf|mdb|accdb|sqlite3?|db3?|bak|backup|old|orig|swp|inc|ini|conf|cnf|cfg)\d*(?:\.(?:gz|bz2|xz|zip|7z|tgz|tar\.gz))?(?:[._-](?:\d[\d._-]*|(?:old|back(?:up)?|bak|orig?|org)\d*))?|~)(?:;|/*$)|(?:\.(?:php|jspx?|aspx?)|web\.config)[._-](?:\d|old|back|bak|ori|org|copy|save|txt)">
     Require all denied
 </FilesMatch>
 

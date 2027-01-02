@@ -690,6 +690,18 @@ class TestCommandLine(WithDatabase):
         self.assertIn(f"[{LEFT}]", self.call(1, self.file, self.settings, "--delete"))
         self.assertEqual(len(self.left()), 5)
 
+    def test_a_file_that_another_program_keeps_locked(self) -> None:
+        self.db.executescript("DROP TABLE members; CREATE TABLE members (email PRIMARY KEY, gone);"
+                              "CREATE TABLE orders (email REFERENCES members (email)); INSERT INTO orders VALUES ('a')")
+        with contextlib.closing(sqlite3.connect(self.file, timeout=0)) as busy:
+            self.db.execute("BEGIN EXCLUSIVE")  # a backup or an import
+            db = rc._Database(busy, "?")
+            self.assertFalse(db.opens("members"))
+            self.db.rollback()
+            self.assertTrue(db.opens("members"))
+            self.assertIs(db.kind, rc.SQLITE)  # an unknown kind would delete members to whom orders still point
+            self.assertEqual(db.fetch("PRAGMA foreign_keys"), [(1,)])
+
     def test_expected_numbers(self) -> None:
         self.fill("2001-01-01", "2001-01-02")
         command = self.file, self.settings, "--delete"
@@ -708,7 +720,9 @@ class TestCommandLine(WithDatabase):
         self.assertFalse(missing.exists())
         self.assertIn("설정 파일을 읽을 수 없습니다", self.call(2, self.file, missing))
         missing.write_bytes(b"this is not a database" * 100)
-        self.assertIn("DatabaseError", self.call(2, missing, self.settings, "--delete"))
+        text = self.call(2, missing, self.settings, "--delete")
+        self.assertIn("DatabaseError", text)
+        self.assertIn("SQLite가 아닌 파일", text)
         self.assertIn("증빙 파일에 먼저 적지 못하면 지우지 않습니다", self.call(2, self.file, self.settings, "--delete", "--proof", self.folder))
         for options in (["--del"], ["--delete", "--max-percent", "x"], ["--delete", "--max-percent", "nan"]):
             self.call(2, self.file, self.settings, *options)

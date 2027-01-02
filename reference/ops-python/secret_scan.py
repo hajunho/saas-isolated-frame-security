@@ -27,9 +27,10 @@ Exit code: 0 = everything checked and nothing found, 1 = something must be fixed
 
 Honest limit: it misses unknown key formats, encoded keys (base64, Kubernetes secrets), and keys in binary
 files, commit messages or commits that this copy does not have. It misses passwords with less than 16
-characters, without a digit, with spaces or brackets, with a word such as "test" in them, in the form of a name
-(shop-admin-2024-pass), or behind a name that goes on after the word (passwordOfTheShop). GitHub push protection or a dedicated scanner sees more kinds. Keep the
-output inside the company: whoever has the SHA-256 of a weak password can guess the password.
+characters, without a digit, with a space, a bracket or one of the signs , : ; | ' " \\ in them, with a word such
+as "test" in them, in the form of a name (shop-admin-2024-pass), or behind a name that goes on after the word
+(passwordOfTheShop). GitHub push protection or a dedicated scanner sees more kinds. Keep the output inside the
+company: whoever has the SHA-256 of a weak password can guess the password.
 """
 from __future__ import annotations
 
@@ -90,7 +91,7 @@ _QUOTED = r"([\"'`])([\w\-+/=.!@#$%^&*~?()]{16,}+)"
 _ASSIGNMENT = re.compile(
     _NAME + r"(?:"
     # password: str = "...", {"password": "..."}, name="password" value="...", setPassword("..."), env.PASSWORD || "..."
-    r"[\\\"'`\]]{0,3}\s*(?::\s*[&\w]+\s*=|value\s*=|=>|:=|[|?]{2}|[:=(])\s*[@bfnru]{0,2}\\?" + _QUOTED + r"\\?\1"
+    r"[\\\"'`\])]{0,3}\s*(?::\s*[&\w]+\s*=|value\s*=|=>|:=|[|?]{2}|[:=(])\s*[@bfnru]{0,2}\\?" + _QUOTED + r"\\?\1"
     # .env, .yml, .properties, Password=...; in a connection string, <password>...</password>. Only looked at (?=),
     # because the next name may be inside: password = env.PASSWORD || "...". The limit and the `}+`, which never
     # gives a character back, are for hostile files: password=password=password=...
@@ -103,7 +104,7 @@ _WORD = r"[a-z]*+\d{0,4}+[a-z]*+"  # secret, v2, k8s, but not 9f8a7b6c: many key
 _HARMLESS = re.compile(
     r"(?i:example|sample|dummy|placeholder|your|xxxx|test|mock|fake|change.?me|localhost|process\.env)"
     r"|^\D+$|^[^A-Za-z]+$"  # no digit, or no letter
-    rf"|^[#./]*{_WORD}(?:[._/-]+{_WORD})+$"  # words and paths: my-app.secret-name-2
+    rf"|^[#./]{{0,9}}{_WORD}(?:[._/-]++{_WORD})+$"  # words and paths: my-app.secret-name-2
     r"|^\$?[A-Z]+(?:_[A-Z0-9]+)+$"  # the name of a variable: $DB_PASSWORD_2
     # a place in the code, or an address: settings2.secretKey, /api/v1/changePassword
     r"|^(?=[\w$-]*[./])(?=.*(?:(?i:passw|secret|token|(?:api|private)_?key)|[a-z]Pwd?\b))[\w$./-]+$"

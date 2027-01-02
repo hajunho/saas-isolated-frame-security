@@ -221,6 +221,13 @@ class FindTest(FolderTest):
             "short.inc": "<?php $db_id = 'shop'; $db_pw = 'pw-1';", "shorter.inc": "<?php $dbpw='pw-1';", "note.conf": "x\n# password = pw-1\n",
             "signs.inc": "<?php $pass = '*pw$1%';",
             "pdo.inc": "<?php $db = new PDO('mysql:host=localhost;dbname=shop', 'shop', 'pw-1');",
+            "pdo2.inc": "<?php $db = new \\PDO('mysql:host=localhost;dbname=shop', 'shop', 'pw-1');",
+            "postgres.inc": "<?php $c = pg_connect(\"host=localhost dbname=shop user=shop password=pw-1\");",
+            "connect3.inc": "<?php mysqli_real_connect($c, 'localhost', 'shop', 'pw-1');",
+            "open.inc": '<%\nDbCon.Open "shopdsn", "shop", "pw-1"\n%>',
+            "application.inc": '<%\nApplication("db_password") = "pw-1"\n%>',
+            "message/dbconn.inc": "<?php $db_password = 'pw-1';",  # no translation, whatever the folder is called
+            "remark.ini": "[db]\npassword = pw-1 ; 운영 서버\n", "indent.cnf": "[client]\n    password=pw-1\n", "bom.properties": "\ufeffpassword=pw-1\n",
         }
         other = {
             "header.inc": '<input type="password" name="pass" value="">',
@@ -237,6 +244,9 @@ class FindTest(FolderTest):
             "app/locale/de.properties": "password=Kennwort\n",
             "text_ko.properties": "password=비밀번호\npassword2=\\uBE44\\uBC00\npassword3=Password\npassword_cancel=Cancel\n",
             "query.properties": "member.insert=INSERT INTO MEMBER (ID) VALUES (?)\n",
+            "top.inc": "<script>\nfunction check(f) {\npw = f.pw.value;\n}\n</script>", "popup.inc": "<%\nwindow.open('pop.html','pop','width=400,height=300')\n%>",
+            "func.inc": "<?php $sql = \" update member set mb_password = '{$mb_password}' \";",
+            "link.inc": '<%\nlink = "view.asp?id="&id&"&pwd="&pwd&"&page=1"\n%>', "WEB-INF/classes/messages_en.properties": "login.password=Password:\n",
             "run.php": "<?php $db_password = 'pw-1';",  # the server runs it and shows nothing
             "notes.html": "password = pw-1", "install.txt": "password = pw-1",
         }
@@ -246,6 +256,7 @@ class FindTest(FolderTest):
         code, text = run(str(self.root))
         self.assertEqual((code, "pw-1" in text), (1, False))
         self.assertIn("[확인] 비밀번호가 적힌 설정 파일", text)
+        self.assertIn("그 안의 비밀번호도 바꿉니다", text)
         self.write("unicode.ini", "[db]\r\npassword=pw-1\r\n".encode("utf-16"))
         self.assertEqual(self.kinds()["unicode.ini"], "plain")
         self.write("export.inc", ROWS)  # no program: somebody gave a backup this name
@@ -254,7 +265,7 @@ class FindTest(FolderTest):
 
     def test_settings_made_to_cost_time(self) -> None:
         for piece in (b"pass", b"pass.", b"pass ", b"'pwd ", b"pass=", b"define('", b"define('pass',", b"mysql_connect(", b"mysql_connect('a',", b"new PDO('a','b','",
-                      b"a", b"\n ", b"'pass'='", b"your"):
+                      b"a", b"\n ", b"'pass'='", b"your", b"'a=b ", b"pg_connect('a=b ", b".Open 'a','b',", b" ", b"pass=abc ;", b"\xef\xbb\xbf ", b"'&pwd="):
             with self.subTest(piece):
                 started = time.perf_counter()
                 wf.judge_content(io.BytesIO(piece * (70_000 // len(piece))), "a.ini")
@@ -514,6 +525,15 @@ class LogTest(FolderTest):
         self.assertNotIn("INCIDENT_NOTICE.md", text)
         self.assertNotIn("--access-log", text)
 
+    def test_no_download_of_a_file_that_somebody_has_to_look_at(self) -> None:
+        (self.root / "backup/shop.sql").unlink()
+        self.write("inc/dbcon.inc", b"<?php $db_password = 'pw-1';")
+        text = run(str(self.root), "--access-log", self.log(("05/Dec/2026", "GET", "/mall/inc/dbcon.inc", 200, 30)))[1]
+        self.assertIn("위의 파일을 내려받은 기록이 없습니다", text)
+        self.assertIn("--url-prefix", text)
+        text = run(str(self.root), "--access-log", str(self.tmp / "access.log"), "--url-prefix", "mall")[1]
+        self.assertIn("내려받은 기록 1번", text)
+
     def test_file_for_visitors_is_no_leak(self) -> None:
         (self.root / "backup/shop.sql").unlink()
         self.write("catalogue.zip", zipped(**{"2026.pdf": b"x"}))
@@ -593,7 +613,7 @@ class LogTest(FolderTest):
         self.write(".git/config", b"x")
         log = self.log(("06/Dec/2026", "GET", "/shop/backup/shop.sql", 200, 5), ("06/Dec/2026", "GET", "/shop/.git/HEAD", 200, 5),
                        ("06/Dec/2026", "GET", "http://shop.example.com/shop/.git/config", 200, 5), ("06/Dec/2026", "GET", "/backup/shop.sql", 200, 5))
-        for prefix in ("/shop/", "shop", "https://shop.example.com/shop"):
+        for prefix in ("/shop/", "shop", "https://shop.example.com/shop", "shop.example.com/shop", "//shop.example.com/shop", "www.shop.example.com:8080/shop"):
             with self.subTest(prefix):
                 self.assertEqual(self.days(log, prefix), {".git/": 2, "backup/shop.sql": 1})
         self.assertEqual(self.days(log, "https://shop.example.com"), {".git/": 0, "backup/shop.sql": 1})
@@ -694,9 +714,14 @@ class ProgramTest(FolderTest):
                 self.assertEqual(code, 2)
                 self.assertIn("--url-prefix shop", text)
                 self.assertNotIn("내려받은 기록이 없습니다", text)
-        for prefix in ("/shop", "shop", "/shop/", "https://app.example.com/shop"):
+        for prefix in ("/shop", "shop", "/shop/", "https://app.example.com/shop", "app.example.com/shop"):
             with self.subTest(prefix):
                 self.assertIn("내려받은 기록 1번", run(str(self.root), "--access-log", log, "--url-prefix", prefix)[1])
+        code, text = run(str(self.root), "--access-log", log, "--url-prefix", "shpo")
+        self.assertEqual(code, 1)
+        self.assertIn("[확인 못함] 접속기록에 없는 주소", text)
+        self.assertIn("  /shpo/\n", text)
+        self.assertNotIn("내려받은 기록이 없습니다", text)
 
     def test_impossible_day_does_not_stop_the_check(self) -> None:
         path = self.write("shop.sql", ROWS)

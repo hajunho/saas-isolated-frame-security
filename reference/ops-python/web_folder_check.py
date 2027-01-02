@@ -76,6 +76,7 @@ LABELS = {
     "link": (LOOK, "이 폴더 밖으로 이어진 링크(다른 폴더를 여기서 보이게 한 것). 그 안은 보지 않았으니 따로 검사"),
     "document": (UNSEEN, "이 도구가 읽지 못하는 문서. 열어서 개인정보가 있는지 직접 확인"),
     "unread": (UNSEEN, "열지 못했거나 끝까지 읽지 못한 것"),
+    "address": (UNSEEN, "접속기록에 없는 주소. 이 폴더가 보이는 주소가 맞는지 --url-prefix 를 확인"),
     "schema": (NOTE, "표의 모양만 있고 자료는 없는 .sql 파일. 보통 프로그램에 딸려 옴"),
 }
 # What a web site consists of. The first bytes of every other file are read.
@@ -122,23 +123,25 @@ _ROWS_RX = re.compile(
     rb"\b(?:INSERT|REPLACE)(?:\s+\w+)?(?:\s+INTO\b|(?=\s+\[))" + _TABLE + rb"VALUES?\s*\(|^COPY" + _TABLE + rb"FROM\s+stdin;",
     re.IGNORECASE | re.MULTILINE)
 _PROGRAM_START_RX = re.compile(rb"(?:\xef\xbb\xbf)?\s*<(?:%|\?(?!xml))")
+_CODE_RX = re.compile(rb"<(?:%|\?(?!xml)|!--|script|html|form)", re.IGNORECASE)
 # Programs read these files, but many servers show them as text to everybody who knows the address. A translation
 # also says password=Password, and pdf.js alone has a hundred of them.
 _PLAIN_RX = re.compile(r"\.(?:inc|ini|conf|cnf|cfg|properties)$", re.IGNORECASE)
-_TRANSLATION_RX = re.compile(r"(?:^|/)(?:lang(?:uages?)?|locales?|i18n|messages?)/", re.IGNORECASE)
+_TRANSLATION_RX = re.compile(r"(?:^|/)(?:lang(?:uages?)?|locales?|i18n|messages?)(?:/.*|[\w.-]*)\.(?:ini|properties)$", re.IGNORECASE)
 _PASS = (rb"(?<!by)(?<!com)(?:pass(?:w(?:or)?d)?|pwd?)"  # not bypass and compass
          rb"(?:_?\d{1,3}|_(?:main|sub|old|new|dev|prod|live|real|stage|staging|master|slave|admin|root|db))?")
-_VALUE = (rb"(?!(?:pass(?:wor[dt]|wd)?|pwd?|your[\w-]*|true|false|null|none|yes|off)(?:[\"'\s]|$)|\\u)"
+_VALUE = (rb"(?!(?:pass(?:wor[dt]|wd)?|pwd?|your[\w-]*|true|false|null|none|yes|off)(?:[\"'\s]|$)|\\u|\{\$|[&+][\w.]+[&+][\"'])"
           rb"[!&*-:=-~][!#-&(-~]{2,}")  # three or more signs of a keyboard
 _LOGIN_RX = re.compile(
-    _PASS + rb"[\"'\]]{0,2}[ \t]*=>?[ \t]*[\"']" + _VALUE + rb"[\"']"  # $db_password = "..."
+    _PASS + rb"[\"'\])]{0,3}[ \t]*=>?[ \t]*[\"']" + _VALUE + rb"[\"']"  # $db_password = "...", Session("pwd") = "..."
     rb"|define[ \t]*\([ \t]*[\"']\w{0,40}" + _PASS + rb"[\"'][ \t]*,[ \t]*[\"']" + _VALUE + rb"[\"']"
-    rb"|(?:[\"']|(?<=[^\s;]);[ \t]*)(?:password|pwd)[ \t]*=[ \t]*" + _VALUE +  # User ID=sa;Password=...
-    rb"|(?:new[ \t]+(?:mysqli|PDO)|(?:mysqli?|mssql|oci|odbc)_p?connect)[ \t]*\("  # server, user, password
+    rb"|(?:[\"'][ \t]*|(?<=[^\s;]);[ \t]*|[\"'](?:\w+=[^\s\"']*[ \t]+){1,9})(?:password|pwd)[ \t]*=[ \t]*" + _VALUE +  # User ID=sa;Password=...
+    rb"|(?:new[ \t]+\\?(?:mysqli|PDO)[ \t]*\(|(?:mysqli?|mssql|oci|odbc)_(?:real_|p)?connect[ \t]*\(|\.Open(?=[ \t]+[\"']))"  # server, user, password
     rb"(?:[^()\"']{0,40}[\"'][^\"']{1,80}[\"']){2}[^()\"']{0,40}[\"']" + _VALUE + rb"[\"']",
     re.IGNORECASE | re.MULTILINE)
 _INI_LOGIN_RX = re.compile(  # also behind the sign of a comment, which a visitor can read as well
-    rb"^[;#]{0,2}[ \t]{0,3}[\w.-]{0,40}" + _PASS + rb"[ \t]*=[ \t]*" + _VALUE + rb"[ \t]*\r?$", re.IGNORECASE | re.MULTILINE)
+    rb"^(?:\xef\xbb\xbf|\xff\xfe|\xfe\xff)?[ \t]{0,20}[;#]{0,2}[ \t]{0,3}[\w.-]{0,40}" + _PASS + rb"[ \t]*=[ \t]*" + _VALUE
+    + rb"(?:[ \t]+[;#].*)?[ \t]*\r?$", re.IGNORECASE | re.MULTILINE)
 # phpinfo() without a login page in front of it: Gnuboard checks the administrator in the file that it includes
 _TOOL_START_RX = re.compile(
     rb"(?!.*\b(?:include|require)).*(?<![/#*])(?<![/#*] )\bphpinfo\s*\(|<\?php\s*/\*\* Adminer", re.IGNORECASE | re.DOTALL)
@@ -190,7 +193,7 @@ def judge_content(fh: BinaryIO, path: str) -> Optional[str]:
     is_program = _PROGRAM_START_RX.match(head)
     if _PLAIN_RX.search(path) and not _TRANSLATION_RX.search(path):
         plain = start.replace(b"\x00", b"")
-        if _LOGIN_RX.search(plain) or not is_program and _INI_LOGIN_RX.search(plain):
+        if _LOGIN_RX.search(plain) or not _CODE_RX.search(plain) and _INI_LOGIN_RX.search(plain):
             return "plain"
     is_source = _SOURCE_RX.search(path) or is_program and _PLAIN_RX.search(path)
     return "db" if _SQL_RX.search(text) and not is_source and has_rows(fh, start) else None
@@ -370,7 +373,8 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
 
     Returns the first and the last day in the logs.
     """
-    prefix = unquote(re.sub(r"^\w+://[^/]*", "", prefix)).strip("/")
+    prefix = unquote(re.sub(r"^\w+://[^/]*|^(?://)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?=/)", "", prefix)).strip("/")
+    top, below = f"/{prefix}/".replace("//", "/").casefold(), False
     wanted = {f"/{prefix}/{item.path}".replace("//", "/"): item for item in found}
     any_case = {address.casefold(): item for address, item in wanted.items()}  # Windows does not care
     folders = [address for address in any_case if address.endswith("/")]
@@ -390,6 +394,7 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
                     address = re.sub(r"^https?://[^/]*", "", address.split("?", 1)[0])
                     address = re.sub(r"/{2,}", "/", unquote(address, errors="surrogateescape"))  # like os.listdir()
                     low = address.casefold()
+                    below = below or low.startswith(top)
                     item = (wanted.get(address) or any_case.get(low) or any_case.get(low.replace("+", " "))  # IIS writes + for a space
                             or next((any_case[f] for f in folders if low.startswith(f)), None))
                     if item:
@@ -400,6 +405,8 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
             readable = -1
         if readable < 0 or lines and not readable:
             found.append(Found("unread", name))
+    if first and prefix and not below:  # silence would read like "nobody has downloaded it"
+        found.append(Found("address", top))
     return (first, last) if first else None
 
 
@@ -443,14 +450,17 @@ def report(found: Sequence[Found], number: int, span: Optional[tuple[str, str]],
                   "문서 안의 개인정보는 --documents 를 붙였을 때만 찾습니다. 그림 속의 글자는 그때도 읽지 못합니다."]
     if span:
         lines += ["", f"접속기록은 {span[0]}부터 {span[1]}까지 보았습니다. 그 전과 후는 알 수 없습니다."]
-        if danger and not any(item.days for item in danger):
-            lines.append("거기에는 위험한 것을 내려받은 기록이 없습니다. 검사한 폴더가 홈페이지의 맨 위 폴더가 아니면 --url-prefix 로 주소를 적어야 찾습니다.")
+        watched = danger or [item for item in found if LABELS[item.kind][0] == LOOK]
+        if watched and not any(item.days or item.kind == "address" for item in found):
+            lines.append(f"거기에는 {'위험한 것' if danger else '위의 파일'}을 내려받은 기록이 없습니다. 검사한 폴더가 홈페이지의 맨 위 폴더가 아니면 --url-prefix 로 주소를 적어야 찾습니다.")
     elif asked_log:
         lines += ["", "접속기록에서 읽을 수 있는 줄이 없습니다. 접속기록 파일이 맞는지 확인하세요."]
     if any(item.days and item.kind != "tool" for item in danger):
         lines += ["", "위험한 것을 누군가 내려받은 기록이 있습니다. 유출(자료가 밖으로 나간 일)로 보고 templates/sme-ops/INCIDENT_NOTICE.md 의 순서대로 하세요.",
                   "신고 기한은 이 사실을 안 때부터 셉니다. 증거가 되도록 파일과 접속기록을 홈페이지 폴더 밖에 먼저 복사해 둡니다.",
                   "파일 대신 안내 화면이 나갔을 수도 있습니다. 보낸 양이 파일 크기와 비슷한지 홈페이지를 맡은 사람과 확인합니다."]
+    if any(item.kind == "plain" for item in found):
+        lines += ["", "비밀번호가 적힌 설정 파일은 서버가 남에게 내주지 않게 막습니다. 내려받은 기록이 있거나 남이 열 수 있었으면 그 안의 비밀번호도 바꿉니다."]
     if danger:
         steps = [] if asked_log else [
             "옮기기 전에, 이미 내려받은 사람이 있는지 봅니다. 접속기록(누가 언제 어느 주소를 열었는지 웹 서버가 적는 파일)을 --access-log 뒤에 적어 다시 실행합니다. "

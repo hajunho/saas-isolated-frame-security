@@ -96,6 +96,7 @@ class TestRules(unittest.TestCase):
             '<property name="password" value="{}"/>', "<password>{}</password>", '"Server=db;User Id=sa;Pwd={};Encrypt=true"',
             "DB_PW={}  # production", "PGPASSWORD={} psql -h db", "password: process.env.DB_PASSWORD || '{}',",
             'curl -d "{{\\"password\\": \\"{}\\"}}" https://app.example.com', '"source": ["db_pass = \\"{}\\"\\n"]',
+            'Application("db_password") = "{}"', 'Session("DB_PWD") = "{}"',  # classic ASP
         ):
             self.assertEqual([v for _, _, v in scan_text(text.format(PASSWORD))], [PASSWORD], text)
             self.assertEqual(scan_text(text.format(PASSWORD), assignments=False), [], text)
@@ -150,6 +151,8 @@ class TestRules(unittest.TestCase):
         for piece in ("a", "password", "password=", "ey" + "J" + "a" * 20 + ".", first, "postgres://a:b", "sk-", "a-"):
             scan_text(piece * (200_000 // len(piece)) + ",")
         scan_text('password = "' + "a1/" * 70_000 + '+"')
+        scan_text('password = "' + "-" * 200_000 + 'Ab1"')
+        scan_text("GET /login.php?pwd=" + "../" * 1_000 + "etc/passwd%00")  # such a line in a log stopped the check once
         self.assertLess(time.monotonic() - start, 30)  # normally two seconds; minutes or hours if a rule is quadratic
 
 

@@ -1,12 +1,14 @@
 import contextlib
 import io
+import os
 import tempfile
 import time
 import unittest
 import warnings
 from pathlib import Path
+from unittest import mock
 
-from sql_injection_check import main, scan_source
+from sql_injection_check import LANGUAGE, main, scan_source
 
 
 def lines(code: str, suffix: str) -> list[int]:
@@ -83,6 +85,16 @@ class FindsGluedQueries(unittest.TestCase):
             '<?php echo "Price: \\$5"; $q = "SELECT * FROM member WHERE id = 1";',
         ])
         self.check(".asp", ['sql = "select * from member where id = \'" & Request("id") & "\'"'], ['sql = "select * from member where id = ?"'])
+        glued = 'sql = "select * from member where id = \'" & id & "\'"'
+        self.check(".inc", [f"<%\n{glued}\n%>", f'<?xml version="1.0"?>\n<% {glued} %>', "<?php $q = \"SELECT * FROM t WHERE id = '$id'\";"],
+                   ["<% ' " + glued + " %>", "<p>select * from t where a = 1</p>"])  # functions of ASP stand in .inc files, too
+
+    def test_calls_of_stored_procedures(self) -> None:
+        self.check(".asp", ['sql = "exec usp_login \'" & id & "\',\'" & pw & "\'"', 'sql = "EXECUTE dbo.[usp_login] @id = \'" & id & "\'"'],
+                   ['sql = "exec usp_login ?, ?"'])
+        self.check(".java", ['con.prepareCall("{call shop.sp_login(\'" + id + "\')}");'], ['con.prepareCall("{call sp_login(?)}");'])
+        self.check(".php", ['<?php mssql_query("exec usp_login \'$id\'");'], ['<?php echo "Call the shop at $phone";'])
+        self.check(".cs", ['q = "EXEC usp_Login \'" + id;'], ['log("execute this " + job);'])
 
     def test_mapper_files(self) -> None:
         self.check(".xml", [
@@ -125,15 +137,23 @@ class FindsGluedQueries(unittest.TestCase):
     def test_fixed_queries_and_other_texts_are_no_alarm(self) -> None:
         self.check(".vb", [], ['q = "SELECT * FROM t " & _\r\n    "WHERE id = ?"'])
         self.check(".java", [], ['q = "SELECT * FROM t " + // the table\n "WHERE id = ?";'])
-        self.check(".js", [], ["log(`Select a file from ${list.join(',')}`)", "q = `SELECT \\${x} FROM t`"])
+        self.check(".js", [], ["log(`Select a file from ${list.join(',')}`)", "q = `SELECT \\${x} FROM t`",
+                               "q = 'SELECT * FROM orders WHERE member_id = ?' // orders + items"])
         self.check(".xml", [], ['<configuration><property name="url" value="${url}"/><mappers><mapper resource="a.xml"/></mappers></configuration>'])
 
     def test_time_stays_short_for_odd_files(self) -> None:
         started = time.monotonic()
         for suffix, code in ((".js", '"' + "select " * 50_000 + '"'), (".py", "x = 1 # " + "select " * 50_000), (".js", "(/[" * 50_000),
-                             (".xml", "<mapper>" + "${" * 50_000), (".xml", "<mapper>" + "<!--" * 50_000)):
+                             (".xml", "<mapper>" + "${" * 50_000), (".xml", "<mapper>" + "<!--" * 50_000),
+                             (".js", "import a from 'a'\n\n" + "/" * 100_000 + "\n// a\nlet b"), (".js", "'use strict'\n" + "/* - */ /* a */\n" * 5_000 + "a"),
+                             (".php", "<?php $a = 'a' " + "# / * \n/**/" * 5_000), (".vb", 'a = "a" ' + "_\n" * 50_000), (".asp", 'a = "a"' + " _ " * 50_000)):
             scan_source(code, suffix)
         self.assertLess(time.monotonic() - started, 20)
+
+    def test_empty_file(self) -> None:
+        for suffix in LANGUAGE:  # the shop software Gnuboard has five empty .php files
+            with self.subTest(suffix):
+                self.assertEqual(scan_source("", suffix), ([], 0))
 
     def test_comments_and_line_numbers(self) -> None:
         self.check(".vb", [], ["' \"SELECT * FROM t WHERE id = \" & id"])
@@ -202,14 +222,37 @@ class CommandLine(unittest.TestCase):
             (Path(folder) / "notes.txt").write_text("x", encoding="utf-8")
             self.assertEqual(self.run_main(str(Path(folder) / "notes.txt"))[0], 2)
             (Path(folder) / "broken.py").unlink()
-            (Path(folder) / "big.js").write_bytes(b" " * 2_000_001)
+            (Path(folder) / "deep.py").write_text("(" * 5_000, encoding="utf-8")
             self.assertEqual(self.run_main(folder)[0], 2)
+            (Path(folder) / "deep.py").unlink()
+            (Path(folder) / "big.js").write_bytes(b" " * 2_000_001)
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 2)
+            self.assertIn("big.js (너무 큼)", out)
             (Path(folder) / "ok.js").write_text("x", encoding="utf-8")
             code, out = self.run_main(folder)
             self.assertEqual(code, 2)  # one file was not checked
             self.assertIn("파일 1개 검사, 고칠 곳 0곳, 이유를 적고 허용한 줄 0곳, 검사하지 못한 파일 1개", out)
         self.assertEqual(self.run_main()[0], 2)
         self.assertEqual(self.run_main("does-not-exist")[0], 2)
+
+    def test_a_folder_that_cannot_be_opened_is_no_pass(self) -> None:
+        real = os.scandir
+
+        def scandir(path: str) -> object:
+            if os.path.basename(path) == "closed":
+                raise PermissionError(13, "Permission denied", path)
+            return real(path)
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "closed").mkdir()
+            (Path(folder) / "ok.js").write_text("x", encoding="utf-8")
+            self.assertEqual(self.run_main(folder)[0], 0)
+            with mock.patch("os.scandir", side_effect=scandir):
+                code, out = self.run_main(folder)
+            self.assertEqual(code, 2)
+            self.assertIn("closed (폴더를 열 수 없음)", out)
+            self.assertIn("검사하지 못한 파일 1개", out)
 
 
 if __name__ == "__main__":

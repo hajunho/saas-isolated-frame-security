@@ -7,7 +7,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const read = (name) => readFileSync(path.join(__dirname, '..', 'templates', name), 'utf8');
+const read = (name) => readFileSync(path.join(__dirname, '..', 'templates', name), 'utf8').replaceAll('\r\n', '\n'); // Git for Windows
 const only = (text, pattern) => {
   const found = [...text.matchAll(pattern)];
   assert.equal(found.length, 1, String(pattern));
@@ -44,11 +44,11 @@ for (const [name, refuses] of Object.entries(servers)) {
   test(`${name} refuses what somebody left behind and serves the rest`, () => {
     for (const url of ['/shop.sql', '/backup/SHOP_2019.SQL', '/db.sql.gz', '/shop.sql.20260101', '/shop.sql2', '/data.sqlite3', '/member.mdb', '/a.bak',
       '/config.php.bak', '/config.php_20260101', '/config.php.old', '/web.config.bak', '/index.jsp-copy', '/index.php~', '/lib/dbconn.inc', '/config.ini', '/db.conf', '/my.cnf', '/app.cfg', '/old/site.backup',
-      '/.env', '/.env.local', '/.git/config', '/shop/.git/HEAD', '/.htpasswd']) {
+      '/.env', '/.env.local', '/.git/config', '/shop/.git/HEAD', '/.htpasswd', '/shop.sql/', '/config.php.bak/', '/config.php_backup', '/config.php_orig', '/config.php.txt', '/shop.sql_old', '/shop.sql.tar.gz', '/shop.dmp.zip', '/shop.mdf.zip', '/shop.dump.gz', '/shop.accdb.zip', '/web.config.txt', '/web.config_old', '/shop.sql2.gz/', '/a.bak//']) {
       assert.equal(refuses(url), true, url);
     }
     for (const url of ['/', '/index.php', '/index.html', '/config.php', '/css/site.css', '/img/photo.old-town.jpg', '/files/price-list.zip', '/board/view.php',
-      '/sqlite-guide.html', '/backup-service.html', '/js/app.2026.js', '/goods/inc/list.html', '/conf/guide.html', '/locale/ko/viewer.properties', '/.well-known/security.txt', '/.well-known/acme-challenge/token', '/a.b/c.png']) {
+      '/sqlite-guide.html', '/backup-service.html', '/js/app.2026.js', '/js/app.config.js', '/js/env.config.json', '/assets/app.config-8f3a21.js', '/goods/inc/list.html', '/conf/guide.html', '/locale/ko/viewer.properties', '/.well-known/security.txt', '/.well-known/acme-challenge/token', '/a.b/c.png']) {
       assert.equal(refuses(url), false, url);
     }
   });
