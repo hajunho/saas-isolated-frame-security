@@ -1637,19 +1637,27 @@ class StandardWebhookVerifier:
 # ---------------------------------------------------------------------------
 # 11. Real-Time PII & OPSEC Zero-Leak Auditor + GRC/AI JSONL Exporter
 # ---------------------------------------------------------------------------
+# Not \b: for Python a Korean letter and "_" belong to the word, so 010-1234-5678로 and hong_900101-1234567 had no edge.
+_START, _END = r"(?<![0-9A-Za-z])", r"(?![0-9A-Za-z])"
 _PII_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("kr_mobile_phone", re.compile(r"(?:\+82[-. ]?(?:\(0\)|0)?|\b0)1[016789][-. ]?\d{3,4}[-. ]?\d{4}\b")),
+    ("kr_mobile_phone", re.compile(
+        r"(?:\+82[-. ]?(?:\(0\)|0)?|" + _START + r"0)1[016789][-. ]?\d{3,4}[-. ]?\d{4}" + _END
+    )),
     # Starts with a birth date, which rules out most millisecond timestamps. No checksum test:
     # numbers issued since October 2020 no longer carry one.
-    ("kr_resident_or_foreigner_id", re.compile(r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}\b")),
+    ("kr_resident_or_foreigner_id", re.compile(
+        _START + r"\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}" + _END
+    )),
     # Visa, Mastercard (51-55 and 2221-2720), Discover; then American Express. Luhn-checked below.
     # The lookahead tries every start: in `order 4512 4111 1111 1111 1111` the card comes second.
     ("payment_card_pan", re.compile(
-        r"(?=(\b(?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|6011|65\d{2})[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b"
-        r"|\b3[47]\d{2}[- ]?\d{6}[- ]?\d{5}\b))"
+        r"(?=(" + _START + r"(?:(?:4\d{3}|5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720|6011|65\d{2})[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}"
+        r"|3[47]\d{2}[- ]?\d{6}[- ]?\d{5})" + _END + r"))"
     )),
     # RFC 5321 lengths. Without a limit, text like "a-a-a-..." takes time quadratic in its length.
-    ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}\b")),
+    ("email_address", re.compile(
+        _START + r"[A-Za-z0-9_][A-Za-z0-9._%+-]{0,63}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}" + _END
+    )),
     # No \b: keys also turn up as `backup_AKIA...` or `token%3Dghp_...`
     ("private_key_or_cloud_secret", re.compile(
         r"BEGIN (?:[A-Z]+ )?PRIVATE KEY|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
