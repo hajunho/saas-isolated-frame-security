@@ -53,7 +53,46 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 
 ---
 
-## 6. 주요 컴플라이언스 매핑 참고
+## 6. 실제 사고에서 되풀이된 문제 점검
+
+2025~2026년 한국과 해외에서 알려진 사고에서 자주 나온 것만 모았습니다. 괄호 안의 번호를 누르면 [사고 지도](KOREA_INCIDENTS_2025_2026.md)에서 관련 사고와 먼저 할 일을 볼 수 있습니다.
+
+- [ ] **남의 정보**: 계정 두 개로 시험해, A의 주문·이력서·진료 기록 주소가 B에게 열리지 않는다. ([P01](KOREA_INCIDENTS_2025_2026.md#p01))
+- [ ] **필요한 항목만**: 서버가 화면에 필요한 항목만 보낸다. 화면에 안 보이는 전화번호나 주소를 함께 보내지 않는다. ([P01](KOREA_INCIDENTS_2025_2026.md#p01))
+- [ ] **SQL 삽입**: 화면에서 받은 값을 SQL 문장에 이어 붙이는 코드가 없다. 옛 게시판과 쓰지 않는 페이지도 확인했다. ([P02](KOREA_INCIDENTS_2025_2026.md#p02))
+- [ ] **로그인 시도**: 실패를 계정별, 주소별, 사이트 전체로 세고 갑자기 늘면 알림이 온다. ([P03](KOREA_INCIDENTS_2025_2026.md#p03))
+- [ ] **관리자 화면**: 아무 곳에서나 열리지 않고, 계정마다 2단계 인증이 켜져 있다. ([P04](KOREA_INCIDENTS_2025_2026.md#p04))
+- [ ] **원격접속**: 관리용 포트와 원격 데스크톱이 인터넷에 열려 있지 않다. VPN 장비의 처음 비밀번호를 바꿨고 업데이트를 미루지 않는다. ([P05](KOREA_INCIDENTS_2025_2026.md#p05))
+- [ ] **CCTV와 저장장치**: CCTV, 녹화기, 저장장치(NAS), 공유기의 처음 비밀번호를 바꿨고, 관리 화면이 인터넷에서 열리지 않는다. [고치는 순서](../templates/sme-ops/CCTV_AND_DEVICES.md) ([P24](KOREA_INCIDENTS_2025_2026.md#p24))
+- [ ] **오래된 서버와 공개 설정**: 쓰지 않는 서버를 껐고, 저장소와 시험 서버가 로그인 없이 열리지 않는다. 홈페이지 폴더에 DB 사본이나 압축 파일이 없다. ([P13](KOREA_INCIDENTS_2025_2026.md#p13), [P14](KOREA_INCIDENTS_2025_2026.md#p14))
+- [ ] **AI로 만든 앱**: 손님에게 열기 전에 [점검표](../templates/sme-ops/APP_BEFORE_RELEASE.md)로 데이터베이스의 규칙과 화면 파일에 든 키를 봤다. ([P25](KOREA_INCIDENTS_2025_2026.md#p25))
+- [ ] **패키지**: 새로 나온 패키지를 바로 설치하지 않고, 설치할 버전을 잠금 파일로 고정했다. ([P12](KOREA_INCIDENTS_2025_2026.md#p12))
+- [ ] **키와 토큰**: 코드와 옛 커밋에 키가 없다. 나온 키는 지우기만 하지 않고 폐기한 뒤 새로 발급했다. ([P06](KOREA_INCIDENTS_2025_2026.md#p06), [P07](KOREA_INCIDENTS_2025_2026.md#p07))
+- [ ] **직원 PC와 클라우드 서비스**: 급한 부탁은 아는 번호로 다시 전화해 확인한다. 외부 앱 연결은 관리자만 허용한다. ([P08](KOREA_INCIDENTS_2025_2026.md#p08), [P09](KOREA_INCIDENTS_2025_2026.md#p09))
+- [ ] **떠난 사람과 업체**: 퇴사하거나 계약이 끝난 날 계정을 끄고, 그 사람이나 업체가 알던 비밀번호와 키를 바꾼다. ([P10](KOREA_INCIDENTS_2025_2026.md#p10), [P11](KOREA_INCIDENTS_2025_2026.md#p11))
+- [ ] **백업**: 사본 하나는 평소 관리자 계정으로 지울 수 없는 곳에 있고, 최근 6개월 안에 실제로 되돌려 봤다. ([P16](KOREA_INCIDENTS_2025_2026.md#p16), [P23](KOREA_INCIDENTS_2025_2026.md#p23))
+- [ ] **보관**: 보관 기간이 지난 정보와 법에 근거가 없는 주민등록번호를 지웠다. 남은 것은 암호화했다. ([P17](KOREA_INCIDENTS_2025_2026.md#p17), [P18](KOREA_INCIDENTS_2025_2026.md#p18))
+- [ ] **기록**: 접속기록을 서버 밖에도 보낸다. 밤과 주말에도 알림을 받는 사람이 있다. ([P19](KOREA_INCIDENTS_2025_2026.md#p19))
+- [ ] **사고 첫 1시간**: 누가 결정하고 어디에 신고하는지 적은 종이가 있다. 서버를 다시 설치하기 전에 증거를 남긴다. ([P20](KOREA_INCIDENTS_2025_2026.md#p20))
+- [ ] **공개와 이체**: 파일을 공개하거나 돈을 보내기 전에 다른 사람이 한 번 더 본다. ([P21](KOREA_INCIDENTS_2025_2026.md#p21), [P22](KOREA_INCIDENTS_2025_2026.md#p22))
+
+**해외 사고에서 더 나온 것** ([해외 사고 2025~2026](WORLD_INCIDENTS_2025_2026.md#3-해외-사고에서-배운-것))
+
+- [ ] **바뀐 계좌**: 거래처 계좌가 바뀌면 전부터 알던 번호로 전화해 확인하고, 다른 사람이 승인한 뒤 며칠 기다렸다 보낸다. ([P27](KOREA_INCIDENTS_2025_2026.md#p27))
+- [ ] **초기화 부탁**: 비밀번호나 등록된 전화번호를 바꿔 달라는 전화는 끊고 등록된 번호로 다시 건다. 관리자 계정은 두 사람이 확인한다. ([P28](KOREA_INCIDENTS_2025_2026.md#p28))
+- [ ] **결제 화면의 스크립트**: 결제 화면에 정해 둔 스크립트만 허용하고, 매일 승인한 목록과 비교한다. ([P29](KOREA_INCIDENTS_2025_2026.md#p29))
+- [ ] **AI의 권한과 요금**: AI가 지우거나 보내는 일은 사람이 승인한다. AI와 클라우드의 키마다 금액 상한이 있다. ([P30](KOREA_INCIDENTS_2025_2026.md#p30))
+- [ ] **연결한 서비스**: 우리 자료에 연결된 서비스를 모두 적었고, 그 회사가 뚫리면 어디서 끊는지 안다. ([P31](KOREA_INCIDENTS_2025_2026.md#p31))
+- [ ] **긴 중단**: 우리 시스템이나 빌려 쓰는 서비스가 몇 주 멈춰도 주문을 받고 월급을 줄 방법을 종이에 적었다. ([P32](KOREA_INCIDENTS_2025_2026.md#p32))
+- [ ] **임시 계정과 예외**: 임시 계정과 잠깐 끈 보호 장치마다 끝나는 날과 맡은 사람이 있다. ([P33](KOREA_INCIDENTS_2025_2026.md#p33))
+- [ ] **확인 단계**: 2단계 인증을 거치지 않고 송금이나 변경 주소를 바로 불러도 서버가 거절한다. ([P34](KOREA_INCIDENTS_2025_2026.md#p34))
+- [ ] **종이와 저장장치**: 버리는 서류와 디스크를 되살릴 수 없게 없애고 기록을 남긴다. ([P35](KOREA_INCIDENTS_2025_2026.md#p35))
+- [ ] **우리 회사 사칭**: 우리가 묻지 않는 것을 고객에게 미리 알렸고, 우리 주소로 가짜 메일을 보내지 못하게 막았는지 [도구](../reference/ops-python/mail_domain_check.py)로 봤다. ([P36](KOREA_INCIDENTS_2025_2026.md#p36))
+- [ ] **해외 고객**: 고객이 사는 나라와 그 나라의 신고 기한을 안다. ([나라별 신고와 안내](world/RULES.md))
+
+---
+
+## 7. 주요 컴플라이언스 매핑 참고
 
 | 통제 항목 | KISA ISMS-P 참고 영역 | 개인정보 안전성 확보조치 | OWASP ASVS v5.0 | NIST CSF 2.0 |
 |---|---|---|---|---|
@@ -61,6 +100,12 @@ SaaS 서비스에 **교차 출처 격리 프레임(Cross-Origin Isolated Sandbox
 | 1회용 프레임 토큰 & 제어면 인증 | 2.5 인증 및 권한관리 | 접근권한 관리 · 접속기록 | V9.1 Token source and integrity, V9.2 Token content, V8.3 Operation Level Authorization | PR.AA (Identity & Access) |
 | Zero-Pickle(CWE-502) · XXE · SSRF 방어 | 2.8.1 보안 요구사항 정의(안전한 코딩) · 2.10.3 공개서버 보안 | 접근통제 · 시스템 보호 | V1.2 Injection Prevention, V1.5 Safe Deserialization, V13.2 Backend Communication Configuration | PR.DS / PR.PS |
 | Passkey Step-Up 재인증 | 2.5.3 사용자 인증 | 안전한 인증수단 적용 | V6.5 General MFA, V6.7 Cryptographic authentication mechanism | PR.AA-03 |
+| 대량 로그인 시도 · 관리자 2단계 인증 · 서명키 교체 | 2.5.3 사용자 인증 · 2.5.4 비밀번호 관리 · 2.5.5 특수 계정 및 권한 관리 · 2.7.2 암호키 관리 | 접근권한 관리 · 접근통제 | V6.2 Password Security, V6.3 General Authentication Security, V6.5 General MFA, V9.1 Token source and integrity | PR.AA-03 |
+| 정보의 주인 확인 · 대량 조회 제한 · 두 사람 승인 | 2.6.3 응용프로그램 접근 · 2.2.2 직무 분리 · 2.11.3 이상행위 분석 및 모니터링 | 접근권한 관리 · 접근통제 | V8.2 General Authorization Design, V2.3 Business Logic Security, V2.4 Anti-automation | PR.AA-05 |
+| 저장할 때 암호화 · 업로드 확인 · 공개 전 검사 | 2.7.1 암호정책 적용 · 2.10.3 공개서버 보안 · 2.10.9 악성코드 통제 | 개인정보의 암호화 · 악성프로그램 방지 | V11.3 Encryption Algorithms, V11.4 Hashing and Hash-based Functions, V5.2 File Upload and Content, V5.3 File Storage | PR.DS-01, PR.PS-05 |
+| 송금 계좌 변경 확인 · 확인 단계 강제 · 긴급 정지 | 2.2.2 직무 분리 · 2.10.4 전자거래 및 핀테크 보안 · 2.9.2 성능 및 장애관리 | 접근권한 관리 | V2.3 Business Logic Security, V2.4 Anti-automation, V8.3 Operation Level Authorization | PR.AA-05, RS.MI-01 |
+| 비밀번호 초기화와 상담 창구의 본인 확인 | 2.5.3 사용자 인증 · 2.5.4 비밀번호 관리 · 2.2.4 인식제고 및 교육훈련 | 접근권한 관리 · 접근통제 | V6.4 Authentication Factor Lifecycle and Recovery | PR.AA-01, PR.AA-02 |
+| 백업 · 퇴사자 · 업체 · 보관 기간 월 점검 | 2.2.5 퇴직 및 직무변경 관리 · 2.3.4 외부자 계약 변경 및 만료 시 보안 · 2.9.3 백업 및 복구관리 · 3.4.1 개인정보 파기 | 접근권한 관리 · 개인정보의 파기 | V14.1 Data Protection Documentation, V15.1 Secure Coding and Architecture Documentation | PR.DS-11, GV.SC-10 |
 | 감사 로그 · 포트스캔 함정 · 회귀 게이트 | 2.9.4 로그 및 접속기록 관리 · 2.9.5 로그 및 접속기록 점검 · 2.11.3 이상행위 분석 및 모니터링 | 접속기록의 보관 및 점검 | V16.2 General Logging, V16.3 Security Events, V16.4 Log Protection | DE.CM (Continuous Monitoring) |
 
 > *본 매핑은 실무 참고용이며, 실제 인증 심사 시에는 최신 [KISA ISMS-P](https://isms-p.or.kr) 및 [개인정보보호위원회](https://www.pipc.go.kr) 고시 원문을 기준으로 확인하시기 바랍니다.*

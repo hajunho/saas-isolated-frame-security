@@ -20,6 +20,34 @@
 
 ---
 
+## 실제로 난 사고에서 시작하기 (한국과 해외, 2025~2026)
+
+보안 담당자가 없는 회사라면 여기부터 보세요. 최근 한국과 해외에서 알려진 사고에서 무엇이 잘못됐는지 모으고, 그 문제를 줄이는 코드와 문서가 **이 저장소의 어디에 있는지** 연결했습니다.
+
+| 알고 싶은 것 | 볼 곳 |
+|---|---|
+| 작은 회사가 먼저 할 일 9가지 | [사고 지도 1장](docs/KOREA_INCIDENTS_2025_2026.md#1-작은-회사가-먼저-할-일) |
+| 사고에서 되풀이된 문제와 대비책이 있는 파일 | [사고 지도](docs/KOREA_INCIDENTS_2025_2026.md) |
+| 한국 사고 하나하나의 내용과 출처 | [2027년](docs/korea/2027.md), [2026년](docs/korea/2026.md), [2025년까지](docs/korea/2025.md) |
+| 개인정보보호위원회가 조사해 처분한 결정 | [결정 목록](docs/KOREA_DECISIONS_2025_2026.md) |
+| 일본과 다른 나라의 사고와 대응 (현지 말과 한국어) | [해외 사고](docs/WORLD_INCIDENTS_2025_2026.md) |
+| 매달 30분 점검 | [중소기업 운영 점검](templates/sme-ops/README.md) |
+| 점검 도구를 쓰고 싶은데 Python이 처음이다 | [점검 도구 14개를 실행하는 법](templates/sme-ops/TOOLS.md) |
+| 정부가 2027년 3월까지 점검하라고 한 네 가지 | [점검하는 법](templates/sme-ops/README.md#정부가-2027년-3월까지-점검하라고-한-네-가지) |
+| AI로 만든 앱을 손님에게 열어도 되는지 | [열기 전 30분 점검](templates/sme-ops/APP_BEFORE_RELEASE.md) |
+| KISA 같은 곳에서 점검과 도움을 받고 싶다 | [받을 수 있는 도움과 전화번호](templates/sme-ops/FREE_HELP.md) |
+| 지금 사고가 났다 | [첫 1시간 순서표와 신고·통지 초안](templates/sme-ops/INCIDENT_NOTICE.md) |
+| 속아서 돈을 보냈다, 바뀐 계좌로 보내 달라는 메일을 받았다 | [송금 사기를 막는 한 장](templates/sme-ops/PAYMENT_FRAUD.md) |
+| 외국에 사는 고객의 정보도 유출됐다 | [나라별 신고 기한과 법 조문](docs/world/RULES.md), [영어·일본어 안내문 초안](templates/sme-ops/OVERSEAS_CUSTOMER_NOTICE.md) |
+
+- 대비책마다 **있음, 일부, 없음, 모름**을 적었습니다. 모자란 점과, 이 자료를 정리한 AI(Claude Opus 5.6)도 모르는 것도 그대로 적었습니다.
+- 대비책이 "있음"이어도 그 사고를 막을 수 있었다는 뜻은 아닙니다.
+- 자료를 이어서 고치는 방법은 사람과 AI 모두 [AGENTS.md](AGENTS.md)를 보면 됩니다.
+
+> *English: an incident-to-defense map of publicly reported security incidents (2025–2026) in Korea, Japan and other countries. Each entry has its sources, and gaps and unknowns are stated as such. The [incidents outside Korea](docs/WORLD_INCIDENTS_2025_2026.md) and the [breach notification rules of 16 countries and regions](docs/world/RULES.md) are written in the local language first, with a Korean translation below.*
+
+---
+
 ## 핵심 아키텍처 (Cross-Origin Isolated Sandbox Pattern)
 
 ```mermaid
@@ -88,11 +116,12 @@ cp templates/vibe-coding/PULL_REQUEST_TEMPLATE.md <your-fe-repo>/.github/pull_re
 외부 패키지 설치 없이 Node.js(v22+)만으로 **단위 테스트**와 **이중 출처(`localhost:4100` ↔ `127.0.0.1:4200`) 격리 데모**를 즉시 실행할 수 있습니다.
 
 ```bash
-# 1) Node.js 7계층 게이트웨이 + 1회용 프레임 토큰 + Fetch Metadata + Standard Webhooks + 데모 서버 + DOM 새니타이저 테스트
-node --test reference/backend-node/securityGateway.test.js reference/backend-node/frameToken.test.js reference/backend-node/fetchMetadata.test.js reference/backend-node/standardWebhook.test.js reference/backend-node/server.test.js reference/frontend-react/domSanitize.test.js
+# 1) Node.js 테스트: 7계층 게이트웨이, 1회용 프레임 토큰, 로그인·권한·승인·송금·AI 한도·암호화·기록 모듈, 데모 서버, DOM 새니타이저, 사고 지도 도구
+node --test reference/backend-node/*.test.js reference/frontend-react/domSanitize.test.js tools/*.test.js
 
-# 2) Python 7계층 방어 + 자동화 레드팀 자가 점검 레퍼런스 테스트 (Strict warnings-as-errors)
+# 2) Python 테스트: 7계층 방어와 레드팀 자가 점검, 중소기업 운영 점검 도구 (경고도 오류로 처리)
 python -W error -m unittest discover -s reference/backend-python-fastapi -v
+python -W error -m unittest discover -s reference/ops-python -v
 
 # 3) 이중 출처(Parent <-> Cross-Origin Sandbox Frame) 데모 서버 실행
 LOG_FETCH_METADATA=1 node reference/backend-node/server.js
@@ -110,8 +139,22 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 
 | 경로 | 설명 |
 |---|---|
+| [docs/KOREA_INCIDENTS_2025_2026.md](docs/KOREA_INCIDENTS_2025_2026.md) | **한국 침해사고 2025~2026: 되풀이된 문제, 먼저 할 일, 대비책이 있는 파일, 모자란 점, 모르는 것** ([사고 목록](docs/korea) · [개인정보보호위원회 결정 목록](docs/KOREA_DECISIONS_2025_2026.md) · [원본 데이터 JSON](docs/KOREA_INCIDENTS_2025_2026.json) · [문서 생성·검사 도구](tools/incident_map.js)) |
+| [docs/WORLD_INCIDENTS_2025_2026.md](docs/WORLD_INCIDENTS_2025_2026.md) | **해외 침해사고 2025~2026: 일본, 미국, 유럽 등의 사고와 회사·당국의 대응. 현지 말로 쓴 요약 아래에 한국어 번역이 있습니다** ([나라별 신고 규정과 법 조문](docs/world/RULES.md) · [원본 데이터 JSON](docs/WORLD_INCIDENTS_2025_2026.json) · [문서 생성 도구](tools/incident_world.js)) |
+| [AGENTS.md](AGENTS.md) | 이 저장소를 이어서 고칠 사람과 AI를 위한 안내 (사고 추가 순서, 정직하게 쓰는 규칙, 갱신 기록) |
+| [templates/sme-ops/](templates/sme-ops/README.md) | **중소기업 운영 점검: 매달 30분 점검표, [직원 PC·사칭 연락·클라우드 서비스 설정](templates/sme-ops/STAFF_AND_SAAS.md), [업체 계약 조항 초안](templates/sme-ops/VENDOR_CLAUSES.md), [사고 첫 1시간과 신고·통지 초안](templates/sme-ops/INCIDENT_NOTICE.md)**. 상황별 문서: [송금 사기](templates/sme-ops/PAYMENT_FRAUD.md) · [본인 확인](templates/sme-ops/IDENTITY_CHECK.md) · [연결한 서비스](templates/sme-ops/CONNECTED_SERVICES.md) · [밤과 주말의 알림](templates/sme-ops/ALERT_DUTY.md) · [긴 중단](templates/sme-ops/OUTAGE_PLAN.md) · [계정·사이트·서류 없애기](templates/sme-ops/RETIRE_AND_DISPOSE.md) · [무엇을 얼마나 보관하나](templates/sme-ops/KEEP_AND_DELETE.md) · [ERP 서버와 저장장치(NAS)](templates/sme-ops/ERP_AND_NAS.md) · [CCTV와 공유기](templates/sme-ops/CCTV_AND_DEVICES.md) · [AI로 만든 앱을 열기 전에](templates/sme-ops/APP_BEFORE_RELEASE.md) · [해외 고객 안내문](templates/sme-ops/OVERSEAS_CUSTOMER_NOTICE.md) |
+| [templates/remote-access/](templates/remote-access/README.md) | SSH·VPN·유지보수 업체 접속을 잠그는 순서와 설정 파일 |
+| [templates/supply-chain/](templates/supply-chain/README.md) | 새로 나온 패키지를 며칠 기다렸다 설치하고, 설치 스크립트를 막는 설정 (npm · pnpm · pip · uv · Dependabot · GitHub Actions). 악성 버전 소식을 들었을 때와 모르는 사람에게 폴더를 받았을 때의 순서 |
+| [templates/nginx/uploads-no-exec.conf](templates/nginx/uploads-no-exec.conf) · [checkout-csp.conf](templates/nginx/checkout-csp.conf) | 올라온 파일이 실행되지 않게 따로 내주는 Nginx 설정, 결제 화면에 정해 둔 스크립트만 허용하는 Nginx 설정 |
+| [templates/apache/leftover-files.htaccess](templates/apache/leftover-files.htaccess) · [templates/iis/leftover-files.web.config](templates/iis/leftover-files.web.config) | 홈페이지 폴더에 남은 DB 사본과 옛 설정 파일을 내주지 않는 설정: Apache용(임대 서버의 `.htaccess`에 붙여 넣기)과 윈도우 서버의 IIS용(`web.config`) |
+| [reference/ops-python/](reference/ops-python) | 처음이면 [실행하는 법](templates/sme-ops/TOOLS.md)부터 봅니다. **설치가 필요 없는 점검 도구 (Python 표준 라이브러리만 사용): [운영 점검](reference/ops-python/sme_ops_check.py) · [밖에서 보이는 것](reference/ops-python/outside_check.py) · [코드에 적힌 키](reference/ops-python/secret_scan.py) · [공개 전 파일 검사](reference/ops-python/publish_check.py) · [홈페이지 폴더에 남은 DB 사본](reference/ops-python/web_folder_check.py) · [기한이 지난 정보 지우기](reference/ops-python/retention_cleanup.py) · [파일 변조와 웹셸](reference/ops-python/file_integrity.py) · [이어 붙인 SQL](reference/ops-python/sql_injection_check.py) · [접속기록에서 물어볼 것](reference/ops-python/access_log_review.py) · [결제 화면의 스크립트](reference/ops-python/page_script_check.py) · [남의 정보가 열리는지](reference/ops-python/two_account_check.py) · [악성 패키지가 있는지](reference/ops-python/lockfile_check.py) · [받은 폴더를 열기 전에](reference/ops-python/received_folder_check.py) · [우리 주소를 쓴 가짜 메일](reference/ops-python/mail_domain_check.py)** |
+| [reference/backend-node/loginGuard.js](reference/backend-node/loginGuard.js) · [adminGate.js](reference/backend-node/adminGate.js) · [signingKeyRing.js](reference/backend-node/signingKeyRing.js) | 다른 곳에서 유출된 비밀번호로 들어오는 시도 막기, 관리자 화면의 접속 주소 제한과 2단계 인증, 서명키 교체와 즉시 폐기 |
+| [reference/backend-node/objectAccess.js](reference/backend-node/objectAccess.js) · [bulkReadGuard.js](reference/backend-node/bulkReadGuard.js) · [twoPersonApproval.js](reference/backend-node/twoPersonApproval.js) | 정보의 주인 확인, 화면에 필요한 항목만 보내기, 대량 조회 막기, 돈과 자료를 내보낼 때 두 사람 승인 |
+| [reference/backend-node/accountRecovery.js](reference/backend-node/accountRecovery.js) · [confirmedAction.js](reference/backend-node/confirmedAction.js) · [payeeGuard.js](reference/backend-node/payeeGuard.js) | 말로 속여도 넘어가지 않는 비밀번호 초기화, 확인 단계를 건너뛴 송금·변경 막기, 바뀐 계좌 확인과 송금 속도 제한 |
+| [reference/backend-node/stopSwitch.js](reference/backend-node/stopSwitch.js) · [agentGuard.js](reference/backend-node/agentGuard.js) | 위험한 기능 하나만 바로 멈추고 두 사람이 다시 켜기, AI가 쓸 수 있는 기능과 요금 한도 |
+| [reference/backend-node/uploadGuard.js](reference/backend-node/uploadGuard.js) · [dataAtRest.js](reference/backend-node/dataAtRest.js) · [auditChain.js](reference/backend-node/auditChain.js) · [logMask.js](reference/backend-node/logMask.js) | 올라온 파일의 내용 확인, 저장할 때 암호화와 비밀번호 저장, 고치면 티가 나는 접속기록, 기록에 남는 카드번호와 비밀번호 가리기 |
 | [templates/caddy/Caddyfile.hardened](templates/caddy/Caddyfile.hardened) | **2026 하드닝 Caddy 2 리버스 프록시 + 격리 프레임 템플릿 (`trusted_proxies`, 오버라이드/Forwarded 헤더 제거, Slowloris 타임아웃, CSP3 + Reporting-Endpoints, `/admin` DENY)** ([가이드](templates/caddy/README.md)) |
-| [templates/nginx/reverse-proxy-hardened.conf](templates/nginx/reverse-proxy-hardened.conf) | **2026 하드닝 Nginx SaaS 리버스 프록시 템플릿 (TLS 1.2/1.3 AEAD, Slowloris 방어, IP별 요청 수 제한, 등록되지 않은 호스트 거절, 오버라이드/Forwarded 헤더 제거, 숨김 파일 차단, `/admin` DENY)** |
+| [templates/nginx/reverse-proxy-hardened.conf](templates/nginx/reverse-proxy-hardened.conf) | **2026 하드닝 Nginx SaaS 리버스 프록시 템플릿 (TLS 1.2/1.3 AEAD, Slowloris 방어, IP별 요청 수 제한, 등록되지 않은 호스트 거절, 오버라이드/Forwarded 헤더 제거, 숨김 파일과 남은 DB 사본 차단, `/admin` DENY)** |
 | [templates/nginx/isolated-sandbox-frame.conf](templates/nginx/isolated-sandbox-frame.conf) | 운영용 Nginx 이중 출처 + CSP(`frame-ancestors` · `default-src 'none'`)/Referrer/No-Store 헤더 템플릿 |
 | [templates/host-firewall/](templates/host-firewall/README.md) | **Docker 호스트용 L3/L4 포트스캔 함정 (UFW 미끼 포트 + Fail2Ban + `nftables` `input`/`forward` 이중 체인 `drop`, IPv4·IPv6)** |
 | [templates/container-hardening/](templates/container-hardening/README.md) | **CIS Docker Benchmark v1.8.0 컨테이너 하드닝 템플릿 (비루트 멀티스테이지 Dockerfile + `read_only` + `noexec` tmpfs + `cap_drop ALL` + CI 자동 감사기)** |
@@ -133,7 +176,7 @@ node reference/backend-node/fetchMetadata.e2e.js chromium firefox webkit
 | [docs/ARCHITECTURE_AND_THREAT_MODEL.md](docs/ARCHITECTURE_AND_THREAT_MODEL.md) | 교차 출처 격리 아키텍처 심층 가이드 & 위협 모델 |
 | [docs/DEFENSE_IN_DEPTH_7_LAYERS.md](docs/DEFENSE_IN_DEPTH_7_LAYERS.md) | **7계층 SaaS 심층 방어 · 실시간 봇/스캐너/SSRF/CWE-502 대응 · 15분 IR 플레이북 총정리** |
 | [docs/MODERN_2026_THREAT_MATRIX.md](docs/MODERN_2026_THREAT_MATRIX.md) | **2025–2026 최신 SaaS 해킹 기법(WCP/오버라이드 헤더 · 요청 밀수 · Fetch Metadata · OWASP A01 통합 SSRF · AI 에이전트 스캐너) 대응 매트릭스 & P0–P2 로드맵** |
-| [docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json) | **기계 판독형 오픈 SaaS 7계층 보안 통제 택소노미 JSON (43개 통제 · OWASP Top 10:2025 · CWE · ASVS v5.0 · KISA ISMS-P · ISO 27001:2022 · NIST CSF 2.0 매핑, MIT)** |
+| [docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json](docs/SAAS_SECURITY_CONTROLS_OPEN_TAXONOMY.json) | **기계 판독형 오픈 SaaS 7계층 보안 통제 택소노미 JSON (88개 통제 · OWASP Top 10:2025 · CWE · ASVS v5.0 · KISA ISMS-P · ISO 27001:2022 · NIST CSF 2.0 매핑, MIT)** |
 | [docs/FETCH_METADATA_ISOLATION.md](docs/FETCH_METADATA_ISOLATION.md) | **Fetch Metadata로 격리 프레임 굳히기 — 정책 4종, Chromium·Firefox·WebKit 실측 헤더 값, 도입 순서(PG·OAuth 콜백 예외), 정직한 한계** |
 | [docs/CISO_CHECKLIST.md](docs/CISO_CHECKLIST.md) | KISA ISMS-P · OWASP ASVS v5.0 · NIST CSF 2.0 매핑 CISO 도입 체크리스트 |
 | [docs/FE_VIBE_CODING_SECURITY_POLICY.md](docs/FE_VIBE_CODING_SECURITY_POLICY.md) | **중소기업(SME) FE 개발 보안 정책 · 바이브 코딩 마스터 프롬프트 · 대한민국 법령 검토(개인정보 보호법·민법·근로기준법) & 사내 규정/외주 특약 초안** |
