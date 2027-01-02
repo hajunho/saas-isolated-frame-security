@@ -36,7 +36,6 @@
 - 2025-10-15 [외주 업체 캐피타, 58시간 동안 답이 없던 보안 경고](#capita-2023-ico-fine) (영국)
 - 2025-09-25 [어린이집 아이들의 사진과 정보로 협박](#kido-nurseries-2025-children-data) (영국)
 - 2025-09-02 [멈춘 재규어 랜드로버, 일감이 끊긴 협력사들](#jaguar-land-rover-2025-suppliers) (영국)
-- 2025-07-15 [엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보](#uk-mod-2022-afghan-spreadsheet) (영국)
 - 2025-05-23 [사기꾼에게 돈을 보낸 구매 회사가 손해를 떠안다, 영국 법원 판결](#logix-aero-2026-payment-diversion) (영국)
 - 2025-05-20 [냉장 물류회사 랜섬웨어, 작은 식품회사 물건이 창고에 묶이다](#peter-green-chilled-2025-orders) (영국)
 - 2025-04-30 [코옵, 랜섬웨어는 막았지만 조합원 정보 유출](#coop-uk-2025-account-reset) (영국)
@@ -44,6 +43,7 @@
 - 2025-04-16 [작은 법률사무소, 쓰지 않는 프로그램에 남은 잊힌 관리자 계정](#dpp-law-2022-old-admin-account) (영국)
 - 2025-03-27 [추가 인증 없는 계정 하나로 과징금을 낸 의료 소프트웨어 회사](#advanced-software-2022-ico-fine) (영국)
 - 2023-09-25 [랜섬웨어 공격 뒤 문을 닫은 운송회사 KNP](#knp-logistics-2023-closure) (영국)
+- 2023-08 [엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보](#uk-mod-2022-afghan-spreadsheet) (영국)
 
 </details>
 
@@ -754,44 +754,6 @@
 - **문제와 대비책**: [P32 긴 중단을 버틸 준비 부족](../KOREA_INCIDENTS_2025_2026.md#p32), [P13 업데이트하지 않은 서버와 잊힌 서버](../KOREA_INCIDENTS_2025_2026.md#p13)
 - **기사와 발표 원문**: [The Register](https://www.theregister.com/security/2025/09/29/uk-offers-jlr-landmark-15b-loan-to-safeguard-suppliers/1297765) 2025-09-29, 영어 · [Black Country Chamber of Commerce](https://www.blackcountrychamber.co.uk/news/article/black-country-businesses-count-the-cost-of-jlr-cyberattack--survey-/) 2025-09-26, 영어 · [JLR](https://media.jaguarlandrover.com/news/2025/10/jlr-restarts-manufacturing-and-introduces-new-financing-solution-pay-jlr-suppliers) 2025-10-07, 영어 · [Insurance Times](https://www.insurancetimes.co.uk/news/jaguar-land-rover-hit-by-cyber-attack/1456234.article) 2025-09-03, 영어 · [Automotive World](https://www.automotiveworld.com/analysis/jlr-cyber-hack-cost-2bn-affected-5000-organisations/) 2025-10-22, 영어 · [The Record](https://therecord.media/jaguar-land-rover-confirms-staff-data-stolen-cyberattack) 2025-12-15, 영어 · [The Star (New York Times)](https://www.thestar.com.my/tech/tech-news/2026/06/26/a-us25bil-whodunit-the-hack-that-dented-the-uk-economy) 2026-06-26, 영어
 
-### <a id="uk-mod-2022-afghan-spreadsheet"></a>엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보
-
-**Hidden data in a spreadsheet exposes Afghan applicants**
-
-- **나라**: 영국
-- **대상**: 영국 국방부 (UK Ministry of Defence)
-- **업종**: 공공기관
-- **일어난 때**: 2022-02 / **처음 알려짐**: 2025-07-15
-
-**무슨 일이 있었나**
-
-> **영어**<br>In February 2022 an official sent a spreadsheet outside the approved government systems. The official thought that it listed about 150 people. In fact it held the data of 18,714 Afghans who had asked to move to Britain because they feared the Taliban. A court order kept the leak secret until July 2025.
->
-> **한국어**<br>2022년 2월 한 공무원이 승인된 정부 시스템 밖으로 엑셀 파일을 보냈다. 150명 정도의 명단이라고 생각했다. 실제로는 탈레반의 보복을 두려워해 영국으로 옮겨 달라고 신청한 아프간인 18,714명의 정보가 들어 있었다. 법원 명령으로 이 유출은 2025년 7월까지 비밀에 부쳐졌다.
-
-**규모**
-
-> **영어**<br>18,714 applicants, the defence secretary told Parliament. More than 100 British people are believed to be in the file too: special forces and intelligence staff, and senior officers who had supported applications (press, July 2025). A parliamentary committee later counted 49 separate data breaches in this work.
->
-> **한국어**<br>국방장관은 의회에서 신청자 18,714명이라고 밝혔다. 파일에는 영국인도 100명 넘게 들어 있던 것으로 알려졌다. 특수부대원과 정보기관 직원, 신청을 지지한 고위 장교들이다(2025년 7월 보도). 의회 위원회는 이후 이 업무에서 유출이 모두 49건 있었다고 집계했다.
-
-**원인**
-
-- [당국] The file held hidden data about many more people than the sender was aware of.<br>보낸 사람이 알지 못한 숨은 자료가 파일에 있었고, 훨씬 많은 사람의 정보가 담겨 있었다.
-- [당국] The ministry kept sensitive cases in spreadsheets on a shared online folder and had no suitable case system.<br>국방부는 민감한 업무를 온라인 공유 폴더의 엑셀 파일로 처리했고, 알맞은 전용 시스템이 없었다.
-- [당국] The House of Commons Defence Committee found in July 2026 that basic training in the spreadsheet program could have prevented the leak.<br>하원 국방위원회는 2026년 7월, 엑셀 기본 교육만 받았어도 막을 수 있는 유출이었다고 결론 내렸다.
-
-**처리와 대응**
-
-> **영어**<br>The ministry learned of the leak in August 2023, when part of the list appeared on Facebook. The government then set up a secret route to bring the people at highest risk to Britain. The data regulator took no further action in 2025. In November 2025 a parliamentary committee said that it still did not trust the ministry to prevent a repeat. In July 2026 the Defence Committee said that the leak was not one person's mistake. The whole organisation had failed, and this could have been foreseen. The committee also said that the leak had been kept secret for too long.
->
-> **한국어**<br>국방부는 명단 일부가 페이스북에 올라온 2023년 8월에야 유출을 알았다. 정부는 가장 위험한 사람들을 영국으로 데려오는 비밀 이주 절차를 만들었다. 개인정보 감독기관은 2025년 추가 조치를 하지 않기로 했다. 의회 위원회는 2025년 11월, 국방부가 같은 일을 막을 수 있다고 아직 믿지 못한다고 밝혔다. 국방위원회는 2026년 7월, 이 유출은 한 사람의 실수가 아니라고 했다. 조직 전체의 실패였고, 미리 내다볼 수 있었다는 것이다. 너무 오래 비밀로 했다고도 지적했다.
-
-- **모르는 것**: 이주에 든 전체 비용. 국방부는 약 8억 5,000만 파운드로 추정했지만 확인되지 않았다
-- **배울 점**: 엑셀 파일을 밖으로 보내기 전에 숨은 행과 시트가 없는지 확인하고, 필요한 줄만 새 파일로 옮겨 보낸다.
-- **문제와 대비책**: [P21 사람의 실수](../KOREA_INCIDENTS_2025_2026.md#p21), [P19 기록과 탐지 부족](../KOREA_INCIDENTS_2025_2026.md#p19)
-- **기사와 발표 원문**: [Civil Service World](https://www.civilserviceworld.com/professions/article/mod-afghan-data-breach-arap-arr-ico) 2025-07-16, 영어 · [ICO](https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2025/07/ico-statement-in-response-to-2022-mod-data-breach/) 2025-07, 영어, 직접 열지 못함 · [The Register](https://www.theregister.com/2025/11/14/pac_mod_afghan_report/) 2025-11-14, 영어 · [Forces News](https://www.forcesnews.com/operations/afghanistan/details-special-forces-and-mi6-operatives-appear-leaked-afghan-dataset) 2025-07-18, 영어 · [BBC](https://www.bbc.co.uk/news/articles/c77gvr4172vo) 2026-07-30, 영어 · [The Independent](https://www.independent.co.uk/news/uk/home-news/afghan-data-breach-superinjunction-defence-report-mod-b3022842.html) 2026-07-30, 영어
-
 ### <a id="logix-aero-2026-payment-diversion"></a>사기꾼에게 돈을 보낸 구매 회사가 손해를 떠안다, 영국 법원 판결
 
 **Court: the buyer who paid a fraudster carries the loss**
@@ -1048,3 +1010,41 @@
 - **배울 점**: 회계와 미수금 자료는 회사 네트워크와 떨어진 곳에 따로 한 벌 두고, 되살려 보는 연습까지 한다.
 - **문제와 대비책**: [P16 랜섬웨어와 백업](../KOREA_INCIDENTS_2025_2026.md#p16), [P04 관리자 화면과 업무 계정이 뚫림](../KOREA_INCIDENTS_2025_2026.md#p04), [P32 긴 중단을 버틸 준비 부족](../KOREA_INCIDENTS_2025_2026.md#p32)
 - **기사와 발표 원문**: [Insurance Journal (Bloomberg)](https://www.insurancejournal.com/news/international/2024/12/06/803859.htm) 2024-12-06, 영어 · [The Record](https://therecord.media/knp-logistics-ransomware-insolvency-uk) 2023-09-26, 영어 · [Motor Transport](https://motortransport.co.uk/operator-news/employees-weak-password-opened-door-to-knights-of-olds-cyber-attackers-bbc-documentary-reveals/26654.article) 2025-07-21, 영어 · [Motor Transport](https://motortransport.co.uk/operator-news/knp-creditors-face-uncertain-recovery-despite-33m-liquidation-surplus/91490.article) 2026-11-24, 영어
+
+### <a id="uk-mod-2022-afghan-spreadsheet"></a>엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보
+
+**Hidden data in a spreadsheet exposes Afghan applicants**
+
+- **나라**: 영국
+- **대상**: 영국 국방부 (UK Ministry of Defence)
+- **업종**: 공공기관
+- **일어난 때**: 2022-02 / **처음 알려짐**: 2023-08
+
+**무슨 일이 있었나**
+
+> **영어**<br>In February 2022 an official sent a spreadsheet outside the approved government systems. The official thought that it listed about 150 people. In fact it held the data of 18,714 Afghans who had asked to move to Britain because they feared the Taliban. A court order kept the leak secret from the public until July 2025.
+>
+> **한국어**<br>2022년 2월 한 공무원이 승인된 정부 시스템 밖으로 엑셀 파일을 보냈다. 150명 정도의 명단이라고 생각했다. 실제로는 탈레반의 보복을 두려워해 영국으로 옮겨 달라고 신청한 아프간인 18,714명의 정보가 들어 있었다. 법원 명령으로 이 유출은 2025년 7월까지 일반 국민에게는 비밀에 부쳐졌다.
+
+**규모**
+
+> **영어**<br>18,714 applicants, the defence secretary told Parliament. More than 100 British people are believed to be in the file too: special forces and intelligence staff, and senior officers who had supported applications (press, July 2025). A parliamentary committee later counted 49 separate data breaches in this work.
+>
+> **한국어**<br>국방장관은 의회에서 신청자 18,714명이라고 밝혔다. 파일에는 영국인도 100명 넘게 들어 있던 것으로 알려졌다. 특수부대원과 정보기관 직원, 신청을 지지한 고위 장교들이다(2025년 7월 보도). 의회 위원회는 이후 이 업무에서 유출이 모두 49건 있었다고 집계했다.
+
+**원인**
+
+- [당국] The file held hidden data about many more people than the sender was aware of.<br>보낸 사람이 알지 못한 숨은 자료가 파일에 있었고, 훨씬 많은 사람의 정보가 담겨 있었다.
+- [당국] The ministry kept sensitive cases in spreadsheets on a shared online folder and had no suitable case system.<br>국방부는 민감한 업무를 온라인 공유 폴더의 엑셀 파일로 처리했고, 알맞은 전용 시스템이 없었다.
+- [당국] The House of Commons Defence Committee found in July 2026 that basic training in the spreadsheet program could have prevented the leak.<br>하원 국방위원회는 2026년 7월, 엑셀 기본 교육만 받았어도 막을 수 있는 유출이었다고 결론 내렸다.
+
+**처리와 대응**
+
+> **영어**<br>The ministry learned of the leak in August 2023, when part of the list appeared on Facebook. The British relocation team in Pakistan then warned about 1,800 applicants there by WhatsApp that their contact details might have got out, but did not say how big the leak was. The others were not told at that time. The government then set up a secret route to bring the people at highest risk to Britain. The data regulator took no further action in 2025. In November 2025 a parliamentary committee said that it still did not trust the ministry to prevent a repeat. In July 2026 the Defence Committee said that the leak was not one person's mistake. The whole organisation had failed, and this could have been foreseen. The committee also said that the leak had been kept secret for too long.
+>
+> **한국어**<br>국방부는 명단 일부가 페이스북에 올라온 2023년 8월에야 유출을 알았다. 그 뒤 파키스탄에 있던 영국 이주 담당팀이 그곳 신청자 약 1,800명에게 연락처가 새어 나갔을 수 있다고 왓츠앱으로 알렸다. 유출이 얼마나 큰지는 말하지 않았고, 나머지 사람들에게는 그때 알리지 않았다. 정부는 가장 위험한 사람들을 영국으로 데려오는 비밀 이주 절차를 만들었다. 개인정보 감독기관은 2025년 추가 조치를 하지 않기로 했다. 의회 위원회는 2025년 11월, 국방부가 같은 일을 막을 수 있다고 아직 믿지 못한다고 밝혔다. 국방위원회는 2026년 7월, 이 유출은 한 사람의 실수가 아니라고 했다. 조직 전체의 실패였고, 미리 내다볼 수 있었다는 것이다. 너무 오래 비밀로 했다고도 지적했다.
+
+- **모르는 것**: 이주에 든 전체 비용. 국방부는 약 8억 5,000만 파운드로 추정했지만 확인되지 않았다
+- **배울 점**: 엑셀 파일을 밖으로 보내기 전에 숨은 행과 시트가 없는지 확인하고, 필요한 줄만 새 파일로 옮겨 보낸다.
+- **문제와 대비책**: [P21 사람의 실수](../KOREA_INCIDENTS_2025_2026.md#p21), [P19 기록과 탐지 부족](../KOREA_INCIDENTS_2025_2026.md#p19)
+- **기사와 발표 원문**: [Civil Service World](https://www.civilserviceworld.com/professions/article/mod-afghan-data-breach-arap-arr-ico) 2025-07-16, 영어 · [ICO](https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2025/07/ico-statement-in-response-to-2022-mod-data-breach/) 2025-07, 영어, 직접 열지 못함 · [The Register](https://www.theregister.com/2025/11/14/pac_mod_afghan_report/) 2025-11-14, 영어 · [Forces News](https://www.forcesnews.com/operations/afghanistan/details-special-forces-and-mi6-operatives-appear-leaked-afghan-dataset) 2025-07-18, 영어 · [BBC](https://www.bbc.co.uk/news/articles/c77gvr4172vo) 2026-07-30, 영어 · [The Independent](https://www.independent.co.uk/news/uk/home-news/afghan-data-breach-superinjunction-defence-report-mod-b3022842.html) 2026-07-30, 영어 · [The Independent](https://www.independent.co.uk/news/uk/home-news/superinjunction-afghan-evacuation-mod-data-breach-b2789204.html) 2025-07-15, 영어 · [High Court (Courts and Tribunals Judiciary)](https://www.judiciary.uk/wp-content/uploads/2025/07/MOD-Judgment-No-3-1.pdf) 2025-07-15, 영어 · [National Audit Office](https://www.nao.org.uk/wp-content/uploads/2025/09/afghanistan-response-route.pdf) 2025-09-03, 영어

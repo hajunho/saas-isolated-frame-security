@@ -614,13 +614,13 @@
 - 2025-08-25 [스웨덴 인사관리 소프트웨어 업체 Miljödata 침해](EUROPE.md#miljodata-2025-hr-supplier) (스웨덴)
 - 2025-08-25 [미국 네바다주, 검색 광고가 가짜 관리 프로그램으로 이어졌다](AMERICAS.md#nevada-2025-fake-admin-tool) (미국)
 - 2025-08-11 [네덜란드 검진 검사기관, 환자 정보를 도난당함](EUROPE.md#clinical-diagnostics-2025-lab) (네덜란드)
-- 2025-07-15 [엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보](UK_IRELAND.md#uk-mod-2022-afghan-spreadsheet) (영국)
 - 2025-05-16 [명부 판매업체 두 곳에 대한 명령과 권고](JAPAN.md#ppc-list-brokers-2025-order) (일본)
 - 2025-04-28 [노바스코샤 전력, 팝업 클릭 5주 뒤 랜섬웨어](AMERICAS.md#nova-scotia-power-2025-fake-update) (캐나다)
 - 2025-04-15 [IIJ 시큐어MX 서비스 무단 접속](JAPAN.md#iij-2025-secure-mx) (일본)
 - 2025-03-19 [이세토에 대한 일본 개인정보보호위원회의 지도](JAPAN.md#ppc-iseto-2025-guidance) (일본)
 - 2025-01-07 [파워스쿨, 협력 직원의 로그인 하나로 수많은 학교 기록이 열렸다](AMERICAS.md#powerschool-2024-support-portal) (미국)
 - 2025-01 [미국 FTC, 고대디가 호스팅 보안 약속을 지키지 않았다고 지적](AMERICAS.md#godaddy-2025-ftc-order) (미국)
+- 2023-08 [엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보](UK_IRELAND.md#uk-mod-2022-afghan-spreadsheet) (영국)
 
 ## <a id="p20"></a>P20 늦은 신고와 증거 훼손: 13건
 
@@ -646,7 +646,7 @@
 
 - 2026-11-25 [삿도라: 위탁업체가 고객 정보를 실수로 공개 공간에 넣음](JAPAN_2026-11.md#satudora-cyberagent-2026-public-storage) (일본)
 - 2026-04-20 [잘못 보낸 관리비 정산서를 신고하지 않은 공동주택에 과징금](EUROPE.md#polish-housing-community-2026-no-notice) (폴란드)
-- 2025-07-15 [엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보](UK_IRELAND.md#uk-mod-2022-afghan-spreadsheet) (영국)
+- 2023-08 [엑셀 파일의 숨은 자료로 드러난 아프간 신청자 정보](UK_IRELAND.md#uk-mod-2022-afghan-spreadsheet) (영국)
 
 ## <a id="p22"></a>P22 돈과 가상자산 무단 이체: 11건
 

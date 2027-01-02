@@ -17227,9 +17227,9 @@
    "org_orig": "UK Ministry of Defence",
    "org_ko": "영국 국방부",
    "occurred": "2022-02",
-   "disclosed": "2025-07-15",
-   "summary_orig": "In February 2022 an official sent a spreadsheet outside the approved government systems. The official thought that it listed about 150 people. In fact it held the data of 18,714 Afghans who had asked to move to Britain because they feared the Taliban. A court order kept the leak secret until July 2025.",
-   "summary_ko": "2022년 2월 한 공무원이 승인된 정부 시스템 밖으로 엑셀 파일을 보냈다. 150명 정도의 명단이라고 생각했다. 실제로는 탈레반의 보복을 두려워해 영국으로 옮겨 달라고 신청한 아프간인 18,714명의 정보가 들어 있었다. 법원 명령으로 이 유출은 2025년 7월까지 비밀에 부쳐졌다.",
+   "disclosed": "2023-08",
+   "summary_orig": "In February 2022 an official sent a spreadsheet outside the approved government systems. The official thought that it listed about 150 people. In fact it held the data of 18,714 Afghans who had asked to move to Britain because they feared the Taliban. A court order kept the leak secret from the public until July 2025.",
+   "summary_ko": "2022년 2월 한 공무원이 승인된 정부 시스템 밖으로 엑셀 파일을 보냈다. 150명 정도의 명단이라고 생각했다. 실제로는 탈레반의 보복을 두려워해 영국으로 옮겨 달라고 신청한 아프간인 18,714명의 정보가 들어 있었다. 법원 명령으로 이 유출은 2025년 7월까지 일반 국민에게는 비밀에 부쳐졌다.",
    "scale_orig": "18,714 applicants, the defence secretary told Parliament. More than 100 British people are believed to be in the file too: special forces and intelligence staff, and senior officers who had supported applications (press, July 2025). A parliamentary committee later counted 49 separate data breaches in this work.",
    "scale_ko": "국방장관은 의회에서 신청자 18,714명이라고 밝혔다. 파일에는 영국인도 100명 넘게 들어 있던 것으로 알려졌다. 특수부대원과 정보기관 직원, 신청을 지지한 고위 장교들이다(2025년 7월 보도). 의회 위원회는 이후 이 업무에서 유출이 모두 49건 있었다고 집계했다.",
    "causes": [
@@ -17249,8 +17249,8 @@
      "basis": "official"
     }
    ],
-   "response_orig": "The ministry learned of the leak in August 2023, when part of the list appeared on Facebook. The government then set up a secret route to bring the people at highest risk to Britain. The data regulator took no further action in 2025. In November 2025 a parliamentary committee said that it still did not trust the ministry to prevent a repeat. In July 2026 the Defence Committee said that the leak was not one person's mistake. The whole organisation had failed, and this could have been foreseen. The committee also said that the leak had been kept secret for too long.",
-   "response_ko": "국방부는 명단 일부가 페이스북에 올라온 2023년 8월에야 유출을 알았다. 정부는 가장 위험한 사람들을 영국으로 데려오는 비밀 이주 절차를 만들었다. 개인정보 감독기관은 2025년 추가 조치를 하지 않기로 했다. 의회 위원회는 2025년 11월, 국방부가 같은 일을 막을 수 있다고 아직 믿지 못한다고 밝혔다. 국방위원회는 2026년 7월, 이 유출은 한 사람의 실수가 아니라고 했다. 조직 전체의 실패였고, 미리 내다볼 수 있었다는 것이다. 너무 오래 비밀로 했다고도 지적했다.",
+   "response_orig": "The ministry learned of the leak in August 2023, when part of the list appeared on Facebook. The British relocation team in Pakistan then warned about 1,800 applicants there by WhatsApp that their contact details might have got out, but did not say how big the leak was. The others were not told at that time. The government then set up a secret route to bring the people at highest risk to Britain. The data regulator took no further action in 2025. In November 2025 a parliamentary committee said that it still did not trust the ministry to prevent a repeat. In July 2026 the Defence Committee said that the leak was not one person's mistake. The whole organisation had failed, and this could have been foreseen. The committee also said that the leak had been kept secret for too long.",
+   "response_ko": "국방부는 명단 일부가 페이스북에 올라온 2023년 8월에야 유출을 알았다. 그 뒤 파키스탄에 있던 영국 이주 담당팀이 그곳 신청자 약 1,800명에게 연락처가 새어 나갔을 수 있다고 왓츠앱으로 알렸다. 유출이 얼마나 큰지는 말하지 않았고, 나머지 사람들에게는 그때 알리지 않았다. 정부는 가장 위험한 사람들을 영국으로 데려오는 비밀 이주 절차를 만들었다. 개인정보 감독기관은 2025년 추가 조치를 하지 않기로 했다. 의회 위원회는 2025년 11월, 국방부가 같은 일을 막을 수 있다고 아직 믿지 못한다고 밝혔다. 국방위원회는 2026년 7월, 이 유출은 한 사람의 실수가 아니라고 했다. 조직 전체의 실패였고, 미리 내다볼 수 있었다는 것이다. 너무 오래 비밀로 했다고도 지적했다.",
    "problems": [
     "P21",
     "P19"
@@ -17306,6 +17306,30 @@
      "date": "2026-07-30",
      "lang": "en",
      "kind": "news",
+     "opened": true
+    },
+    {
+     "publisher": "The Independent",
+     "url": "https://www.independent.co.uk/news/uk/home-news/superinjunction-afghan-evacuation-mod-data-breach-b2789204.html",
+     "date": "2025-07-15",
+     "kind": "news",
+     "lang": "en",
+     "opened": true
+    },
+    {
+     "publisher": "High Court (Courts and Tribunals Judiciary)",
+     "url": "https://www.judiciary.uk/wp-content/uploads/2025/07/MOD-Judgment-No-3-1.pdf",
+     "date": "2025-07-15",
+     "kind": "official",
+     "lang": "en",
+     "opened": true
+    },
+    {
+     "publisher": "National Audit Office",
+     "url": "https://www.nao.org.uk/wp-content/uploads/2025/09/afghanistan-response-route.pdf",
+     "date": "2025-09-03",
+     "kind": "official",
+     "lang": "en",
      "opened": true
     }
    ]
