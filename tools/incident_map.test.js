@@ -173,7 +173,7 @@ test('the documents link the incident, the problem and the code to each other', 
   assert.match(map, /\[`gate\.js`\]\(\.\.\/src\/gate\.js\) `createGate`/);
   assert.match(map, /\(korea\/2026\.md#shop-2026-order\)/);
   assert.match(map, /\| \[P01\]\(#p01\) 조회 기능 \| 1 \| 1 \| 2 \| 있음 \|/);
-  assert.match(map, /2026-05-01 \[가게 정보 유출\]\(world\/JAPAN\.md#shop-2026-jp\) \(일본\)/);
+  assert.match(map, /\*\*관련 사고\*\*: \[한국 1건\]\(korea\/BY_PROBLEM\.md#p01\), \[해외 1건\]\(world\/BY_PROBLEM\.md#p01\), \[개인정보보호위원회 결정 2건\]/);
   assert.match(map, /Opus 5\.6도 모르는 것:\*\* 무엇으로 막을지/);
   assert.match(map, /검색어 2개/);
   const list = listOf(example());
@@ -229,26 +229,61 @@ test('a damaged data file is named, a page that nobody writes any more is found'
   }
 });
 
-test('the incidents in Korea stand on one page per year, and a page that is too long to review is refused', (t) => {
+test('the incidents in Korea stand on one page per year, and a page that GitHub would not show is refused', (t) => {
   const data = example();
   for (const [id, disclosed] of [['shop-2027', '2027-01-01'], ['shop-2025', '2025-12'], ['shop-2023', '2023-11-30']]) {
     data.incidents.push({ ...data.incidents[0], id, name_ko: id, occurred: 'unknown', disclosed });
   }
   const pages = new Map(renderLists(data));
-  assert.deepEqual([...pages.keys()], ['docs/korea/2027.md', 'docs/korea/2026.md', 'docs/korea/2025.md']);
-  assert.match(pages.get('docs/korea/2027.md'), /# 한국 사고 목록: 2027년에 알려진 1건\n[\s\S]* 다른 해: \[2026년\]\(2026\.md\), \[2025년까지\]\(2025\.md\)\n/);
+  assert.deepEqual([...pages.keys()], ['docs/korea/2027.md', 'docs/korea/2026.md', 'docs/korea/2025.md', 'docs/korea/BY_PROBLEM.md']);
+  assert.match(pages.get('docs/korea/2027.md'), /# 한국 사고 목록: 2027년에 알려진 1건\n[\s\S]* 다른 기간: \[2026년\]\(2026\.md\), \[2025년까지\]\(2025\.md\)\. \[문제별 목록\]/);
   assert.match(pages.get('docs/korea/2025.md'), /# 한국 사고 목록: 2025년까지 알려진 2건\n[\s\S]*id="shop-2025"[\s\S]*id="shop-2023"/);
-  assert.match(mapOf(data), /\[2027년에 알려진 1건\]\(korea\/2027\.md\), \[2026년에 알려진 1건\]\(korea\/2026\.md\), \[2025년까지 알려진 2건\]\(korea\/2025\.md\)\n/);
-  assert.match(mapOf(data), /2023-11-30 \[shop-2023\]\(korea\/2025\.md#shop-2023\)/);
+  assert.match(mapOf(data), /\[2027년에 알려진 1건\]\(korea\/2027\.md\), \[2026년에 알려진 1건\]\(korea\/2026\.md\), \[2025년까지 알려진 2건\]\(korea\/2025\.md\), \[문제별 목록\]\(korea\/BY_PROBLEM\.md\)\n/);
+  // The map names only the three newest incidents of a problem, the other page names all of them.
+  const line = (disclosed, id, file) => `- ${disclosed} [${id === 'shop-2026-order' ? '가게 주문 노출' : id}](${file}#${id})\n`;
+  assert.ok(mapOf(data).includes(`${line('2027-01-01', 'shop-2027', 'korea/2027.md')}${line('2026-05-01', 'shop-2026-order', 'korea/2026.md')}${line('2025-12', 'shop-2025', 'korea/2025.md')}\n`));
+  assert.ok(pages.get('docs/korea/BY_PROBLEM.md').includes(`: 4건\n\n[설명과 대비책](../KOREA_INCIDENTS_2025_2026.md#p01)\n\n${line('2027-01-01', 'shop-2027', '2027.md')}`));
+  assert.ok(pages.get('docs/korea/BY_PROBLEM.md').includes(line('2023-11-30', 'shop-2023', '2025.md')));
 
   t.mock.method(console, 'log', () => {});
   const errors = t.mock.method(console, 'error', () => {});
-  data.incidents[0].summary_ko = '가'.repeat(170_000); // 3 bytes each
+  data.incidents[0].summary_ko = '가'.repeat(80_000); // 3 bytes each
   const place = project(data);
   t.after(() => fs.rmSync(place, { recursive: true, force: true }));
   assert.equal(main(['--write'], place), 1);
-  assert.match(errors.mock.calls[0].arguments[0], /docs\/korea\/2026\.md has 51\d{4} bytes/);
+  assert.match(errors.mock.calls[0].arguments[0], /docs\/korea\/2026\.md has 24\d{4} bytes\. .* "months_with_own_page"/);
   assert.equal(errors.mock.callCount(), 1);
+});
+
+test('a month with many incidents can have a page of its own, and every link knows it', () => {
+  const data = example();
+  const abroad = abroadExample();
+  for (const list of [data.incidents, abroad.incidents]) list.push({ ...list[0], id: `${list[0].id}-later`, name_ko: '다른 사고', disclosed: '2026-06-01' });
+  data.months_with_own_page = ['2026-05'];
+  abroad.pages[0].months_with_own_page = ['2026-05'];
+  assert.deepEqual(findProblems(data, root), []);
+  assert.deepEqual(world.findProblems(abroad, data), []);
+
+  const korea = new Map(renderLists(data));
+  assert.deepEqual([...korea.keys()], ['docs/korea/2026.md', 'docs/korea/2026-05.md', 'docs/korea/BY_PROBLEM.md']);
+  assert.match(korea.get('docs/korea/2026.md'), /# 한국 사고 목록: 2026년\(5월 제외\)에 알려진 1건\n[\s\S]* 다른 기간: \[2026년 5월\]\(2026-05\.md\)\. /);
+  assert.match(korea.get('docs/korea/2026-05.md'), /# 한국 사고 목록: 2026년 5월에 알려진 1건\n[\s\S]*id="shop-2026-order"/);
+  assert.match(korea.get('docs/korea/BY_PROBLEM.md'), /\(2026\.md#shop-2026-order-later\)\n.*\(2026-05\.md#shop-2026-order\)/);
+  assert.match(mapOf(data, abroad), /\(korea\/2026-05\.md#shop-2026-order\)/);
+  assert.match(decisions.render(officialExample(), data), /\(korea\/2026-05\.md#shop-2026-order\)/);
+
+  const pages = new Map(world.render(abroad, data));
+  assert.match(pages.get('docs/world/JAPAN.md'), /# 일본\(2026년 5월 제외\): 침해사고 2025~2026\n[\s\S]*사고 1건.* 다른 기간: \[일본 2026년 5월\]\(JAPAN_2026-05\.md\)\n/);
+  assert.match(pages.get('docs/world/JAPAN_2026-05.md'), /# 일본 2026년 5월: 침해사고\n[\s\S]*id="shop-2026-jp"/);
+  assert.match(pages.get('docs/world/BY_PROBLEM.md'), /\(JAPAN\.md#shop-2026-jp-later\) \(일본\)\n.*\(JAPAN_2026-05\.md#shop-2026-jp\) \(일본\)/);
+  assert.match(pages.get(world.DOC), /\[일본\(2026년 5월 제외\)\]\(world\/JAPAN\.md\)<br>\[일본 2026년 5월\]\(world\/JAPAN_2026-05\.md\) \| 2 \| 일본/);
+  assert.match(pages.get(world.DOC), /\(world\/JAPAN_2026-05\.md#shop-2026-jp\) \(일본\)\n/);
+
+  for (const [months, message] of [[['2026-04'], /no incident became known in "2026-04"/], [['2026-5'], /no incident became known/], [['2026-05', '2026-05'], /is there twice/], ['2026-05', /must be a list/]]) {
+    assert.match(problemsAfter((changed) => { changed.months_with_own_page = months; }), message);
+    abroad.pages[0].months_with_own_page = months;
+    assert.match(world.findProblems(abroad, data).join('\n'), message);
+  }
 });
 
 test('--check fails until --write has been run, and ignores Windows line ends', (t) => {
@@ -332,12 +367,12 @@ test('official decisions: each stands once, under its first problem, and the map
   assert.match(page, /### <a id="p01"><\/a>P01 조회 기능: 1건\n/);
   assert.match(page, /\n\| 2026-06-10<br>\[제2026-001-002호\]\(https:\/\/www\.example\.go\.kr\/view\.do\?id=2026-0002\) \| \[가게\]\(korea\/2026\.md#shop-2026-order\)<br>\(쇼핑몰\) \| 주인을 확인하지 않았다\. \| 2026-04<br>10명 \| 과태료 300만 원 \|\n/);
   assert.match(page, /\| 개인사업자<br>\(학원\) \| 원인은 밝혀지지 않았다\.<br>함께 볼 것: \[P01\]/);
-  assert.match(mapOf(), /한국 1건, 해외 1건<\/summary>\n\n- \[개인정보보호위원회 결정 2건\]\(KOREA_DECISIONS_2025_2026\.md#p01\)\n- 2026-05-01/);
+  assert.match(mapOf(), /, \[개인정보보호위원회 결정 2건\]\(KOREA_DECISIONS_2025_2026\.md#p01\)\. 최근에 한국에서 알려진 사고:\n\n- 2026-05-01/);
   const official = officialExample();
   official.decisions.shift(); // now P01 is only the second problem of a decision: no heading to jump to
-  assert.match(mapOf(example(), abroadExample(), official), /\[개인정보보호위원회 결정 1건\]\(KOREA_DECISIONS_2025_2026\.md\)\n/);
+  assert.match(mapOf(example(), abroadExample(), official), /\[개인정보보호위원회 결정 1건\]\(KOREA_DECISIONS_2025_2026\.md\)\. 최근에/);
   official.decisions[0].problems = ['P99'];
-  assert.match(mapOf(example(), abroadExample(), official), /한국 1건, 해외 1건<\/summary>\n\n- 2026-05-01/);
+  assert.match(mapOf(example(), abroadExample(), official), /\[해외 1건\]\(world\/BY_PROBLEM\.md#p01\)\. 최근에/);
 });
 
 function abroadAfter(change) {
@@ -408,7 +443,7 @@ test('the overseas pages show the original first and the translation below it', 
   assert.match(pages.get(world.DOC), /\| \[P01\]\(KOREA_INCIDENTS_2025_2026\.md#p01\) 조회 기능 \| 1 \|  \| 1 \| 1 \| 있음 \|/);
   assert.match(pages.get(world.DOC), /- \*\*확인이 먼저다\.\*\* 주문이 보였다\. 막는 방법: \[P01\]\(KOREA_INCIDENTS_2025_2026\.md#p01\)<br>예: \[가게 정보 유출\]\(world\/JAPAN\.md#shop-2026-jp\) \(일본\)\n/);
   assert.match(pages.get(world.DOC), /\[일본\]\(world\/JAPAN\.md\) \| 1 \| 일본/);
-  assert.equal(pages.size, 4);
+  assert.equal(pages.size, 5);
   const two = abroadExample(); // several figures from one report: one heading, one link
   two.statistics.push({ ...two.statistics[0], what_orig: '二十件。', what_ko: '스무 건.' });
   const overview = new Map(world.render(two, example())).get(world.DOC);

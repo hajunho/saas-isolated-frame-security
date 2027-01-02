@@ -18,13 +18,17 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { BASIS_LABEL, UNKNOWN_PROBLEM, MAP_DOC, koreaPage, isText, isHttps, existsExactly, parseData, createReport, md, rich, link, anchor, count, generated, newestFirst } = require('./incident_common');
+const {
+  BASIS_LABEL, UNKNOWN_PROBLEM, MAP_DOC, BY_PROBLEM, FIRST_YEAR, koreaPage, monthName, withoutMonths, renderByProblem, isText, isHttps, existsExactly, parseData, createReport, md, rich, link, anchor, count, generated, newestFirst,
+} = require('./incident_common');
 const world = require('./incident_world');
 const decisions = require('./incident_decisions');
 
 const ROOT = path.join(__dirname, '..');
 const DATA = 'docs/KOREA_INCIDENTS_2025_2026.json';
-const MAX_PAGE = 500_000; // bytes. In a pull request GitHub does not open a change of one file above 500 KB
+// bytes. GitHub shows a page without headings, tables and links when its HTML has more than 500 KiB (seen on 2027-01-02).
+// The HTML of these pages is up to 2.03 times as long as the Markdown.
+const MAX_PAGE = 240_000;
 
 // ---------------------------------------------------------------------------------------------------
 // Checks
@@ -39,12 +43,13 @@ function isStillIn(text, symbol, file) {
 
 /** Returns a list of everything that is wrong. An empty list means the data is usable. */
 function findProblems(data, root = ROOT, now = Date.now()) {
-  const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkIncident } = createReport();
+  const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident } = createReport();
   const problemIds = new Set(data.problems.map((problem) => problem.id));
   unique('problems', data.problems.map((problem) => problem.id));
   unique('incidents', data.incidents.map((incident) => incident.id));
   unique('incidents', data.incidents.map((incident) => incident.name_ko));
   checkAsOf('as_of', data.as_of, now);
+  checkOwnMonths('incidents', data, data.incidents);
 
   for (const problem of data.problems) {
     const where = problem.id;
@@ -100,13 +105,18 @@ const shortName = (file) => (path.posix.basename(file) === 'README.md'
   ? file.split('/').slice(-2).join('/') : path.posix.basename(file)); // several folders have a README.md
 const fileLink = (file) => `[\`${shortName(file)}\`](../${file})`;
 const toProblem = (id, file = '') => `[${id}](${file}#${id.toLowerCase()})`;
+/** A link to one incident in Korea from a document in the folder `from`. */
+const toIncident = (data, incident, from) => `[${md(incident.name_ko)}](${path.posix.relative(from, koreaPage(data, incident))}#${incident.id})`;
 /** The pages of the list, newest first: [file, name, how many became known then, incidents]. */
-function koreaPages(incidents) {
-  const pages = [...new Set(incidents.map(koreaPage))].sort().reverse();
-  return pages.map((file, index) => {
-    const list = newestFirst(incidents.filter((incident) => koreaPage(incident) === file));
-    const name = `${path.posix.basename(file, '.md')}년${index === pages.length - 1 ? '까지' : ''}`;
-    return [file, name, `${name}${name.endsWith('년') ? '에' : ''} 알려진 ${list.length}건`, list];
+function koreaPages(data) {
+  const incidents = newestFirst(data.incidents);
+  return [...new Set(incidents.map((incident) => koreaPage(data, incident)))].map((file) => {
+    const list = incidents.filter((incident) => koreaPage(data, incident) === file);
+    const when = path.posix.basename(file, '.md'); // 2026 or 2026-12
+    const until = when === String(FIRST_YEAR) ? '까지' : '';
+    const others = (data.months_with_own_page ?? []).filter((month) => month.startsWith(when) || (until && month < when));
+    const name = when.length > 4 ? monthName(when) : `${when}년${until}${withoutMonths(others, when)}`;
+    return [file, name, `${name}${until ? '' : '에'} 알려진 ${list.length}건`, list];
   });
 }
 function renderMap(data, abroad, official) {
@@ -126,7 +136,7 @@ function renderMap(data, abroad, official) {
   const out = [generated(DATA), `# ${data.title_ko}`, '',
     `최근 한국에서 알려진 사고 ${incidents.length}건(${byType})에서 **무엇이 잘못됐는지** 모으고, 그 문제를 줄이는 코드와 문서가 **이 저장소의 어디에 있는지** 연결했습니다. 대비책이 모자라면 모자란다고, 모르면 모른다고 적었습니다.`, '',
     `- 기준일: ${data.as_of}`,
-    `- 사고 하나하나의 내용과 출처: ${koreaPages(incidents).map(([file, , title]) => `[${title}](${path.posix.relative('docs', file)})`).join(', ')}`,
+    `- 사고 하나하나의 내용과 출처: ${koreaPages(data).map(([file, , title]) => `[${title}](${path.posix.relative('docs', file)})`).join(', ')}, [문제별 목록](korea/${BY_PROBLEM})`,
     `- 당국이 조사해 처분한 결정 ${official.decisions.length}건: [개인정보보호위원회 결정 목록](${path.posix.basename(decisions.DOC)}). 한 줄씩 적었습니다.`,
     `- 다른 나라의 사고 ${abroad.incidents.length}건: [원어 요약과 한국어 번역](${path.posix.basename(world.DOC)}). 세 목록은 같은 문제 번호를 씁니다.`,
     `- 작성: ${data.written_by}`,
@@ -173,13 +183,11 @@ function renderMap(data, abroad, official) {
     for (const control of problem.controls) out.push(`- ${fileLink(control.path)} \`${control.symbol}\`: ${rich(control.does_ko)}`);
     out.push(`- 모자란 점: ${rich(problem.gap_ko)}`);
     if (problem.unknown_ko) out.push(`- **Opus 5.6도 모르는 것:** ${rich(problem.unknown_ko)}`);
-    const others = casesAbroad(problem);
-    out.push('', `<details><summary>관련 사고: 한국 ${list.length}건, 해외 ${others.length}건</summary>`, '');
-    const toDecisions = decisions.linkTo(official, problem);
-    if (toDecisions) out.push(`- ${toDecisions}`);
-    for (const incident of list) out.push(`- ${incident.disclosed} [${md(incident.name_ko)}](${path.posix.relative('docs', koreaPage(incident))}#${incident.id})`);
-    for (const incident of others) out.push(`- ${incident.disclosed} ${world.linkTo(abroad, incident)}`);
-    out.push('', '</details>', '');
+    const toList = (folder, label, number) => (number ? `[${label} ${number}건](${folder}/${BY_PROBLEM}#${problem.id.toLowerCase()})` : '');
+    const related = [toList('korea', '한국', list.length), toList('world', '해외', casesAbroad(problem).length), decisions.linkTo(official, problem)].filter(Boolean);
+    if (related.length) out.push('', `**관련 사고**: ${related.join(', ')}${list.length ? '. 최근에 한국에서 알려진 사고:' : ''}`, '');
+    for (const incident of list.slice(0, 3)) out.push(`- ${incident.disclosed} ${toIncident(data, incident, 'docs')}`);
+    out.push('');
   }
 
   out.push('## 4. 숫자로 보기', '', ...ruleTable(data.rules.statistics, '기간'), '',
@@ -202,10 +210,18 @@ function renderMap(data, abroad, official) {
   return out.join('\n');
 }
 
-/** One page for every year: [[file, text], ...] */
+/** One page for every year (or month), and one with the incidents of every problem: [[file, text], ...] */
 function renderLists(data) {
-  const pages = koreaPages(data.incidents);
-  return pages.map((page) => [page[0], renderList(data, page, pages)]);
+  const pages = koreaPages(data);
+  const byProblem = renderByProblem({
+    data: DATA,
+    title: '문제별 한국 사고',
+    intro: `문제마다 관련된 한국 사고를 최근에 알려진 것부터 적었습니다. 한 사고에 문제가 여러 개이면 여러 번 나옵니다. 기준일은 ${data.as_of}입니다. [해외 사고의 문제별 목록](../world/${BY_PROBLEM})`,
+    problems: data.problems,
+    incidents: data.incidents,
+    toIncident: (incident) => toIncident(data, incident, 'docs/korea'),
+  });
+  return [...pages.map((page) => [page[0], renderList(data, page, pages)]), [`docs/korea/${BY_PROBLEM}`, byProblem]];
 }
 
 function renderList(data, [file, , title, incidents], pages) {
@@ -213,7 +229,7 @@ function renderList(data, [file, , title, incidents], pages) {
   const toMap = path.posix.relative(path.posix.dirname(file), MAP_DOC);
   const others = pages.filter(([other]) => other !== file).map(([other, name]) => `[${name}](${path.posix.basename(other)})`);
   const out = [generated(DATA), `# 한국 사고 목록: ${title}`, '',
-    `[문제와 대비책](${toMap})의 근거가 되는 사고입니다. 최근에 알려진 것부터 적었습니다. 기준일은 ${data.as_of}입니다.${others.length ? ` 다른 해: ${others.join(', ')}` : ''}`, '',
+    `[문제와 대비책](${toMap})의 근거가 되는 사고입니다. 최근에 알려진 것부터 적었습니다. 기준일은 ${data.as_of}입니다.${others.length ? ` 다른 기간: ${others.join(', ')}.` : ''} [문제별 목록](${BY_PROBLEM})도 있습니다.`, '',
     '원인 앞의 말은 누가 밝혔는지를 뜻합니다.', ''];
   for (const [basis, meaning] of Object.entries(data.basis)) out.push(`- **${BASIS_LABEL[basis]}**: ${rich(meaning)}`);
   out.push('', '조사 중인 사고는 원인과 규모가 바뀔 수 있습니다. 인용하기 전에 출처를 직접 확인하세요. 사실과 다른 내용은 이슈로 알려 주세요.', '');
@@ -259,14 +275,14 @@ function main(argv, root = ROOT) {
   const wrong = [...findProblems(data, root), ...world.findProblems(abroad, data), ...decisions.findProblems(official, data)];
   if (wrong.length === 0) {
     const documents = [[MAP_DOC, renderMap(data, abroad, official)], ...renderLists(data), [decisions.DOC, decisions.render(official, data)], ...world.render(abroad, data)];
-    for (const folder of new Set([...data.incidents.map(koreaPage), world.RULES_DOC].map((file) => path.posix.dirname(file)))) {
+    for (const folder of ['docs/korea', 'docs/world']) {
       for (const name of fs.existsSync(path.join(root, folder)) ? fs.readdirSync(path.join(root, folder)) : []) {
         if (!documents.some(([file]) => file === `${folder}/${name}`)) wrong.push(`${folder}/${name} is not written by this tool (any more). Delete it.`);
       }
     }
     for (const [file, text] of documents) {
       const size = Buffer.byteLength(text);
-      if (size > MAX_PAGE) wrong.push(`${file} has ${size} bytes. Nobody can review a page above ${MAX_PAGE} bytes in a pull request. Split it into more pages.`);
+      if (size > MAX_PAGE) wrong.push(`${file} has ${size} bytes. Above about ${MAX_PAGE} bytes GitHub shows a page without headings, tables and links. Add its longest month to "months_with_own_page" (see AGENTS.md), or make the page shorter.`);
       const target = path.join(root, file);
       const old = fs.existsSync(target) ? fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n') : null;
       if (old === text) continue;

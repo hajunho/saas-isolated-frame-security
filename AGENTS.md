@@ -13,7 +13,7 @@
 | 개인정보보호위원회 결정 데이터 (**여기만 고칩니다**) | `docs/KOREA_DECISIONS_2025_2026.json` |
 | 위 데이터로 만든 문서 (직접 고치지 않습니다) | `docs/KOREA_INCIDENTS_2025_2026.md`, `docs/korea/`, `docs/KOREA_DECISIONS_2025_2026.md`, `docs/WORLD_INCIDENTS_2025_2026.md`, `docs/world/` |
 | 문서를 만들고 검사하는 도구 | `tools/incident_map.js` (한국과 전체), `tools/incident_world.js` (해외), `tools/incident_decisions.js` (위원회 결정), `tools/incident_common.js` (함께 쓰는 검사) |
-| 문서 사이의 끊어진 링크를 찾는 도구 | `tools/check_links.js` |
+| 끊어진 링크와, 별표가 그대로 보이는 굵은 글씨를 찾는 도구 | `tools/check_links.js` |
 | 서버 코드 예제 | `reference/backend-node/`, `reference/backend-python-fastapi/` |
 | 작은 회사용 점검 도구 | `reference/ops-python/` |
 | 점검표, 계약 문장, 설정 예시 | `templates/` |
@@ -26,7 +26,7 @@
 3. 원인마다 누가 밝혔는지 `basis`에 적습니다. 당국이 밝힌 것과 언론의 추정을 섞지 않습니다.
 4. 문제 번호(`P01`~`P36`)를 붙입니다. 원인이 공개되지 않았으면 `P99`를 붙이고, 나중에 원인이 나오면 바꿉니다. 맞는 번호가 없으면 새 문제를 만듭니다. 문제와 대비책은 한국 데이터에만 있고, 해외 사고도 같은 번호를 씁니다.
 5. 대비책을 새로 만들었으면 `problems`의 `controls`에 파일과 함수 이름을 적고 `status`와 `gap_ko`를 고칩니다.
-6. `as_of`와 `coverage`(검색어, 빠진 것)를 고치고 `node tools/incident_map.js --write`를 실행합니다. 문서 하나가 500,000바이트를 넘으면 실패합니다. PR에서 열어 볼 수 없는 크기이기 때문입니다. 한국 사고는 알려진 해마다, 해외 사고는 `pages`마다 한 문서입니다.
+6. `as_of`와 `coverage`(검색어, 빠진 것)를 고치고 `node tools/incident_map.js --write`를 실행합니다. 한국 사고는 알려진 해마다, 해외 사고는 `pages`마다 한 문서입니다. 문서 하나가 240,000바이트를 넘으면 실패합니다. GitHub는 너무 큰 문서를 제목, 표, 링크 없이 원본 글자로만 보여 주기 때문입니다. 그럴 때는 사고가 가장 많은 달을 `months_with_own_page`에 적습니다(예: `"2026-12"`). 그 달이 따로 한 문서가 됩니다. 한국은 데이터의 맨 앞에, 해외는 `pages`의 그 지역에 적습니다.
 7. "Opus 5.6도 모르는 것"으로 적힌 질문(`unknown_ko`)의 답을 찾았으면 그 문장을 지우고 `gap_ko`와 대비책을 고칩니다. 내용을 고친 모델의 이름을 `written_by`에 더합니다.
 8. 이 파일 맨 아래 기록에 한 줄을 더합니다.
 
