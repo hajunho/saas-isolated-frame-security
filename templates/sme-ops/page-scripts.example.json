@@ -1,0 +1,26 @@
+{
+  "allowed_hosts": ["shop.example.com", "m.shop.example.com"],
+  "script_hosts": ["js.pay.example.net"],
+  "pages": [
+    {
+      "name": "결제 화면",
+      "url": "https://shop.example.com/checkout",
+      "payment": true
+    },
+    {
+      "name": "휴대전화용 결제 화면",
+      "url": "https://m.shop.example.com/checkout",
+      "payment": true
+    },
+    {
+      "name": "첫 화면",
+      "url": "https://shop.example.com/",
+      "payment": false
+    },
+    {
+      "name": "로그인 화면",
+      "url": "https://shop.example.com/login",
+      "payment": true
+    }
+  ]
+}

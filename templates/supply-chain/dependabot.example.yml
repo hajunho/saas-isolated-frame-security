@@ -1,0 +1,21 @@
+# .github/dependabot.yml 로 복사합니다. 새 버전을 7일 묵힌 뒤 제안합니다(보안 업데이트는 기다리지 않습니다).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
