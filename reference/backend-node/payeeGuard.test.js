@@ -256,6 +256,18 @@ test('domains that look like a partner are noticed', () => {
   assert.equal(similarDomain('예시샹점.한국', ['예시상점.한국']).why, 'letters_changed');
   assert.equal(similarDomain('예시상점.한국'.normalize('NFD'), ['예시상점.한국']), null);
   assert.equal(similarDomain('evil.pages.example', ['partner.pages.example']).why, 'other_part_of_shared_domain');
+  for (const known of ['partner.seoul.kr', 'partner.ai.kr', 'partner.kro.kr']) assert.equal(similarDomain('partner.kr', [known]).why, 'same_name_other_ending', known);
+  assert.equal(similarDomain('born.net', ['born.com']).why, 'same_name_other_ending'); // r and n are two letters, although rn looks like m
+  assert.equal(similarDomain('modernpay.com', ['modern.com']).why, 'name_inside_other_domain');
+  for (const near of ['leern.com', 'laern.com', 'learm.com']) assert.equal(similarDomain(near, ['learn.com'])?.why, 'letters_changed', near);
+  assert.equal(similarDomain('leam.com', ['learn.com']).why, 'letters_look_alike');
+  // Everybody can have a name below kro.kr
+  assert.equal(similarDomain('partnar.kro.kr', ['partner.co.kr']).why, 'letters_changed');
+  for (const other of ['partner.co.kr', 'partner.o-r.kr']) assert.equal(similarDomain(other, ['partner.kro.kr']).why, 'same_name_other_ending', other);
+  for (const [other, known] of [['hana2.kro.kr', 'hana.kro.kr'], ['abd.kro.kr', 'abc.kro.kr'], ['evil.o-r.kr', 'partner.o-r.kr'], ['evil.kro.kr', 'mail.partner.kro.kr']]) assert.equal(similarDomain(other, [known])?.why, 'other_part_of_shared_domain', other);
+  assert.equal(similarDomain('mail.partner.kro.kr', ['partner.kro.kr']), null);
+  // learn is compared as leam. That must not turn every company with four letters into a neighbour.
+  for (const [other, known] of [['team.com', 'learn.com'], ['lead.com', 'learn.com'], ['step.com', 'stern.com'], ['temu.com', 'terna.com'], ['bump.com', 'burnt.com']]) assert.equal(similarDomain(other, [known]), null, other);
 });
 
 test('other companies raise no warning, above all with short names', () => {
@@ -263,14 +275,15 @@ test('other companies raise no warning, above all with short names', () => {
   assert.equal(similarDomain('hama.com', ['hana.com']), null);
   assert.equal(similarDomain('haver.de', ['naver.com']), null);
   assert.equal(similarDomain('other-school.hs.kr', ['example-school.hs.kr']), null);
+  assert.equal(similarDomain('other-company.seoul.kr', ['partner.seoul.kr']), null);
 });
 
 test('what is not a domain is not fine, and an empty list is an error', () => {
-  for (const odd of ['', ' ', null, undefined, {}, ['example.com'], 5, 'example', 'example.com/evil', 'example.com?x', 'example.com#', 'pay@example.com', 'exam\u200bple.com', 'example..com', '.example.com', 'xn--a.com', 'pay.xn--zzzzzz.com', 'XN--A.com', '203.0.113.5', '%65xample.com', 'example.com\n', `${'a'.repeat(300)}.com`]) {
+  for (const odd of ['', ' ', null, undefined, {}, ['example.com'], 5, 'example', 'example.com/evil', 'example.com?x', 'example.com#', 'pay@example.com', 'exam\u200bple.com', 'exam\ufe0fple.com', 'exam\u034fple.com', 'exam\u3164ple.com', 'example..com', '.example.com', 'xn--a.com', 'pay.xn--zzzzzz.com', 'XN--A.com', '203.0.113.5', '%65xample.com', 'example.com\n', `${'a'.repeat(300)}.com`]) {
     if (odd === 'example.com\n') assert.equal(similarDomain(odd, PARTNERS), null); // spaces around it come from copying
     else assert.deepEqual(similarDomain(odd, PARTNERS), { looksLike: null, why: 'unreadable' }, String(odd));
   }
-  for (const list of [undefined, [], 'example.com', ['example.com', null], ['example'], ['example.com', 'co.kr']]) assert.throws(() => similarDomain('example.com', list));
+  for (const list of [undefined, [], 'example.com', ['example.com', null], ['example'], ['example.com', 'co.kr'], ['example.com', 'seoul.kr'], ['example.com', 'kro.kr']]) assert.throws(() => similarDomain('example.com', list));
 });
 
 function pace(options = {}) {

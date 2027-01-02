@@ -7,7 +7,7 @@
  */
 
 const path = require('node:path');
-const { MAP_DOC, koreaPage, isText, isDay, isHttps, createReport, md, rich, link, anchor, count, generated } = require('./incident_common');
+const { UNKNOWN_PROBLEM, MAP_DOC, koreaPage, isText, isDay, isHttps, createReport, md, rich, link, linkText, anchor, count, generated } = require('./incident_common');
 
 const DATA = 'docs/KOREA_DECISIONS_2025_2026.json';
 const DOC = 'docs/KOREA_DECISIONS_2025_2026.md';
@@ -18,6 +18,7 @@ function findProblems(official, korea, now = Date.now()) {
   const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown } = createReport();
   const problemIds = new Set(korea.problems.map((problem) => problem.id));
   const incidentIds = new Set(korea.incidents.map((incident) => incident.id));
+  needText('the data of the decisions', official, ['title_ko', 'written_by']);
   checkAsOf('decisions as_of', official.as_of, now);
   unique('decisions', official.decisions.map((item) => item.no));
   for (const text of [...official.reading_ko, ...official.learned_ko, ...official.limits_ko]) if (!isText(text)) say('decisions', 'an empty text');
@@ -41,11 +42,10 @@ function findProblems(official, korea, now = Date.now()) {
 const has = (problem) => (item) => item.problems.includes(problem.id);
 const isMain = (problem) => (item) => item.problems[0] === problem.id; // it stands under the heading of its first problem
 
-/** A link from a document in docs/ to the decisions about one problem. */
+/** A link from a document in docs/ to the decisions about one problem: to its heading, or to its line in the first table. */
 function linkTo(official, problem) {
   const number = count(official.decisions, has(problem));
-  const heading = official.decisions.some(isMain(problem)) ? `#${problem.id.toLowerCase()}` : '';
-  return number ? `[개인정보보호위원회 결정 ${number}건](${path.posix.basename(DOC)}${heading})` : '';
+  return number ? `[개인정보보호위원회 결정 ${number}건](${path.posix.basename(DOC)}#${problem.id.toLowerCase()})` : '';
 }
 
 function render(official, korea) {
@@ -60,19 +60,24 @@ function render(official, korea) {
     `- 기준일: ${official.as_of}`, `- 작성: ${official.written_by}`,
     `- 막는 방법은 [문제와 대비책](${KOREA_MAP})에서 같은 번호로 찾습니다. 기사와 공지로 알려진 사고의 목록도 그 문서에 연결되어 있습니다.`,
     ...official.reading_ko.map((text) => `- ${rich(text)}`), '',
-    '> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to P36 lead to the countermeasures in this repository.', '',
-    '## 1. 무엇이 많았나', '', '한 결정에 문제가 여러 개일 수 있어 합계는 결정 수보다 많습니다.', '',
+    `> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to ${korea.problems.filter((problem) => problem.id !== UNKNOWN_PROBLEM).at(-1).id} lead to the countermeasures in this repository.`, '',
+    '## 1. 무엇이 많았나', '', '한 결정에 문제가 여러 개일 수 있어 합계는 결정 수보다 많습니다. 한 문제의 결정을 모두 보려면 브라우저의 찾기(Ctrl+F)에 그 번호를 넣습니다.', '',
     '| 문제 | 결정 | 이 저장소의 대비책 |', '|---|---:|---|'];
-  for (const problem of byCases) out.push(`| ${toProblem(problem.id)} ${md(problem.name_ko)} | ${count(decisions, has(problem))} | ${problem.status} |`);
-  out.push('', '**이 숫자에서 배울 것**', '', ...official.learned_ko.map((text) => `- ${rich(text)}`), '', '## 2. 문제별 결정', '', '가장 큰 원인 아래에 한 번씩만 적었습니다.', '');
+  for (const problem of byCases) {
+    const place = decisions.some(isMain(problem)) ? '' : anchor(problem.id); // it has no heading below
+    out.push(`| ${place}${toProblem(problem.id)} ${md(problem.name_ko)} | ${count(decisions, has(problem))} | ${problem.status} |`);
+  }
+  out.push('', '**이 숫자에서 배울 것**', '', ...official.learned_ko.map((text) => `- ${rich(text)}`), '', '## 2. 문제별 결정', '', '가장 큰 원인 아래에 한 번씩만 적었습니다. 다른 문제도 있었으면 "함께 볼 것"에 번호가 있습니다.', '');
   const byMain = korea.problems.filter((problem) => decisions.some(isMain(problem)))
     .sort((a, b) => count(decisions, isMain(b)) - count(decisions, isMain(a)) || a.id.localeCompare(b.id));
   for (const problem of byMain) {
     const list = decisions.filter(isMain(problem)).sort((a, b) => (a.decided === b.decided ? a.no.localeCompare(b.no) : (a.decided < b.decided ? 1 : -1)));
-    out.push(`### ${anchor(problem.id)}${problem.id} ${md(problem.name_ko)}: ${list.length}건`, '', `막는 방법: ${toProblem(problem.id)}`, '',
+    const all = count(decisions, has(problem));
+    const elsewhere = all > list.length ? `. 다른 제목 아래에 적은 결정까지 세면 ${all}건입니다. 브라우저의 찾기(Ctrl+F)에 이 번호를 넣으면 모두 나옵니다.` : '';
+    out.push(`### ${anchor(problem.id)}${problem.id} ${md(problem.name_ko)}: ${list.length}건`, '', `막는 방법: ${toProblem(problem.id)}${elsewhere}`, '',
       '| 결정 | 누구 | 무엇이 잘못됐나 | 언제, 얼마나 | 처분 |', '|---|---|---|---|---|');
     for (const item of list) {
-      const name = item.org_ko === null ? '개인사업자' : item.incident ? `[${md(item.org_ko)}](${toIncident(item.incident)})` : md(item.org_ko);
+      const name = item.org_ko === null ? '개인사업자' : item.incident ? `[${linkText(item.org_ko)}](${toIncident(item.incident)})` : md(item.org_ko);
       const others = item.problems.slice(1).map(toProblem).join(', ');
       out.push(`| ${item.decided}<br>${link(item.no, item.url)} | ${name}<br>(${md(item.business_ko)}) | ${md(item.what_ko)}${others ? `<br>함께 볼 것: ${others}` : ''} | ${md(item.occurred)}<br>${md(item.people_ko)} | ${md(item.sanction_ko)} |`);
     }

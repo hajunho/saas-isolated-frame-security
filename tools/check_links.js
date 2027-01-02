@@ -95,11 +95,12 @@ function brokenLinks(root) {
 
 /**
  * Bold text that stays plain. GitHub does not end it at **(예)**는, where a sign stands before the stars and a
- * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works.
+ * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works. Not checked: three stars in a
+ * row, and bold text across cells of a table.
  */
 function plainStars(line) {
   const text = line.replace(/`[^`]*`/g, (code) => `\`${'x'.repeat(code.length - 2)}\``);
-  const isSign = (char) => /[\p{P}\p{S}]/u.test(char);
+  const isSign = (char) => /[\p{P}$+<=>^`|~]/u.test(char); // GitHub counts only the symbols of ASCII, so ℃ is not a sign
   const isBlank = (char) => char === undefined || /\s/.test(char);
   let open = false;
   for (const { index } of text.matchAll(/(?<![\\*])\*\*(?!\*)/g)) {
@@ -110,15 +111,23 @@ function plainStars(line) {
   return open;
 }
 
+// From a line that begins with one of these tags to the next empty line GitHub reads no Markdown at all.
+const HTML_BLOCK = /^ {0,3}<\/?(?:details|summary|div|p|table|thead|tbody|tr|td|th|center|h[1-6]|[uo]l|li|d[ldt]|blockquote|section|header|footer|hr)\b/i;
+
 /** Every line with such stars as "document: line". */
-const shownStars = (root) => documentsIn(root).flatMap((file) => [...textLines(fs.readFileSync(file, 'utf8'))].filter(plainStars)
-  .map((line) => `${path.relative(root, file).split(path.sep).join('/')}: ${line.trim().slice(0, 100)}`));
+const shownStars = (root) => documentsIn(root).flatMap((file) => {
+  let inHtml = false;
+  return [...textLines(fs.readFileSync(file, 'utf8'))].filter((line) => {
+    inHtml = line.trim() !== '' && (inHtml || HTML_BLOCK.test(line));
+    return inHtml ? line.includes('**') : plainStars(line);
+  }).map((line) => `${path.relative(root, file).split(path.sep).join('/')}: ${line.trim().slice(0, 100)}`);
+});
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const broken = brokenLinks(root), stars = shownStars(root);
   for (const item of broken) console.error(`Broken link in ${item}`);
-  for (const item of stars) console.error(`This bold text does not end in its line, so GitHub shows the stars: ${item}`);
+  for (const item of stars) console.error(`Bold text must begin and end in one line, next to a letter or a blank. Otherwise GitHub can show the stars: ${item}`);
   console.log(broken.length || stars.length ? `${broken.length} broken links, ${stars.length} lines with visible stars` : 'All links between the documents lead somewhere.');
   process.exitCode = broken.length || stars.length ? 1 : 0;
 }

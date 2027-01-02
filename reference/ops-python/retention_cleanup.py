@@ -114,6 +114,7 @@ KINDS = (
          "FROM information_schema.triggers WHERE event_manipulation = 'DELETE') more WHERE lower(name) = ?)",
          "`", ("SET time_zone = '+09:00'", "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")),
 )
+SQLITE = KINDS[1]
 
 
 def _need(ok: object, message: str) -> None:
@@ -225,6 +226,11 @@ class _Database:
 
     def __init__(self, connection: Any, placeholder: str) -> None:
         self.connection, self.placeholder, self.kind = connection, placeholder, Kind()
+        if isinstance(connection, sqlite3.Connection):  # no question: it fails while another program locks the file
+            self.kind = SQLITE
+            for statement in SQLITE.prepare:
+                self.execute(statement).close()
+            return
         for kind in KINDS:
             with contextlib.suppress(Exception):
                 self.fetch(kind.cascade, "")
@@ -416,7 +422,9 @@ def clean(db: _Database, rule: Rule, entry: dict, *, today: datetime.date, delet
     except Exception as exc:  # every driver has its own errors, and their texts can repeat a value from the table
         advice = ("일부는 지워졌을 수 있습니다. 다시 실행하세요." if entry["deleted"] is None
                   else "칸의 이름, equals의 값, 연결, 권한을 확인하세요." if db.opens(rule.table)
-                  else f"{rule.table} 표를 열 수 없습니다. 이름, 연결, 권한을 확인하세요. 우리에게 없는 표이면 설정 파일에서 이 규칙을 지우세요.")
+                  else f"{rule.table} 표를 열 수 없습니다. 이름, 연결, 권한을 확인하세요. 우리에게 없는 표이면 설정 파일에서 이 규칙을 지우세요."
+                       " 표가 분명히 있으면 다른 프로그램이 데이터베이스를 쓰는 중일 수 있으니 잠시 뒤 다시 실행하세요."
+                       " DB파일에 SQLite가 아닌 파일(.sql 백업 등)을 적어도 이렇게 나옵니다.")
         lines.append(f"데이터베이스에서 오류가 났습니다({type(exc).__name__}). {advice}")
     finally:  # an open transaction keeps others from changing the table, even if it only reads
         db.undo()

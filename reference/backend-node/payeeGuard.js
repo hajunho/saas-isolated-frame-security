@@ -234,16 +234,21 @@ function changedLetters(a, b) {
 
 // co.kr, com.au, ac.uk, and hs.kr for schools
 const SECOND_LEVEL = new Set(['co', 'or', 'go', 'ac', 'ne', 're', 'pe', 'kg', 'es', 'ms', 'hs', 'sc', 'com', 'net', 'org', 'gov', 'edu']);
+// A service gives names below these five to everybody free of charge.
+const FREE_KR = ['kro', 'o-r', 'n-e', 'p-e', 'r-e'];
+// Only under .kr (https://krnic.kisa.or.kr/jsp/resources/domainInfo/krDomainInfo.jsp)
+const SECOND_LEVEL_KR = new Set(['ai', 'io', 'it', 'me', 'mil', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju', ...FREE_KR]);
+const isSecondLevel = (label, top) => top.length === 2 && (SECOND_LEVEL.has(label) || (top === 'kr' && SECOND_LEVEL_KR.has(label)));
 
 function readDomain(text) {
   if (typeof text !== 'string' || text.length > 253) return null;
   const plain = text.trim().normalize('NFKC');
-  if (/[\p{C}\p{Z}/\\?#%@:]/u.test(plain)) return null; // domainToASCII would cut 'a.com/b' down to 'a.com'
+  if (/[\p{C}\p{Z}\p{DI}/\\?#%@:]/u.test(plain)) return null; // domainToASCII would cut 'a.com/b' down to 'a.com'
   const ascii = domainToASCII(plain).replace(/\.$/, '');
   if (!/^([a-z0-9_-]+\.)+[a-z][a-z0-9-]*$/.test(ascii)) return null;
   const labels = domainToUnicode(ascii).split('.');
   if (labels.some((label) => label.startsWith('xn--'))) return null; // Node 26 gives back what it cannot decode
-  const ending = labels.splice(labels.length > 2 && labels.at(-1).length === 2 && SECOND_LEVEL.has(labels.at(-2)) ? -2 : -1).join('.');
+  const ending = labels.splice(labels.length > 2 && isSecondLevel(labels.at(-2), labels.at(-1)) ? -2 : -1).join('.');
   return { ascii, labels, ending, name: labels.at(-1), folded: fold(labels.at(-1)) };
 }
 
@@ -257,7 +262,8 @@ function readDomain(text) {
  * the domain has no DMARC. So the call is needed in any case. In names of up to four letters only look-alike
  * letters and other endings are noticed (up to three letters: only similar endings, .co for .com), because one
  * changed letter usually is just another company. A name inside a longer one is found from six letters on, with
- * five only between hyphens (hello-pay.com, not hellopay.com). The list of look-alike letters is not complete.
+ * five only between hyphens (hello-pay.com, not hellopay.com). Korean names are counted by the letters inside the
+ * syllables: 대한 has five, so 대현.한국 is reported next to it. The list of look-alike letters is not complete.
  * Free mail (one domain for everybody) needs a comparison of the whole address. Put the main domain of a partner on
  * the list (example.com, not mail.example.com), or its other subdomains are reported as other_part_of_shared_domain.
  */
@@ -266,7 +272,7 @@ function similarDomain(domain, knownDomains) {
   const known = knownDomains.map((text) => {
     const k = readDomain(text);
     // With co.kr on the list, every company in the country would be a real subdomain
-    if (!k || (k.labels.length === 1 && k.ending.length === 2 && SECOND_LEVEL.has(k.name))) throw new Error(`Not the domain of a partner: ${text}`);
+    if (!k || (k.labels.length === 1 && isSecondLevel(k.name, k.ending))) throw new Error(`Not the domain of a partner: ${text}`);
     return k;
   });
   const d = readDomain(domain);
@@ -283,15 +289,19 @@ function similarDomain(domain, knownDomains) {
 }
 
 function reason(d, k) {
-  const size = k.folded.length;
+  const plain = (x) => x.name.normalize('NFD').replace(/\p{M}|-/gu, ''); // before rn becomes m
+  const size = [...plain(k)].length;
   const likeEnding = changedLetters(d.ending, k.ending) <= 1; // .co for .com
   if (d.name === k.name && d.ending === k.ending) return 'other_part_of_shared_domain';
   if (d.folded === k.folded && (likeEnding || size >= 4)) return d.name === k.name ? 'same_name_other_ending' : 'letters_look_alike';
-  const allowed = (size >= 7 ? 2 : size >= 5 ? 1 : 0) - (likeEnding ? 0 : 1); // another ending counts as one change
-  if (allowed > 0 && changedLetters(d.folded, k.folded) <= allowed) return 'letters_changed';
+  // Another ending counts as one change. The length counts as it is compared: learn is leam there, and team is another company.
+  const isNear = (a, b) => changedLetters(a, b) <= (b.length >= 7 ? 2 : b.length >= 5 ? 1 : 0) - (likeEnding ? 0 : 1);
+  if (isNear(d.folded, k.folded) || isNear(plain(d), plain(k))) return 'letters_changed';
   const isInside = `.${d.ascii}.`.includes(`.${k.ascii}.`)
     || [...d.labels, d.labels.join('')].some((label) => (size >= 6 && fold(label).includes(k.folded)) || (size >= 5 && label.split('-').some((part) => fold(part) === k.folded)));
-  return isInside ? 'name_inside_other_domain' : null;
+  if (isInside) return 'name_inside_other_domain';
+  // A partner with a free name: whoever writes from another name of the same service is a stranger
+  return d.ending === k.ending && FREE_KR.some((label) => k.ending === `${label}.kr`) ? 'other_part_of_shared_domain' : null;
 }
 
 /**

@@ -41,10 +41,32 @@ test('links in other spellings are looked at, too', () => {
 });
 
 test('bold text that GitHub would show with its stars is found', () => {
-  for (const line of ['**도구(스킬)**은 쓴다', '**"말"**이라', '값**(예)** 하나', '**`코드`**를', '** 빈칸**', '**빈칸 **', '**끝이 없다']) assert.ok(plainStars(line), line);
-  for (const line of ['**도구(스킬)은** 쓴다', '"**말**"이라', '**말**이다', '(**예**)는', '**예(1)**, **둘**: 셋', '**[링크](a.md)**.', '`**(예)**는`', '\\*\\*(예)\\*\\*는', '***둘 다***', '별 * 하나']) {
+  for (const line of ['**도구(스킬)**은 쓴다', '**"말"**이라', '값**(예)** 하나', '**`코드`**를', '** 빈칸**', '**빈칸 **', '**끝이 없다', '**1+**는']) {
+    assert.ok(plainStars(line), line);
+  }
+  for (const line of ['**도구(스킬)은** 쓴다', '"**말**"이라', '**말**이다', '(**예**)는', '**예(1)**, **둘**: 셋', '**[링크](a.md)**.', '`**(예)**는`', '\\*\\*(예)\\*\\*는', '***둘 다***', '별 * 하나', '**30℃**에서', '**Windows®**는', '<b>말</b> 하나']) {
     assert.ok(!plainStars(line), line);
   }
+});
+
+test('visible stars are found in every document, but not in examples in code', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stars-'));
+  try {
+    fs.mkdirSync(path.join(root, 'sub'));
+    fs.writeFileSync(path.join(root, 'sub', 'a.md'), '처음\n**말(예)**는\n```\n**말(예)**는\n```\n');
+    assert.deepEqual(shownStars(root), ['sub/a.md: **말(예)**는']);
+    // Behind such a tag nothing becomes bold before the next empty line
+    fs.writeFileSync(path.join(root, 'sub', 'a.md'), '<details>\n<summary>제목</summary>\n**하나**\n\n**둘**\n</details>\n\n<h1 align="center">**셋**</h1>\n\n<b>넷</b> **다섯**\n');
+    assert.deepEqual(shownStars(root), ['sub/a.md: **하나**', 'sub/a.md: <h1 align="center">**셋**</h1>']);
+  } finally {
+    fs.rmSync(root, { recursive: true });
+  }
+});
+
+test('the README leads to every page with incidents in Korea', () => {
+  const root = path.resolve(__dirname, '..');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  for (const name of fs.readdirSync(path.join(root, 'docs', 'korea'))) assert.ok(readme.includes(`](docs/korea/${name})`), `README.md needs a link to docs/korea/${name}`);
 });
 
 test('the documents of this repository have no broken links and no visible stars', () => {

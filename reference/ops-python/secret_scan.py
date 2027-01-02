@@ -23,13 +23,15 @@ pk_live_ and live_ck_ of payment services. They are only safe when the database 
 --allow FILE: known harmless values, one SHA-256 per line, as printed with each finding. Write who
 checked it and why behind a #. So the list itself never contains a value.
 
-Exit code: 0 = everything checked and nothing found, 1 = something must be fixed, 2 = could not check.
+Exit code: 0 = everything checked and nothing found, 1 = something must be fixed or a file has more than 50 MB,
+2 = could not check.
 
 Honest limit: it misses unknown key formats, encoded keys (base64, Kubernetes secrets), and keys in binary
 files, commit messages or commits that this copy does not have. It misses passwords with less than 16
-characters, without a digit, with spaces or brackets, with a word such as "test" in them, in the form of a name
-(shop-admin-2024-pass), or behind a name that goes on after the word (passwordOfTheShop). GitHub push protection or a dedicated scanner sees more kinds. Keep the
-output inside the company: whoever has the SHA-256 of a weak password can guess the password.
+characters, without a digit, with a space, a bracket or one of the signs , : ; | ' " \\ in them, with a word such
+as "test" in them, in the form of a name (shop-admin-2024-pass), behind a name that goes on after the word
+(passwordOfTheShop), or at the end of 500 signs without a space, such as a very long address. GitHub push protection or a dedicated scanner sees more kinds. Keep the output inside the
+company: whoever has the SHA-256 of a weak password can guess the password.
 """
 from __future__ import annotations
 
@@ -45,6 +47,7 @@ import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Collection, Iterable, Iterator
 
 MAX_BYTES = 50 * 1024 * 1024
@@ -90,11 +93,11 @@ _QUOTED = r"([\"'`])([\w\-+/=.!@#$%^&*~?()]{16,}+)"
 _ASSIGNMENT = re.compile(
     _NAME + r"(?:"
     # password: str = "...", {"password": "..."}, name="password" value="...", setPassword("..."), env.PASSWORD || "..."
-    r"[\\\"'`\]]{0,3}\s*(?::\s*[&\w]+\s*=|value\s*=|=>|:=|[|?]{2}|[:=(])\s*[@bfnru]{0,2}\\?" + _QUOTED + r"\\?\1"
+    r"[\\\"'`\])]{0,3}\s*(?::\s*[&\w]+\s*=|value\s*=|=>|:=|[|?]{2}|[:=(])\s*[@bfnru]{0,2}\\?" + _QUOTED + r"\\?\1"
     # .env, .yml, .properties, Password=...; in a connection string, <password>...</password>. Only looked at (?=),
     # because the next name may be inside: password = env.PASSWORD || "...". The limit and the `}+`, which never
     # gives a character back, are for hostile files: password=password=password=...
-    r"|(?:[ \t]*=[ \t]*(?!=)|:[ \t]+|>)(?=([\w\-+/=.!@#$%^&*~?]{16,5000}+)(?:[\s\"'`;<\\]|$)))"
+    r"|(?<![\w\-+/=.!@#$%^&*~?]{500})(?:[ \t]*=[ \t]*(?!=)|:[ \t]+|>)(?=([\w\-+/=.!@#$%^&*~?]{16,5000}+)(?:[\s\"'`;<\\]|$)))"
     # define('PASSWORD', '...'), getenv("PASSWORD", "...")
     r"|\(\s*[\"'`][\w.-]*" + _NAME + r"[\"'`]\s*,\s*" + _QUOTED + r"\4",
     re.IGNORECASE | re.ASCII,
@@ -103,7 +106,7 @@ _WORD = r"[a-z]*+\d{0,4}+[a-z]*+"  # secret, v2, k8s, but not 9f8a7b6c: many key
 _HARMLESS = re.compile(
     r"(?i:example|sample|dummy|placeholder|your|xxxx|test|mock|fake|change.?me|localhost|process\.env)"
     r"|^\D+$|^[^A-Za-z]+$"  # no digit, or no letter
-    rf"|^[#./]*{_WORD}(?:[._/-]+{_WORD})+$"  # words and paths: my-app.secret-name-2
+    rf"|^[#./]{{0,9}}{_WORD}(?:[._/-]++{_WORD})+$"  # words and paths: my-app.secret-name-2
     r"|^\$?[A-Z]+(?:_[A-Z0-9]+)+$"  # the name of a variable: $DB_PASSWORD_2
     # a place in the code, or an address: settings2.secretKey, /api/v1/changePassword
     r"|^(?=[\w$-]*[./])(?=.*(?:(?i:passw|secret|token|(?:api|private)_?key)|[a-z]Pwd?\b))[\w$./-]+$"
@@ -186,7 +189,7 @@ def scan_text(text: str, assignments: bool = True) -> list[tuple[str, int, str]]
         found += [
             ("코드에 적힌 비밀값", line, value)
             for line, value in _matches(_ASSIGNMENT, text)
-            if value not in known and not _HARMLESS.search(value)
+            if value not in known and not _HARMLESS.search(value[:300])
         ]
     return found
 
@@ -200,12 +203,23 @@ def _is_link(path: str) -> bool:
     return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == 0xA0000003
 
 
+def _leads_out(top: str, link: str) -> bool:
+    """Only read where a link points to: opening the target could already contact another computer."""
+    target = re.sub(r"^\\\\\?\\(?=\w:)", "", os.readlink(link))  # Windows writes \\?\C:\...
+    target = os.path.abspath(os.path.join(os.path.dirname(link), target))
+    return not any(Path(target).is_relative_to(folder) for folder in (os.path.abspath(top), os.path.realpath(top)))
+
+
 def _files(top: str, skip: Collection[str], unreadable: list[str]) -> Iterator[str]:
-    """`top` itself, or every file below it. Links below it are not followed."""
+    """`top` itself, or every file below it. Links below it are not followed. In finished front-end files (`skip` is
+    empty) they are named, because everybody can download what lies behind them."""
     if not os.path.isdir(top):
         yield top
         return
     for folder, folders, names in os.walk(top, onerror=lambda exc: unreadable.append(str(exc.filename))):
+        if not skip:
+            unreadable.extend(path for path in (os.path.join(folder, name) for name in sorted(folders + names))
+                              if _is_link(path) and _leads_out(top, path))
         folders[:] = sorted(f for f in folders if f not in skip and not _is_link(os.path.join(folder, f)))
         for path in (os.path.normpath(os.path.join(folder, name)) for name in sorted(names)):
             if not _is_link(path):

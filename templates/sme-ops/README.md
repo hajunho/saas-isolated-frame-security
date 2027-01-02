@@ -39,7 +39,7 @@
 |---|---|
 | 필요 없는 계정과 접근 권한 | 아래 2장의 `accounts`, `secrets`, `vendors`를 채우고 `sme_ops_check.py`를 실행합니다. 퇴사한 사람과 업체에 남은 것, 오래 쓰지 않은 것을 알려 줍니다 |
 | 쓰지 않는 홈페이지, 시험용 서버, API(프로그램끼리 자료를 주고받는 통로) | 2장의 `servers`에 모두 적습니다. 안 쓰는 것은 [버리기 전 점검](RETIRE_AND_DISPOSE.md)을 보고 끕니다. 밖에서 열리는지는 [outside_check.py](../../reference/ops-python/outside_check.py)로 봅니다 |
-| 고치지 않은 보안 약점 | `servers`의 `last_patched`와 `support_ends`로 밀린 업데이트를 찾습니다. 개발 부품은 [lockfile_check.py](../../reference/ops-python/lockfile_check.py), ERP와 NAS는 [이 문서](ERP_AND_NAS.md), 카메라와 공유기는 [이 문서](CCTV_AND_DEVICES.md)를 봅니다. **홈페이지 프로그램 자체의 약점은 이 도구로 다 찾지 못합니다.** [무료 점검](FREE_HELP.md#2-사고가-없을-때-받아-두는-점검)을 신청합니다 |
+| 고치지 않은 보안 약점 | `servers`의 `last_patched`로 인터넷에 열려 있는 기기의 밀린 업데이트를, `support_ends`로 지원이 끝난 기기를 찾습니다. 개발 부품은 [lockfile_check.py](../../reference/ops-python/lockfile_check.py), ERP와 NAS는 [이 문서](ERP_AND_NAS.md), 카메라와 공유기는 [이 문서](CCTV_AND_DEVICES.md)를 봅니다. **홈페이지 프로그램 자체의 약점은 이 도구로 다 찾지 못합니다.** [무료 점검](FREE_HELP.md#2-사고가-없을-때-받아-두는-점검)을 신청합니다 |
 | 보관 기간이 지났는데 지우지 않은 개인정보 | [보관 기간 표](KEEP_AND_DELETE.md)에서 기간을 정하고, [retention_cleanup.py](../../reference/ops-python/retention_cleanup.py)로 몇 건이 지났는지 센 다음 지웁니다 |
 
 - 점검한 날, 찾은 것, 고친 날을 적어 둡니다. 정부는 미리 투자하고 사고에 빨리 대응한 회사의 과징금을 줄여 주겠다고 했습니다.
@@ -207,7 +207,7 @@ cp templates/sme-ops/inventory.example.json "$HOME/sme-ops/inventory.json"
 | `owner` | 담당자의 id | `people`에 없거나 퇴사함 |
 | `last_patched` | 마지막으로 업데이트한 날. 새로 나온 업데이트가 없었으면 그것을 확인한 날 | 인터넷에 열려 있는데 30일이 지남 |
 | `support_ends` | 제조사 지원이 끝나는 날. 찾아봐도 발표된 날이 없으면 `"none"` | 그날이 지남 |
-| `open_admin_ports` | 열려 있는 관리용 포트. 예) `[22, 3389]`. 없으면 `[]` | 인터넷에 열려 있는데 하나라도 있음 |
+| `open_admin_ports` | 열려 있는 관리용 포트(관리자가 기기에 들어가는 입구의 번호). 예) 원격접속은 `[22, 3389]`. 업체에 묻습니다. 없으면 `[]`, 모르면 `null` | 인터넷에 열려 있는데 하나라도 있음 |
 | `default_password_changed` | 처음 비밀번호를 바꿨으면 `true`. 기본 비밀번호가 아예 없는 제품도 `true` | `false` |
 | `test_with_real_data` | 시험용이나 개발용인데 진짜 고객 정보를 넣었으면 `true` | `true` |
 

@@ -16,15 +16,19 @@ that. Take it from a fixed list in your code and write `sql-ok: <reason>` in a c
 alone on the line above it.
 
 Honest limit: it reads the text of the code, it does not follow data. It misses queries that are put together
-over several statements (`sb.append("... ID = "); sb.append(id)`), stored procedures that build queries, search
-engines and document databases. Lower-case text without `where`, `=` or other signs of SQL counts as English. In a
-folder it passes over other file types, *.min.js and the folders in SKIP_DIRS. "Nothing found" does not mean "safe".
+over several statements (`sb.append("... ID = "); sb.append(id)`), search engines and document databases. Of stored
+procedures it only finds a call with a value glued on, and only if the name of the procedure has a _. What happens
+inside of the procedure it cannot see. Lower-case text without `where`, `=` or other signs of SQL counts as English.
+In a folder it passes over other file types, *.min.js and the folders in SKIP_DIRS. Folders that are links are not
+followed, but named as not checked. "Nothing found" does not mean "safe".
 """
 from __future__ import annotations
 
 import argparse
 import ast
+import os
 import re
+import stat
 import sys
 import warnings
 from pathlib import Path
@@ -44,8 +48,10 @@ _PAIRS = [(re.compile(rf"\b{a}\b", re.I), re.compile(rf"\b{b}\b", re.I)) for a, 
 # English sentences ("Select a file from ...") have none of these
 _SQL_LOOK = re.compile(r"[*=(,]|\bwhere\b|\bvalues\b|\bSELECT\b|\bINSERT\b|\bUPDATE\b|\bDELETE\b")
 # A condition or a sort order that gets its value from outside: " AND name = '" + x
-_CONDITION = re.compile(r"""\b(?:where|and|or|set|having)\s+[\w.`"\[\]()]+\s*(?:=|<>|!=|<=?|>=?|\b(?:not\s+)?(?:like|in)\b)\s*\(?\s*\\?['"]?%?\uffff"""
+_CONDITION = re.compile(r"""\b(?:where|and|or|set|having)\s+[\w.`"\[\]()]+\s*(?:=|<>|!=|<=?|>=?|\b(?:not\s+)?(?:like|in)\b)\s*(?:\(\s*)?\\?['"]?%?\uffff"""
                         r"|\b(?:order|group)\s+by\s+(?:[\w.]+\s*,\s*)*\uffff", re.I)
+# A stored procedure with values glued on: "exec usp_login '" + id
+_CALL = re.compile(r"(?:^|;|\bnocount\s+on\b|\bbegin\b)[ \t{?='\"]{0,99}(?:exec(?:ute)?|call)\s+(?:[\w\[\]]+\.)*\[?\w{0,60}_\w{0,60}\]?\s*N?(?:['\"(@\d][^;]{0,2000})?\uffff", re.I | re.M)
 _ALLOWED = re.compile(r"sql-ok:\s*\w")
 _COMMENT_LINE = re.compile(r"\s*(?:#|//|\{?/\*|\*|'|<!--|<%--)")
 
@@ -55,7 +61,7 @@ def _has_statement(text: str) -> bool:
 
 
 def _is_glued(text: str, has_sql: bool) -> bool:
-    return OUT in text and bool(_has_statement(text) and _SQL_LOOK.search(text) or has_sql and _CONDITION.search(text))
+    return OUT in text and bool(_has_statement(text) and _SQL_LOOK.search(text) or has_sql and _CONDITION.search(text) or _CALL.search(text))
 
 
 def _python_text(node: ast.AST) -> str | None:
@@ -85,8 +91,11 @@ def _scan_python(text: str) -> Iterator[tuple[int, str]]:
         node = todo.pop()
         if _is_glued(_python_text(node) or "", has_sql):
             yield node.lineno, "변수를 이어 붙인 SQL"
-        else:
-            todo.extend(ast.iter_child_nodes(node))
+            continue
+        while isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):  # the front of a + b + c is done with this text
+            todo.append(node.right)
+            node = node.left
+        todo.extend(ast.iter_child_nodes(node))
 
 
 # One pattern per language for everything that can hide a quote: comments, strings, and in PHP the page around the code
@@ -94,23 +103,23 @@ _COMMENT = r"//[^\n]*|/\*.*?\*/"
 _LETTER = r"'(?:\\.|[^'\\\n])'"
 _REGEX = r"(?:(?<=[(,=:\[!&|?{};])|(?<=[(,=:\[!&|?{};] )|(?<=return ))/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n]){0,200}\]|[^/\\\[\n]){1,500}/"
 _TOKENS = {
-    "js": re.compile(_COMMENT + "|" + _REGEX + r"|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", re.S),
-    "java": re.compile(_COMMENT + "|" + _LETTER + r'|""".*?"""|"(?:\\.|[^"\\\n])*"', re.S),
-    "csharp": re.compile(_COMMENT + "|" + _LETTER + r'|(?:(?<=@)|(?<=@\$))"(?:""|[^"])*"|""".*?"""|"(?:\\.|[^"\\\n])*"', re.S),
+    "js": re.compile(_COMMENT + "|" + _REGEX + r"|(?<!\\)(?:\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)", re.S),
+    "java": re.compile(_COMMENT + "|" + _LETTER + r'|""".*?"""|(?<!\\)"(?:\\.|[^"\\\n])*"', re.S),
+    "csharp": re.compile(_COMMENT + "|" + _LETTER + r'|(?:(?<=@)|(?<=@\$))"(?:""|[^"])*"|""".*?"""|(?<!\\)"(?:\\.|[^"\\\n])*"', re.S),
     "php": re.compile(r"(?:\A|\?>).*?(?:<\?(?:php|=)?|\Z)|(?://|\#)(?:(?!\?>)[^\n])*|/\*.*?\*/"
-                      r"|<<<[ \t]*(?P<q>[\"']?)(?P<end>\w+)(?P=q)\r?\n.*?\n[ \t]*(?P=end)\b|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", re.S),
+                      r"|<<<[ \t]*(?P<q>[\"']?)(?P<end>\w+)(?P=q)\r?\n(?:(?!<<<[ \t]*[\"']?\w).)*?\n[ \t]*(?P=end)\b|(?<!\\)(?:\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')", re.S),
     "vb": re.compile(r"'[^\n]*|\"(?:\"\"|[^\"\n])*\""),
 }
 _TOKENS["kotlin"] = _TOKENS["java"]
 # What the language itself replaces with a value inside a string
 _HOLE = {
-    "js": r"(?<!\\)\$\{[^}]*\}?", "java": r"\$\{[^}]*\}", "kotlin": r"(?<!\\)\$(?:\{[^}]*\}?|[^\W\d]\w*)",
-    "php": r"(?<!\\)(?:\{\$[^}]*\}?|\$\{[^}]*\}?|\$[^\W\d]\w*(?:->\w+|\[[^\]]*\])?)",
+    "js": r"(?<!\\)\$\{[^}]*\}?", "java": r"\$\{[^}]*\}?", "kotlin": r"(?<!\\)\$(?:\{[^}]*\}?|[^\W\d]\w*)",
+    "php": r"(?<!\\)(?:\{\$[^}]*\}?|\$\{[^}]*\}?|\$[^\W\d]\w*(?:->\w+|\[[^\]]*\]?)?)",
     "csharp": r"(?<!\{)(?:\{\{)*\{(?!\{)[^}]*\}?",
 }
 _HOLE["vb"] = _HOLE["csharp"]
 _JOIN = {"php": r"\.", "vb": "[&+]"}
-_GAP = {"vb": r"(?:\s|_\s*\n)*"}  # line breaks and comments between two joined texts
+_GAP = {"vb": r"(?>(?:\s|_\s*\n)*)"}  # line breaks and comments between two joined texts
 _NOT_A_TAG = re.compile(r"\b(?:return|await|yield|case|default|else|throw|typeof|void|in|of|new|delete|do)$")
 _FORMAT_CALL = re.compile(r"(?:\bString\s*\.\s*format|\bstring\s*\.\s*Format|\bsprintf)\s*\(\s*$")
 
@@ -131,13 +140,17 @@ def _with_holes(language: str, token: str, before: str) -> str:
 
 
 def _scan_text(text: str, language: str) -> Iterator[tuple[int, str]]:
-    gap = _GAP.get(language, rf"(?:\s|{_COMMENT})*")
+    if not text:
+        return  # an empty file: the PHP pattern would match nothing
+    end = text.rfind("*/") + 2  # behind it no comment ends, and the end would be looked for from every /*
+    text = text[:end] + text[end:].replace("/*", "  ")
+    gap = _GAP.get(language, rf"(?>(?:\s|{_COMMENT})*)")
     joined_after = re.compile(rf"{gap}(?:{_JOIN.get(language, chr(92) + '+')}|\)\s*\.\s*append\s*\(){gap}", re.S)
     tokens = [m for m in _TOKENS[language].finditer(text) if m.group(0)[0] in "\"'`" and not (language == "vb" and m.group(0)[0] == "'")
               or m.group(0).startswith("<<<")]
     has_sql = _has_statement(" ".join(m.group(0) for m in tokens))  # the query itself can be spread over many strings
     start_of = {m.start(): i for i, m in enumerate(tokens)}
-    done = -1
+    done, line, counted = -1, 1, 0
     for i, token in enumerate(tokens):
         if i <= done:
             continue
@@ -155,9 +168,10 @@ def _scan_text(text: str, language: str) -> Iterator[tuple[int, str]]:
             j = start_of[link.end()]
         done = j
         if _FORMAT_CALL.search(before):
-            whole = re.sub(r"%\d*\$?s|\{\d[^}]*\}", OUT, whole)
+            whole = re.sub(r"%\d*\$?s|\{\d[^{}]*\}", OUT, whole)
         if _is_glued(whole, has_sql):
-            yield text.count("\n", 0, token.start()) + 1, "변수를 이어 붙인 SQL"
+            line, counted = line + text.count("\n", counted, token.start()), token.start()
+            yield line, "변수를 이어 붙인 SQL"
 
 
 def _scan_mapper(text: str) -> Iterator[tuple[int, str]]:
@@ -165,13 +179,17 @@ def _scan_mapper(text: str) -> Iterator[tuple[int, str]]:
         return
     plain = re.sub(r"<!--.*?(?:-->|\Z)", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
     pattern = r"\$\{[^{}\n]+\}" if re.search(r"<mapper\b", text) else r"\$[\w.\[\]]+\$"
+    line, counted = 1, 0
     for m in re.finditer(pattern, plain):
-        yield plain.count("\n", 0, m.start()) + 1, "매퍼에서 값을 그대로 끼워 넣음"
+        line, counted = line + plain.count("\n", counted, m.start()), m.start()
+        yield line, "매퍼에서 값을 그대로 끼워 넣음"
 
 
 def scan_source(text: str, suffix: str) -> tuple[list[tuple[int, str]], int]:
     """Returns (findings as (line, kind), number of lines that carry a `sql-ok:` reason)."""
     language = LANGUAGE[suffix.lower()]
+    if suffix.lower() == ".inc" and "<%" in text and not re.search(r"<\?(?!xml)", text):
+        language = "vb"  # classic ASP keeps its functions in .inc files as well
     if language == "python":
         found = list(_scan_python(text))
     elif language == "xml":
@@ -184,14 +202,35 @@ def scan_source(text: str, suffix: str) -> tuple[list[tuple[int, str]], int]:
     return kept, len(allowed)
 
 
-def source_files(paths: list[Path]) -> Iterator[Path]:
+def _is_file(path: Path) -> bool:
+    """Not for a pipe or a link to nothing. Opening what may not be looked at fails later, and that is reported."""
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode)
+    except OSError as error:
+        return isinstance(error, PermissionError) or not os.path.islink(path)
+
+
+def _is_link(path: str) -> bool:
+    """A symbolic link, or a Windows junction, which os.walk() would follow, also in a circle."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False  # opening it fails as well, and that is reported
+    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == 0xA0000003
+
+
+def source_files(paths: list[Path], closed: list[str]) -> Iterator[Path]:
+    """The files to check. A folder that cannot be opened is added to `closed`."""
     for path in paths:
         if path.is_file():
             yield path
             continue
-        for p in sorted(path.rglob("*")):
-            if p.suffix.lower() in LANGUAGE and p.is_file() and not p.name.endswith(".min.js") and not SKIP_DIRS & set(p.relative_to(path).parts[:-1]):
-                yield p
+        for folder, folders, names in os.walk(path, onerror=lambda exc: closed.append(f"{exc.filename} (폴더를 열 수 없음)")):
+            links = {name for name in folders if name not in SKIP_DIRS and _is_link(os.path.join(folder, name))}
+            closed.extend(f"{os.path.join(folder, name)} (다른 폴더로 이어진 링크. 그 폴더를 따로 검사하세요)" for name in sorted(links))
+            folders[:] = sorted(set(folders) - SKIP_DIRS - links)
+            yield from (file for file in (Path(folder, name) for name in sorted(names))
+                        if file.suffix.lower() in LANGUAGE and not file.name.endswith(".min.js") and _is_file(file))
 
 
 def main(argv: list[str]) -> int:
@@ -201,12 +240,13 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="글자를 이어 붙여 만든 SQL을 찾습니다. 읽기만 하고 아무것도 바꾸지 않습니다.")
     parser.add_argument("paths", nargs="*", type=Path, metavar="폴더나파일", help="소스 코드가 든 폴더나 파일. 예: src/")
     paths = parser.parse_args(argv).paths
-    missing = [p for p in paths if not p.exists()]
+    missing = [p for p in paths if not os.path.exists(p)]
     if not paths or missing:
         print(f"검사할 폴더나 파일이 없습니다: {', '.join(map(str, missing)) or '(경로를 적어 주세요)'}")
         return 2
     checked = found = unread = allowed = 0
-    for path in source_files(paths):
+    closed: list[str] = []
+    for path in source_files(paths, closed):
         if path.suffix.lower() not in LANGUAGE:
             print(f"검사하지 못함: {path} (모르는 형식)")
             unread += 1
@@ -219,9 +259,11 @@ def main(argv: list[str]) -> int:
                 text = raw.decode("utf-8-sig")
             except UnicodeDecodeError:
                 text = raw.decode("cp949")
+            if "\0" in text:  # UTF-16 without a mark at the start
+                raise ValueError("글자로 읽을 수 없음")
             findings, ok_lines = scan_source(text, path.suffix)
-        except (OSError, ValueError, SyntaxError, RecursionError) as error:
-            print(f"검사하지 못함: {path} ({type(error).__name__})")
+        except (OSError, ValueError, SyntaxError, RecursionError, MemoryError) as error:  # the last one: brackets in brackets
+            print(f"검사하지 못함: {path} ({error if type(error) is ValueError else type(error).__name__})")
             unread += 1
             continue
         checked += 1
@@ -229,6 +271,9 @@ def main(argv: list[str]) -> int:
         for line, kind in findings:
             print(f"{path}:{line}  {kind}")
         found += len(findings)
+    for folder in closed:
+        print(f"검사하지 못함: {folder}")
+    unread += len(closed)
     print(f"파일 {checked}개 검사, 고칠 곳 {found}곳, 이유를 적고 허용한 줄 {allowed}곳, 검사하지 못한 파일 {unread}개")
     if found:
         print("고치는 법: 값은 글자로 이어 붙이지 말고 드라이버에 따로 넘깁니다. 예) WHERE id = ? 와 [id]")
