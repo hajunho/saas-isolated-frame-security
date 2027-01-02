@@ -1,0 +1,6 @@
+# Written by tools/incident_map.js from the JSON files. GitHub folds them up in a pull request.
+docs/KOREA_INCIDENTS_2025_2026.md linguist-generated=true
+docs/KOREA_DECISIONS_2025_2026.md linguist-generated=true
+docs/WORLD_INCIDENTS_2025_2026.md linguist-generated=true
+docs/korea/*.md linguist-generated=true
+docs/world/*.md linguist-generated=true

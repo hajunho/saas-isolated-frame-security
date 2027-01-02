@@ -1,0 +1,55 @@
+'use strict';
+
+// The web server examples refuse database copies and old settings that somebody left in the web folder.
+// nginx and Apache use one rule. IIS knows no patterns, so its lists must refuse the same addresses.
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+
+const read = (name) => readFileSync(path.join(__dirname, '..', 'templates', name), 'utf8');
+const only = (text, pattern) => {
+  const found = [...text.matchAll(pattern)];
+  assert.equal(found.length, 1, String(pattern));
+  return found[0][1];
+};
+const nginx = read('nginx/reverse-proxy-hardened.conf');
+const apache = read('apache/leftover-files.htaccess');
+const leftover = only(nginx, /^ {4}location ~\* "(.*)" \{$/gm);
+const hidden = only(nginx, /^ {4}location ~ (\/\\\..*) \{$/gm);
+const files = only(apache, /^<FilesMatch "\(\?i\)(.*)">\n {4}Require all denied\n<\/FilesMatch>$/gm);
+const folders = only(apache, /^RedirectMatch 404 "(.*)"$/gm);
+
+const iis = read('iis/leftover-files.web.config');
+const listed = (name) => {
+  const [removed, added] = ['remove', 'add'].map((tag) => [...iis.matchAll(new RegExp(`<${tag} ${name}="([^"]+)"`, 'g'))].map((m) => m[1].toLowerCase()));
+  assert.deepEqual(removed, added); // IIS answers nothing but errors (500.19) when a line is already in the settings of the server
+  assert.equal(new Set(added).size, added.length);
+  return added;
+};
+const extensions = listed('fileExtension');
+const sequences = listed('sequence');
+
+const servers = {
+  nginx: (url) => new RegExp(leftover, 'i').test(url) || new RegExp(hidden).test(url),
+  apache: (url) => new RegExp(files, 'i').test(path.posix.basename(url)) || new RegExp(folders).test(url),
+  iis: (url) => extensions.includes(path.posix.extname(url).toLowerCase()) || sequences.some((part) => url.toLowerCase().includes(part)),
+};
+
+test('nginx and Apache use the same rule for leftover files', () => {
+  assert.equal(files, `^\\.|${leftover}`);
+});
+
+for (const [name, refuses] of Object.entries(servers)) {
+  test(`${name} refuses what somebody left behind and serves the rest`, () => {
+    for (const url of ['/shop.sql', '/backup/SHOP_2019.SQL', '/db.sql.gz', '/shop.sql.20260101', '/shop.sql2', '/data.sqlite3', '/member.mdb', '/a.bak',
+      '/config.php.bak', '/config.php_20260101', '/config.php.old', '/web.config.bak', '/index.jsp-copy', '/index.php~', '/lib/dbconn.inc', '/config.ini', '/db.conf', '/my.cnf', '/app.cfg', '/old/site.backup',
+      '/.env', '/.env.local', '/.git/config', '/shop/.git/HEAD', '/.htpasswd']) {
+      assert.equal(refuses(url), true, url);
+    }
+    for (const url of ['/', '/index.php', '/index.html', '/config.php', '/css/site.css', '/img/photo.old-town.jpg', '/files/price-list.zip', '/board/view.php',
+      '/sqlite-guide.html', '/backup-service.html', '/js/app.2026.js', '/goods/inc/list.html', '/conf/guide.html', '/locale/ko/viewer.properties', '/.well-known/security.txt', '/.well-known/acme-challenge/token', '/a.b/c.png']) {
+      assert.equal(refuses(url), false, url);
+    }
+  });
+}
