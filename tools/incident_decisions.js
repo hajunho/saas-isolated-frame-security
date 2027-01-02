@@ -54,7 +54,7 @@ function render(official, korea) {
   const byCases = korea.problems.filter((problem) => decisions.some(has(problem)))
     .sort((a, b) => count(decisions, has(b)) - count(decisions, has(a)) || a.id.localeCompare(b.id));
   const days = decisions.map((item) => item.decided).sort();
-  const toIncident = (id) => `${path.posix.relative('docs', koreaPage(korea.incidents.find((incident) => incident.id === id)))}#${id}`;
+  const toIncident = (id) => `${path.posix.relative('docs', koreaPage(korea, korea.incidents.find((incident) => incident.id === id)))}#${id}`;
   const out = [generated(DATA), `# ${official.title_ko}`, '',
     `기사로 알려진 사고는 원인이 확실하지 않을 때가 많습니다. 여기에는 개인정보보호위원회(개인정보위)가 **직접 조사해 처분한** 결정 ${decisions.length}건을 한 줄씩 적었습니다. 결정한 날은 ${days[0]}부터 ${days.at(-1)}까지입니다.`, '',
     `- 기준일: ${official.as_of}`, `- 작성: ${official.written_by}`,

@@ -4,6 +4,7 @@
   "as_of": "2027-01-02",
   "written_by": "Claude Opus 5.6(Anthropic이 만든 AI)이 공개된 보도와 공식 발표를 검색해 정리했다. 사람의 검토를 거치기 전의 초안이다.",
   "how_to_update_ko": "이 파일만 고친 뒤 `node tools/incident_map.js --write`를 실행한다. 자세한 규칙은 AGENTS.md에 있다.",
+  "months_with_own_page": ["2026-12"],
   "basis": {
     "official": "정부, 조사단, 경찰이 밝힘. 절반 가까이는 발표를 전한 기사로 확인했다",
     "company": "사고가 난 회사나 기관이 스스로 밝힘",

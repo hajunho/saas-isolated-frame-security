@@ -2,9 +2,9 @@
 
 /**
  * Finds links between the documents of this repository that lead nowhere: a file that was moved, or a heading
- * that was renamed.
+ * that was renamed. Also finds **bold** text that GitHub would show together with its stars.
  *
- *   node tools/check_links.js     exit code 1 when a link is broken
+ *   node tools/check_links.js     exit code 1 when something is found
  *
  * It does not open addresses on the internet. Whether a news page still exists has to be looked at separately.
  */
@@ -93,11 +93,34 @@ function brokenLinks(root) {
   return broken;
 }
 
-if (require.main === module) {
-  const broken = brokenLinks(path.resolve(__dirname, '..'));
-  for (const item of broken) console.error(`Broken link in ${item}`);
-  console.log(broken.length ? `${broken.length} broken links` : 'All links between the documents lead somewhere.');
-  process.exitCode = broken.length ? 1 : 0;
+/**
+ * Bold text that stays plain. GitHub does not end it at **(예)**는, where a sign stands before the stars and a
+ * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works.
+ */
+function plainStars(line) {
+  const text = line.replace(/`[^`]*`/g, (code) => `\`${'x'.repeat(code.length - 2)}\``);
+  const isSign = (char) => /[\p{P}\p{S}]/u.test(char);
+  const isBlank = (char) => char === undefined || /\s/.test(char);
+  let open = false;
+  for (const { index } of text.matchAll(/(?<![\\*])\*\*(?!\*)/g)) {
+    const [inside, outside] = open ? [text[index - 1], text[index + 2]] : [text[index + 2], text[index - 1]];
+    if (isBlank(inside) || (isSign(inside) && !isBlank(outside) && !isSign(outside))) return true;
+    open = !open;
+  }
+  return open;
 }
 
-module.exports = { anchorsOf, brokenLinks, slugOf };
+/** Every line with such stars as "document: line". */
+const shownStars = (root) => documentsIn(root).flatMap((file) => [...textLines(fs.readFileSync(file, 'utf8'))].filter(plainStars)
+  .map((line) => `${path.relative(root, file).split(path.sep).join('/')}: ${line.trim().slice(0, 100)}`));
+
+if (require.main === module) {
+  const root = path.resolve(__dirname, '..');
+  const broken = brokenLinks(root), stars = shownStars(root);
+  for (const item of broken) console.error(`Broken link in ${item}`);
+  for (const item of stars) console.error(`This bold text does not end in its line, so GitHub shows the stars: ${item}`);
+  console.log(broken.length || stars.length ? `${broken.length} broken links, ${stars.length} lines with visible stars` : 'All links between the documents lead somewhere.');
+  process.exitCode = broken.length || stars.length ? 1 : 0;
+}
+
+module.exports = { anchorsOf, brokenLinks, plainStars, shownStars, slugOf };

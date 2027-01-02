@@ -28,7 +28,7 @@
 |---|---|
 | 작은 회사가 먼저 할 일 9가지 | [사고 지도 1장](docs/KOREA_INCIDENTS_2025_2026.md#1-작은-회사가-먼저-할-일) |
 | 사고에서 되풀이된 문제와 대비책이 있는 파일 | [사고 지도](docs/KOREA_INCIDENTS_2025_2026.md) |
-| 한국 사고 하나하나의 내용과 출처 | [2027년](docs/korea/2027.md), [2026년](docs/korea/2026.md), [2025년까지](docs/korea/2025.md) |
+| 한국 사고 하나하나의 내용과 출처 | [2027년](docs/korea/2027.md), [2026년 12월](docs/korea/2026-12.md), [2026년 11월까지](docs/korea/2026.md), [2025년까지](docs/korea/2025.md), [문제별 목록](docs/korea/BY_PROBLEM.md) |
 | 개인정보보호위원회가 조사해 처분한 결정 | [결정 목록](docs/KOREA_DECISIONS_2025_2026.md) |
 | 일본과 다른 나라의 사고와 대응 (현지 말과 한국어) | [해외 사고](docs/WORLD_INCIDENTS_2025_2026.md) |
 | 매달 30분 점검 | [중소기업 운영 점검](templates/sme-ops/README.md) |
@@ -95,7 +95,7 @@ AI 코딩 도구(Cursor · Antigravity · Claude Code · Copilot 등)를 활용�
 ### 3대 핵심 거버넌스 원칙
 1. **기본 보안 기준선 의무 적용**: 모든 FE 개발 마스터 프롬프트([`templates/vibe-coding/FE_MASTER_PROMPT.md`](templates/vibe-coding/FE_MASTER_PROMPT.md))는 이 저장소의 FE·브라우저 경계 보안 통제(교차 출처 격리 프레임, 최소 권한 `sandbox`, 1회용 프레임 토큰 & CSPRNG `nonce`, 엄격 `postMessage`, `domSanitize` Prototype Pollution/`safeHref`/JSON-LD 이스케이프, CSP3·SRI·Fetch Metadata·PII 무유출)를 기본값으로 적용합니다.
 2. **추가 보안 처리의 상류 PR 기여 의무**: FE 개발 중 이 저장소에 없는 신규 보안 처리를 구현한 경우, 사내 기밀·영업비밀·개인정보를 완전히 제거·일반화(`Zero Internal Data Policy`)하고 소속 조직의 오픈소스 반출 승인을 거쳐 이 저장소에 Pull Request로 기여합니다.
-3. **바이브 코딩 보안 미적용·임의 프롬프트 사용 시 커밋 실행자('사람') 책임 귀속**: AI는 법적 권리·의무의 주체가 아니므로, 이 저장소의 바이브 코딩 보안 사안을 적용하지 않거나 임의의 프롬프트로 보안 통제를 누락·우회하여 코드를 반영한 경우 발생하는 보안 책임은 **해당 `commit`을 실행한 사용자 또는 바이브 코딩 산출물을 최종 `commit`한 자연인('사람')**에게 귀속됩니다.
+3. **바이브 코딩 보안 미적용·임의 프롬프트 사용 시 커밋 실행자('사람') 책임 귀속**: AI는 법적 권리·의무의 주체가 아니므로, 이 저장소의 바이브 코딩 보안 사안을 적용하지 않거나 임의의 프롬프트로 보안 통제를 누락·우회하여 코드를 반영한 경우 발생하는 보안 책임은 **해당 `commit`을 실행한 사용자 또는 바이브 코딩 산출물을 최종 `commit`한 자연인('사람')에게** 귀속됩니다.
 
 ### 5분 도입 (대상 FE 저장소에 바로 복사)
 ```bash

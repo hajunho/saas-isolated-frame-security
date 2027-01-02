@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { anchorsOf, brokenLinks, slugOf } = require('./check_links');
+const { anchorsOf, brokenLinks, plainStars, shownStars, slugOf } = require('./check_links');
 
 test('headings get the same names as on GitHub', () => {
   assert.equal(slugOf('4. 15-Minute Incident Response (IR) & 72-Hour PIPC/KISA Checklist'), '4-15-minute-incident-response-ir--72-hour-pipckisa-checklist');
@@ -40,6 +40,15 @@ test('links in other spellings are looked at, too', () => {
   }
 });
 
-test('the documents of this repository have no broken links', () => {
-  assert.deepEqual(brokenLinks(path.resolve(__dirname, '..')), []);
+test('bold text that GitHub would show with its stars is found', () => {
+  for (const line of ['**도구(스킬)**은 쓴다', '**"말"**이라', '값**(예)** 하나', '**`코드`**를', '** 빈칸**', '**빈칸 **', '**끝이 없다']) assert.ok(plainStars(line), line);
+  for (const line of ['**도구(스킬)은** 쓴다', '"**말**"이라', '**말**이다', '(**예**)는', '**예(1)**, **둘**: 셋', '**[링크](a.md)**.', '`**(예)**는`', '\\*\\*(예)\\*\\*는', '***둘 다***', '별 * 하나']) {
+    assert.ok(!plainStars(line), line);
+  }
+});
+
+test('the documents of this repository have no broken links and no visible stars', () => {
+  const root = path.resolve(__dirname, '..');
+  assert.deepEqual(brokenLinks(root), []);
+  assert.deepEqual(shownStars(root), []);
 });

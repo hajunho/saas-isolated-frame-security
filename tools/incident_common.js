@@ -9,8 +9,17 @@ const BASIS_LABEL = { official: '당국', company: '회사', reported: '보도',
 const SOURCE_KINDS = ['official', 'company', 'news', 'analysis'];
 const UNKNOWN_PROBLEM = 'P99';
 const MAP_DOC = 'docs/KOREA_INCIDENTS_2025_2026.md'; // the problems and their countermeasures
-/** Incidents in Korea stand on one page for every year in which they became known. Before 2025 there were only a few. */
-const koreaPage = (incident) => `docs/korea/${Math.max(2025, Number(incident.disclosed.slice(0, 4)))}.md`;
+const BY_PROBLEM = 'BY_PROBLEM.md'; // in docs/korea and in docs/world: the incidents of every problem
+
+// GitHub shows a page without headings, tables and links when it is too large. So a month with many incidents
+// can have a page of its own: write it into `months_with_own_page`.
+const ownMonth = (holder, incident) => {
+  const month = incident.disclosed.slice(0, 7);
+  return holder.months_with_own_page?.includes(month) ? month : '';
+};
+/** Incidents in Korea stand on one page for every year in which they became known. Before this year there were only a few. */
+const FIRST_YEAR = 2025;
+const koreaPage = (korea, incident) => `docs/korea/${ownMonth(korea, incident) || Math.max(FIRST_YEAR, Number(incident.disclosed.slice(0, 4)))}.md`;
 
 // ---------------------------------------------------------------------------------------------------
 // Checks
@@ -88,6 +97,16 @@ function createReport() {
     return undefined;
   };
 
+  const checkOwnMonths = (where, holder, incidents) => {
+    const months = holder.months_with_own_page ?? [];
+    if (!Array.isArray(months)) return say(where, '"months_with_own_page" must be a list such as ["2026-12"]');
+    unique(where, months);
+    for (const month of months) {
+      if (!/^\d{4}-\d{2}$/.test(month) || !incidents.some((incident) => incident.disclosed?.startsWith(month))) say(where, `no incident became known in "${month}", so it needs no page`);
+    }
+    return undefined;
+  };
+
   /** What holds for every incident, in Korea or elsewhere. `causeKeys` = the texts that a cause must have. */
   function checkIncident(incident, { types, sectors, basis, asOf, problemIds, causeKeys, sourceKeys = [] }) {
     const where = incident.id;
@@ -125,7 +144,7 @@ function createReport() {
     }
   }
 
-  return { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkIncident };
+  return { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident };
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -146,6 +165,27 @@ function newestFirst(incidents) {
     : (a.disclosed < b.disclosed ? 1 : -1)));
 }
 
+/** '2026-12' -> '2026년 12월' */
+const monthName = (month) => `${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`;
+/** What is not on a page because these months have a page of their own: '(11월, 12월 제외)'. The year of the page is left out. */
+function withoutMonths(months, year) {
+  const names = [...months].sort().map((month) => (month.slice(0, 4) === year ? monthName(month).slice(6) : monthName(month)));
+  return names.length ? `(${names.join(', ')} 제외)` : '';
+}
+
+/** The incidents of every problem on one page. In the map itself they would make the page too large for GitHub. */
+function renderByProblem({ data, title, intro, problems, incidents, toIncident }) {
+  const out = [generated(data), `# ${title}`, '', intro, ''];
+  for (const problem of problems) {
+    const list = newestFirst(incidents.filter((incident) => incident.problems.includes(problem.id)));
+    if (!list.length) continue;
+    out.push(`## ${anchor(problem.id)}${problem.id} ${md(problem.name_ko)}: ${list.length}건`, '',
+      `[설명과 대비책](../${path.posix.basename(MAP_DOC)}#${problem.id.toLowerCase()})`, '',
+      ...list.map((incident) => `- ${incident.disclosed} ${toIncident(incident)}`), '');
+  }
+  return out.join('\n');
+}
+
 module.exports = {
-  BASIS_LABEL, SOURCE_KINDS, UNKNOWN_PROBLEM, MAP_DOC, koreaPage, isText, isDay, isHttps, existsExactly, parseData, createReport, md, rich, link, anchor, count, generated, newestFirst,
+  BASIS_LABEL, SOURCE_KINDS, UNKNOWN_PROBLEM, MAP_DOC, BY_PROBLEM, FIRST_YEAR, ownMonth, koreaPage, monthName, withoutMonths, renderByProblem, isText, isDay, isHttps, existsExactly, parseData, createReport, md, rich, link, anchor, count, generated, newestFirst,
 };
