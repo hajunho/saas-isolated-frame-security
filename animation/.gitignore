@@ -1,0 +1,5 @@
+bin/
+obj/
+*.sarif
+*.user
+__pycache__/

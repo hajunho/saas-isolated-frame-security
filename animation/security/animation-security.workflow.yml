@@ -1,0 +1,78 @@
+name: Animation Continuous Security Check
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'animation/**'
+      - '.github/workflows/animation-security.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'animation/**'
+      - '.github/workflows/animation-security.yml'
+  schedule:
+    # Weekly automated security audit every Monday at 03:00 UTC (12:00 KST)
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-core-and-security-tests:
+    name: .NET Core 3D Engine & Security Invariant Tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dotnet-version: ['8.0.x', '9.0.x']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.dotnet-version }}
+      - name: Build SecureStageAnimation.Core with warnings as errors
+        run: dotnet build animation/src/SecureStageAnimation.Core/SecureStageAnimation.Core.csproj -c Release -p:TreatWarningsAsErrors=true
+      - name: Build SecureStageAnimation.WinUI3 with warnings as errors
+        run: dotnet build animation/src/SecureStageAnimation.WinUI3/SecureStageAnimation.WinUI3.csproj -c Release -p:TreatWarningsAsErrors=true
+      - name: Execute unit and adversarial security tests
+        run: dotnet run --project animation/tests/SecureStageAnimation.Tests/SecureStageAnimation.Tests.csproj -c Release
+
+  windows-compile-check:
+    name: Windows 11 / WinUI 3 Adapter Compile Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build WinUI 3 adapter and run Core security tests on Windows
+        run: |
+          dotnet build animation/src/SecureStageAnimation.WinUI3/SecureStageAnimation.WinUI3.csproj -c Release -p:TreatWarningsAsErrors=true
+          dotnet run --project animation/tests/SecureStageAnimation.Tests/SecureStageAnimation.Tests.csproj -c Release
+
+  animation-static-security-audit:
+    name: 15-Control UI Animation Static Security Audit (SARIF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run auditor self-tests (warnings as errors)
+        run: python -W error -m unittest discover -s animation/security -v
+      - name: Audit animation/ strictly and generate SARIF 2.1.0 report
+        run: python -W error animation/security/audit_animation_security.py --target animation --strict --sarif animation-security.sarif
+      - name: Syntax check offline demo JavaScript
+        run: node --check animation/demo/app.js
+      - name: Upload SARIF report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: animation-security-sarif
+          path: animation-security.sarif
+          retention-days: 30
