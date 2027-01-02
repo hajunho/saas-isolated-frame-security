@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>Secure 3D Anamorphic Stage Assembly Preview</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="viewport">
+    <header class="toolbar">
+      <div class="toolbar-title">
+        <h1>화면 돌파 3D 아나모픽 창 조립 미리보기</h1>
+        <p class="subtitle">Offline CSP Preview (default-src 'none', 0 network calls, 0 innerHTML, Esc instant abort)</p>
+      </div>
+      <div class="toolbar-controls">
+        <button id="btn-assemble" type="button" class="btn primary">조립 재생 (950ms)</button>
+        <button id="btn-explode" type="button" class="btn">분해 후 재조립</button>
+        <button id="btn-abort" type="button" class="btn danger">Esc 즉시 중단</button>
+        <label class="toggle"><input id="chk-debug" type="checkbox" checked> 투명 스테이지 경계 보기</label>
+        <label class="toggle"><input id="chk-redact" type="checkbox" checked> 민감영역 자동 마스킹</label>
+        <label class="toggle"><input id="chk-reduced" type="checkbox"> 저모션 모드</label>
+      </div>
+    </header>
+
+    <section class="telemetry-bar" aria-live="polite">
+      <div class="metric"><span class="label">Phase</span><strong id="t-phase">IDLE</strong></div>
+      <div class="metric"><span class="label">Elapsed</span><strong id="t-elapsed">0 ms / 950 ms</strong></div>
+      <div class="metric"><span class="label">Owner Window</span><strong id="t-owner" class="ok">VISIBLE (Alpha 255)</strong></div>
+      <div class="metric"><span class="label">Stage Overlay</span><strong id="t-overlay">DESTROYED</strong></div>
+      <div class="metric"><span class="label">Snapshot RAM</span><strong id="t-buffer" class="ok">ZERO-WIPED</strong></div>
+    </section>
+
+    <section class="desktop-wallpaper" id="desktop-surface">
+      <div class="wallpaper-label">Single Monitor Work Area (Taskbar Excluded)</div>
+
+      <div class="stage-overlay debug-visible" id="stage-overlay" aria-label="Transparent 3D Animation Stage">
+        <div class="stage-badge" id="stage-badge">Transparent Click-Through Stage (WS_EX_TRANSPARENT | NOACTIVATE | TOOLWINDOW)</div>
+
+        <div class="owner-frame" id="owner-frame">
+          <div class="recessed-box" id="recessed-box">
+            <div class="recess-grid"></div>
+          </div>
+          <div class="reference-rim" id="reference-rim"></div>
+
+          <div class="slice slice-header" data-role="HeaderBar" data-order="1">
+            <div class="traffic-dots">
+              <span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span>
+            </div>
+            <div class="window-title">Desktop AI Workspace (In-Process Replica)</div>
+            <div class="header-pill">Local 8B Ready</div>
+          </div>
+
+          <div class="slice slice-nav" data-role="NavigationItem" data-order="2">
+            <span class="nav-tag">01</span><span>AI Browser</span>
+          </div>
+          <div class="slice slice-nav" data-role="NavigationItem" data-order="3">
+            <span class="nav-tag">02</span><span>Document Studio</span>
+          </div>
+          <div class="slice slice-nav" data-role="NavigationItem" data-order="4">
+            <span class="nav-tag">03</span><span>Screen Capture</span>
+          </div>
+          <div class="slice slice-nav" data-role="NavigationItem" data-order="5">
+            <span class="nav-tag">04</span><span>Media Tools</span>
+          </div>
+          <div class="slice slice-nav" data-role="NavigationItem" data-order="6">
+            <span class="nav-tag">05</span><span>Security Vault</span>
+          </div>
+
+          <div class="slice slice-card card-a" data-role="ToolCard" data-order="4">
+            <div class="card-kicker">3D POP-OUT TILE</div>
+            <div class="card-title">Local AI Agent</div>
+            <div class="card-desc">Zero cloud leak on-device workflow</div>
+          </div>
+          <div class="slice slice-card card-b" data-role="ToolCard" data-order="5">
+            <div class="card-kicker">FRAME BREAK</div>
+            <div class="card-title">Instant Redaction</div>
+            <div class="card-desc">Sensitive regions masked before capture</div>
+          </div>
+          <div class="slice slice-card card-c" data-role="ToolCard" data-order="6">
+            <div class="card-kicker">MAGNETIC LOCK</div>
+            <div class="card-title">Atomic Restore</div>
+            <div class="card-desc">Watchdog guarantees owner recovery</div>
+          </div>
+
+          <div class="slice slice-canvas" data-role="WorkspaceCanvas" data-order="7">
+            <div class="canvas-header">Active Workspace Preview</div>
+            <div class="canvas-body">
+              <div class="canvas-line">Status: Waiting for next command on local GPU.</div>
+              <div class="sensitive-box" id="sensitive-box">
+                <div class="sensitive-content" id="sensitive-content">
+                  <span class="sensitive-label">Sensitive Control (Password / API Key):</span>
+                  <code>[DEMO-SECRET-PLACEHOLDER-NEVER-CAPTURE]</code>
+                </div>
+                <div class="redaction-shield" id="redaction-shield">
+                  REDACTED BEFORE SNAPSHOT (ANIM-12)
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slice slice-mascot" data-role="MascotEmblem" data-order="3" title="Translucent Cube Mascot">
+            <div class="cube-core">
+              <div class="cube-gloss"></div>
+              <div class="cube-icon-row">
+                <span class="mini-orb orb-1"></span>
+                <span class="mini-orb orb-2"></span>
+                <span class="mini-orb orb-3"></span>
+              </div>
+              <div class="cube-face-label">CUBE</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="taskbar-mock">Taskbar (Never Covered by Clamped Stage)</div>
+    </section>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>
