@@ -234,8 +234,10 @@ function changedLetters(a, b) {
 
 // co.kr, com.au, ac.uk, and hs.kr for schools
 const SECOND_LEVEL = new Set(['co', 'or', 'go', 'ac', 'ne', 're', 'pe', 'kg', 'es', 'ms', 'hs', 'sc', 'com', 'net', 'org', 'gov', 'edu']);
-// Only under .kr (https://krnic.kisa.or.kr/jsp/resources/domainInfo/krDomainInfo.jsp)
-const SECOND_LEVEL_KR = new Set(['ai', 'io', 'it', 'me', 'mil', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju']);
+// Only under .kr (https://krnic.kisa.or.kr/jsp/resources/domainInfo/krDomainInfo.jsp). The last five belong to a service
+// that gives names below them to everybody free of charge.
+const SECOND_LEVEL_KR = new Set(['ai', 'io', 'it', 'me', 'mil', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju',
+  'kro', 'o-r', 'n-e', 'p-e', 'r-e']);
 const isSecondLevel = (label, top) => top.length === 2 && (SECOND_LEVEL.has(label) || (top === 'kr' && SECOND_LEVEL_KR.has(label)));
 
 function readDomain(text) {

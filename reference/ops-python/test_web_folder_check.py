@@ -19,6 +19,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+import publish_check
 import web_folder_check as wf
 from test_file_integrity import make_folder_link
 
@@ -230,6 +231,8 @@ class FindTest(FolderTest):
             "remark.ini": "[db]\npassword = pw-1 ; 운영 서버\n", "indent.cnf": "[client]\n    password=pw-1\n", "bom.properties": "\ufeffpassword=pw-1\n",
             "page.ini": '[db]\npassword = pw-1\n[site]\ntag = <script async src="https://www.example.com/tag.js"></script>\n',
             "mail.properties": "smtp.password=pw-1\nmail.template=<html><body>{0}</body></html>\n", "php7.ini": "; allow the <? tag\nmysqli.default_pw = pw-1\n",
+            "guard.inc": ";<?php exit; ?>\n[db]\nuser = shop\npassword = pw-1\n", "guard2.inc": "# <?php die(); ?>\npassword = pw-1\n",
+            "bracket.inc": "<?php $db_host = 'localhost'; $db_password = 'Shop(2024)!pw-1';", "bracket.cnf": "password=Shop(2024)pw-1\n",
             "message.ini": "[sms]\nid = shop\npassword = pw-1\n", "classes/message_db.properties": "db.password=pw-1\n", "message/sms.ini": "password = pw-1\n",
         }
         other = {
@@ -253,6 +256,9 @@ class FindTest(FolderTest):
             "messages_ko_KR.properties": "password=Kennwort\n", "message-common_ja.properties": "password=Kennwort\n", "messages/fr.ini": "password=Motdepasse\n",
             "message/en/login.ini": "password=Passcode\n", "messages.properties": "login.password=Password:\n",
             "member.inc": "<?php\n$sql = \"update member set at = now(), \" . \" password = password('$pw') \" . \" where id = ?\";",
+            "salt.inc": "<?php $sql = \"select * from member where password=md5(concat(salt,'$pw'))\";", "locked.properties": "db.password=ENC(G6N718UuyPE5bHyWKyuLQSm02auQPUtm)\n",
+            "sms.inc": '<%\nxmlHttp.Open "POST", url, False\nxmlHttp.setRequestHeader "Content-Type", "application/x-www-form-urlencoded"\n%>',
+            "list2.inc": '<%\nrs.Open "select * from board", dbcon\ntitle = "Board"\nmode = "write"\n%>',
             "run.php": "<?php $db_password = 'pw-1';",  # the server runs it and shows nothing
             "notes.html": "password = pw-1", "install.txt": "password = pw-1",
         }
@@ -316,19 +322,33 @@ class FindTest(FolderTest):
         for text in (b"INSERT INTO `member` (`id`, `name`) VALUES\n(1, 'a')", b"INSERT INTO member VALUES(1)", b"INSERT  IGNORE INTO t VALUES (1)",
                      b"REPLACE INTO `t` VALUES (1)", b"INSERT [dbo].[my member] ([id]) VALUES (1, N'a')", b"Insert into SHOP.T (ID) values (1)",
                      b"SET x;\nCOPY public.member (id, name) FROM stdin;\n1\tKim\n", b'COPY public."my member" (id) FROM stdin;\n1\n',
-                     "insert into 회원 values (1)".encode("cp949")):
+                     "insert into 회원 values (1)".encode("cp949"), "INSERT INTO `member` (`번호`, `주소(상세)`) VALUES (1, 'a')".encode("cp949"),
+                     b"INSERT INTO [size] ([size (cm)], [b (c)]) VALUES (1, 2)"):
             with self.subTest(text):
                 self.assertTrue(wf.has_rows(io.BytesIO(), text))
         for text in (b"INSERT INTO a SELECT * FROM b", b"INSERT INTO a SET b = 1", b"Insert the new values (1, 2)", b"a COPY b FROM stdin;"):
             with self.subTest(text):
                 self.assertFalse(wf.has_rows(io.BytesIO(), text))
 
+    def test_rows_in_the_encoding_of_sql_server(self) -> None:
+        # Half of each of these letters is the byte of a bracket or a semicolon
+        rows = "INSERT [dbo].[회원] ([번호], [차량번호], [패스워드], [할인율]) VALUES (1, N'12가3456', N'a', 5)\r\nGO\r\n"
+        tables = "CREATE TABLE [dbo].[회원] ([번호] [int], [차량번호] [nvarchar](20))\r\nGO\r\n"
+        for encoding, mark in (("utf-16-le", "\ufeff"), ("utf-16-be", "\ufeff"), ("utf-8", ""), ("cp949", "")):
+            with self.subTest(encoding):
+                self.write("member.sql", (mark + tables + rows).encode(encoding))
+                self.assertEqual(self.kinds()["member.sql"], "db")
+                self.write("member.sql", (mark + tables * (wf.CHUNK // 60) + rows).encode(encoding))  # behind the first piece that is read
+                self.assertEqual(self.kinds()["member.sql"], "db")
+                self.write("member.sql", (mark + tables).encode(encoding))
+                self.assertEqual(self.kinds()["member.sql"], "schema")
+
     def test_one_file_cannot_take_all_the_time(self) -> None:
         self.write("tables.sql", TABLES * 200)
         self.write("tables.txt", TABLES * 3_000)
         with mock.patch.object(wf, "FILE_SECONDS", -1.0):
             self.assertEqual(self.kinds(), {"tables.sql": "unread", "tables.txt": "unread", "robots.txt": "unread"})
-        for part in (b"INSERT INTO [", b"COPY `\n", b"INSERT INTO a (", b"INSERT INTO a" + b" " * 60):
+        for part in (b"INSERT INTO [", b"COPY `\n", b"INSERT INTO a (", b"INSERT INTO a" + b" " * 60, b"INSERT INTO a (b(c)", b"(a)"):
             with self.subTest(part):
                 start = time.perf_counter()
                 self.assertFalse(wf.has_rows(io.BytesIO(), part * (200_000 // len(part))))
@@ -492,6 +512,20 @@ class DocumentTest(FolderTest):
         code, text = run(str(self.root), "--documents")
         self.assertEqual(code, 2)
         self.assertIn("[확인 못함] 이 도구가 읽지 못하는 문서", text)
+
+
+    def test_list_that_is_too_large_is_no_pass(self) -> None:
+        text = "".join(f"<si><t>가상회원{n} 010-1234-{n:04d}</t></si>" for n in range(wf.MANY - 1))
+        sheet = {"[Content_Types].xml": b"<Types/>", "xl/workbook.xml": b"<workbook/>", "xl/sharedStrings.xml": f"<sst>{text}</sst>".encode()}
+        self.write("list.xlsx", zipped(**sheet))
+        self.assertEqual(self.kinds(documents=True), {})  # a few numbers are no list
+        with mock.patch.object(publish_check, "MAX_PART_BYTES", 200):
+            code, text = run(str(self.root), "--documents")
+            self.assertEqual(self.kinds(documents=True), {"list.xlsx": "unread"})
+        self.assertEqual(code, 2)
+        self.assertIn("list.xlsx", text)
+        self.write("list.xlsx", zipped(**sheet, **{"xl/media/image1.png": b"\x89PNG", "xl/vbaProject.bin": b"\xd0\xcf"}))
+        self.assertEqual(self.kinds(documents=True), {})  # a picture or a macro in a letter is ordinary
 
 
 class LogTest(FolderTest):
@@ -666,6 +700,26 @@ class LogTest(FolderTest):
         log.write_bytes(log.read_bytes().replace(b"NAME", name))
         wf.add_downloads(found, [str(log)])
         self.assertEqual(found[0].days, ["2026-12-06", "2026-12-07"])
+        found = [wf.Found("db", "백업.sql")]  # a copy of the folder on a PC, and the log of the old server
+        wf.add_downloads(found, [str(log)])
+        self.assertEqual(found[0].days, ["2026-12-06", "2026-12-07"])
+
+    def test_log_that_changes_its_form_does_not_pass(self) -> None:
+        known = NGINX.format(day="05/Dec/2026", method="GET", address="/", status=200, sent=5)
+        for other in ('{"time":"2026-12-06T10:00:00+09:00","remote_addr":"203.0.113.9","request":"GET /backup/shop.sql HTTP/1.1","status":200}\n',
+                      '203.0.113.9 - - [2026-12-06T10:00:00+09:00] "GET /backup/shop.sql HTTP/1.1" 200 57\n'):
+            log = self.tmp / "changed.log"
+            log.write_text(known * 900 + other * 100, encoding="utf-8")
+            with self.subTest(other):
+                text = run(str(self.root), "--access-log", str(log))[1]
+                self.assertIn("changed.log (1,000줄 가운데 100줄)", text)
+                self.assertIn(f"[확인 못함] {wf.LABELS['unread'][1]}: 1개", text)
+        # Scanners send such things to every server, and the last line of a log is often cut off
+        noise = ['"\\x16\\x03\\x01\\x02" 400 157', '"-" 408 0', '"" 400 0', '"GET /a b HTTP/1.1" 400 0']
+        log.write_text((known + "".join(known.replace('"GET / HTTP/1.1" 200 5', line) for line in noise)) * 9 + "\n" + known[:40], encoding="utf-8")
+        self.assertNotIn("확인 못함", run(str(self.root), "--access-log", str(log))[1])
+        log.write_text("#Fields: date c-ip cs-method sc-status\n" + "2026-12-05 203.0.113.9 GET 200\n" * 9, encoding="utf-8")  # without the address
+        self.assertIn("changed.log (9줄 가운데 9줄)", run(str(self.root), "--access-log", str(log))[1])
 
     def test_log_that_cannot_be_read_does_not_pass(self) -> None:
         (self.root / "backup/shop.sql").unlink()
@@ -692,9 +746,10 @@ class LogTest(FolderTest):
         self.assertIn(f"[확인 못함] {wf.LABELS['unread'][1]}: 1개", text)
 
     def test_hostile_line(self) -> None:
-        lines = ['1.2.3.4 - - [06/Dec/2026:10:00:00 +0900] "GET ' + "a" * 200_000, "[" * 200_000, "1.2.3.4 " + "[01/" * 50_000]
+        lines = ['1.2.3.4 - - [06/Dec/2026:10:00:00 +0900] "GET ' + "a" * 200_000, "[" * 200_000, "1.2.3.4 " + "[01/" * 50_000,
+                 "1.2.3.4 " + "[01/Jan/2027:" * 60_000]
         start = time.perf_counter()
-        self.assertEqual(list(wf.read_log(lines)), [None] * 3)
+        self.assertEqual(list(wf.read_log(lines)), [None] * 4)
         self.assertLess(time.perf_counter() - start, 2)
         for sent in ("9" * 5_000, "-"):
             line = '1.2.3.4 - - [06/Dec/2026:10:00:00 +0900] "GET /a HTTP/1.1" 200 ' + sent

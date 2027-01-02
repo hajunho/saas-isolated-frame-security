@@ -29,13 +29,13 @@ def run(*argv: str) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-def make_folder_link(target: Path, link: Path) -> None:
+def make_folder_link(target: str | Path, link: str | Path) -> None:
     """A symbolic link, or on Windows a junction, which needs no administrator rights."""
     if os.name == "nt":
         import _winapi
         _winapi.CreateJunction(str(target), str(link))
     else:
-        link.symlink_to(target, target_is_directory=True)
+        os.symlink(target, link, target_is_directory=True)
 
 
 class SiteTest(unittest.TestCase):

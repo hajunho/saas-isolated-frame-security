@@ -91,7 +91,7 @@ jobs:
           for name in index.html js/app.config.js font.backup.woff .well-known/security.txt; do # there is no app behind it: 502
             [ "$(code "$name")" = 502 ] || { echo "not passed on: $name"; exit 1; }
           done
-          for name in shop.sql shop.sql/ shop.sql.tar.gz shop.sql-20260101.gz config.php.bak config.php_backup app.config_old dbconn.inc config.ini .env .git/HEAD; do
+          for name in shop.sql shop.sql/ shop.sql.tar.gz shop.sql-20260101.gz shop.sql-20260101.tar.gz config.php.bak config.php_backup app.config_old connectionStrings.config.copy dbconn.inc config.ini .env .git/HEAD; do
             [ "$(code "$name")" = 403 ] || { echo "not refused: $name"; exit 1; }
           done
       - name: Apache refuses leftover files and serves the rest
@@ -99,8 +99,8 @@ jobs:
           site="$RUNNER_TEMP/site"
           mkdir -p "$site/.git" "$site/.well-known" "$site/js"
           cp templates/apache/leftover-files.htaccess "$site/.htaccess"
-          for f in index.html js/app.config.js font.backup.woff .well-known/security.txt shop.sql shop.sql.tar.gz shop.sql-20260101.gz \
-            config.php.bak config.php_backup web.config.txt app.config_old dbconn.inc config.ini .env .git/HEAD; do echo example > "$site/$f"; done
+          for f in index.html js/app.config.js font.backup.woff .well-known/security.txt shop.sql shop.sql.tar.gz shop.sql-20260101.gz shop.sql-20260101.tar.gz \
+            config.php.bak config.php_backup web.config.txt app.config_old connectionStrings.config.copy dbconn.inc config.ini .env .git/HEAD; do echo example > "$site/$f"; done
           docker run -d -p 127.0.0.1:8081:80 -v "$site:/usr/local/apache2/htdocs:ro" httpd:2.4 \
             sh -c "sed -i 's/AllowOverride None/AllowOverride All/' conf/httpd.conf && exec httpd-foreground"
           for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8081/index.html && break; sleep 1; done
@@ -108,7 +108,7 @@ jobs:
           for name in index.html js/app.config.js font.backup.woff .well-known/security.txt; do
             [ "$(code "$name")" = 200 ] || { echo "not served: $name"; exit 1; }
           done
-          for name in shop.sql shop.sql/ shop.sql.tar.gz shop.sql-20260101.gz config.php.bak config.php_backup web.config.txt app.config_old dbconn.inc config.ini .env .git/HEAD; do
+          for name in shop.sql shop.sql/ shop.sql.tar.gz shop.sql-20260101.gz shop.sql-20260101.tar.gz config.php.bak config.php_backup web.config.txt app.config_old connectionStrings.config.copy dbconn.inc config.ini .env .git/HEAD; do
             case "$(code "$name")" in 403|404) ;; *) echo "not refused: $name"; exit 1 ;; esac
           done
       - name: sshd -t (throwaway host key)

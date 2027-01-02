@@ -207,7 +207,7 @@ cp templates/sme-ops/inventory.example.json "$HOME/sme-ops/inventory.json"
 | `owner` | 담당자의 id | `people`에 없거나 퇴사함 |
 | `last_patched` | 마지막으로 업데이트한 날. 새로 나온 업데이트가 없었으면 그것을 확인한 날 | 인터넷에 열려 있는데 30일이 지남 |
 | `support_ends` | 제조사 지원이 끝나는 날. 찾아봐도 발표된 날이 없으면 `"none"` | 그날이 지남 |
-| `open_admin_ports` | 열려 있는 관리용 포트(관리자가 기기에 들어가는 문의 번호). 예) 원격접속은 `[22, 3389]`. 업체에 묻습니다. 없으면 `[]`, 모르면 `null` | 인터넷에 열려 있는데 하나라도 있음 |
+| `open_admin_ports` | 열려 있는 관리용 포트(관리자가 기기에 들어가는 입구의 번호). 예) 원격접속은 `[22, 3389]`. 업체에 묻습니다. 없으면 `[]`, 모르면 `null` | 인터넷에 열려 있는데 하나라도 있음 |
 | `default_password_changed` | 처음 비밀번호를 바꿨으면 `true`. 기본 비밀번호가 아예 없는 제품도 `true` | `false` |
 | `test_with_real_data` | 시험용이나 개발용인데 진짜 고객 정보를 넣었으면 `true` | `true` |
 

@@ -103,7 +103,7 @@ python reference/ops-python/secret_scan.py history C:/shop-src
 ```
 - **나오는 말**: `[발견] 결제 비밀키: C:\shop-src\src\pay.js:3`. 맨 뒤의 숫자는 몇 번째 줄인지 알려 줍니다.
 - **할 일**: ① 키를 준 회사에서 새 키를 받아 서버에 넣습니다. 코드에는 적지 않습니다. ② 그 회사의 관리 화면에서 **옛 키를 폐기합니다.** 코드가 이미 공개됐다면 서비스가 잠깐 멈추더라도 폐기부터 합니다. ③ 그다음에 코드에서 지웁니다. 지우기만 하면 지난 기록과 남이 가진 사본에 쓸 수 있는 키가 남습니다.
-- **한계**: 16자보다 짧은 비밀번호, 쉼표나 콜론(:)이나 괄호가 든 비밀번호, 낯선 이름으로 적은 비밀번호는 지나칩니다. DB 비밀번호를 적은 설정 파일은 사람이 직접 열어 봅니다.
+- **한계**: 16자보다 짧은 비밀번호, 쉼표나 콜론(:)이나 괄호가 든 비밀번호, 낯선 이름으로 적은 비밀번호는 지나칩니다. 빈칸 없이 500자 넘게 이어진 글의 뒤쪽에 있는 비밀번호도 지나칩니다. 다른 폴더로 이어 주는 링크는 따라가지 않으니 그 폴더를 따로 검사합니다. DB 비밀번호를 적은 설정 파일은 사람이 직접 열어 봅니다.
 
 ### 도구 4. sme_ops_check.py: 남은 계정과 미룬 일 (P10, P11, P13, P33)
 
@@ -129,7 +129,7 @@ python reference/ops-python/mail_domain_check.py shop.example.com
 
 깨끗하게 설치한 날 파일 목록을 만들어 두고 날마다 비교합니다. 백업을 되돌린 뒤 그때와 같은지 볼 때도 씁니다.
 1. 첫 줄을 실행하면 긴 글자가 나옵니다. 목록을 지키는 키이니 비밀번호 관리 앱에 보관합니다. 그 키를 PowerShell에서는 `$env:INTEGRITY_KEY = "나온 글자"`, macOS와 Linux에서는 `export INTEGRITY_KEY="나온 글자"`로 넣습니다. 창을 닫으면 사라지니 다음에도 같은 키를 넣습니다.
-2. 둘째 줄로 목록을 만들고, 같은 컴퓨터에서 날마다 셋째 줄로 비교합니다. `upload`는 손님이 파일을 올리는 폴더, `logs`는 늘 바뀌는 폴더입니다. 우리 폴더 이름으로 바꿉니다. 손님이 올리는 폴더가 없으면 `--upload upload`를 지웁니다.
+2. 둘째 줄로 목록을 만들고, 같은 컴퓨터에서 날마다 셋째 줄로 비교합니다. `upload`는 손님이 파일을 올리는 폴더, `logs`는 늘 바뀌는 폴더입니다. 우리 폴더 이름으로 바꿉니다. 손님이 올리는 폴더가 없으면 둘째 줄의 `upload`와 셋째 줄의 `--upload upload`를 모두 지웁니다.
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 python reference/ops-python/file_integrity.py baseline --root C:/shop-site --out "$HOME/sme-ops/shop-files.json" --exclude upload logs

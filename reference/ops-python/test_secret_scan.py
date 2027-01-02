@@ -18,6 +18,7 @@ from unittest import mock
 
 import secret_scan
 from secret_scan import added_text, fingerprint, load_allow_list, scan_names, scan_text
+from test_file_integrity import make_folder_link
 
 
 def private_key(letter: str, kind: str = "") -> str:
@@ -154,8 +155,10 @@ class TestRules(unittest.TestCase):
         scan_text('password = "' + "-" * 200_000 + 'Ab1"')
         scan_text("GET /login.php?pwd=" + "../" * 1_000 + "etc/passwd%00")  # such a line in a log stopped the check once
         scan_text(("SECRET_2=./_" * 415 + "\n") * 40)  # every name here used to read 5,000 signs again
-        scan_text("pw=" * 130_000)
         self.assertLess(time.monotonic() - start, 30)  # normally two seconds; minutes or hours if a rule is quadratic
+        start = time.monotonic()
+        scan_text("pw=" * 400_000)
+        self.assertLess(time.monotonic() - start, 6)
 
 
 class TestFiles(InFolder):
@@ -187,11 +190,8 @@ class TestFiles(InFolder):
         self.write("app/src/.git/config", KEY)
         self.write("app/logo.png", b"\x89PNG\0" + KEY.encode())
         link = os.path.join(self.folder, "app", "link")
-        if os.name == "nt":
-            import _winapi
-            _winapi.CreateJunction(os.path.dirname(outside), link)
-        else:
-            os.symlink(os.path.dirname(outside), link)
+        make_folder_link(os.path.dirname(outside), link)
+        if os.name != "nt":
             os.symlink(outside, f"{link}.js")
             os.mkfifo(f"{link}.pipe")  # reading it would wait forever
         result = secret_scan.scan_files([os.path.join(self.folder, "app")])
@@ -208,6 +208,18 @@ class TestFiles(InFolder):
         self.assertEqual(code, 1)
         self.assertIn("main.js.map:1", output)
         self.assertIn("x.js:1", output)
+
+    def test_links_in_finished_front_end_files_are_named(self) -> None:
+        self.write("dist/index.html", "<p>shop</p>")
+        self.write("shared/app.js", KEY)
+        dist = os.path.join(self.folder, "dist")
+        make_folder_link(os.path.join(self.folder, "shared"), os.path.join(dist, "static"))
+        if os.name != "nt":
+            os.symlink(os.path.join(self.folder, "shared", "app.js"), os.path.join(dist, "app.js"))
+        code, output = run("build", dist)
+        self.assertEqual(code, 2)
+        self.assertIn(f"[확인 못함] 읽지 못했습니다: {os.path.join(dist, 'static')}", output)
+        self.assertEqual(output.count("[확인 못함] 읽지 못했습니다"), 1 if os.name == "nt" else 2)
 
     def test_a_clean_folder_passes(self) -> None:
         self.write("a.py", "print('안녕하세요')\n")

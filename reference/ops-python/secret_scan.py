@@ -29,8 +29,8 @@ Exit code: 0 = everything checked and nothing found, 1 = something must be fixed
 Honest limit: it misses unknown key formats, encoded keys (base64, Kubernetes secrets), and keys in binary
 files, commit messages or commits that this copy does not have. It misses passwords with less than 16
 characters, without a digit, with a space, a bracket or one of the signs , : ; | ' " \\ in them, with a word such
-as "test" in them, in the form of a name (shop-admin-2024-pass), or behind a name that goes on after the word
-(passwordOfTheShop). GitHub push protection or a dedicated scanner sees more kinds. Keep the output inside the
+as "test" in them, in the form of a name (shop-admin-2024-pass), behind a name that goes on after the word
+(passwordOfTheShop), or at the end of 500 signs without a space, such as a very long address. GitHub push protection or a dedicated scanner sees more kinds. Keep the output inside the
 company: whoever has the SHA-256 of a weak password can guess the password.
 """
 from __future__ import annotations
@@ -203,11 +203,14 @@ def _is_link(path: str) -> bool:
 
 
 def _files(top: str, skip: Collection[str], unreadable: list[str]) -> Iterator[str]:
-    """`top` itself, or every file below it. Links below it are not followed."""
+    """`top` itself, or every file below it. Links below it are not followed. In finished front-end files (`skip` is
+    empty) they are named, because everybody can download what lies behind them."""
     if not os.path.isdir(top):
         yield top
         return
     for folder, folders, names in os.walk(top, onerror=lambda exc: unreadable.append(str(exc.filename))):
+        if not skip:
+            unreadable.extend(path for path in (os.path.join(folder, name) for name in sorted(folders + names)) if _is_link(path))
         folders[:] = sorted(f for f in folders if f not in skip and not _is_link(os.path.join(folder, f)))
         for path in (os.path.normpath(os.path.join(folder, name)) for name in sorted(names)):
             if not _is_link(path):

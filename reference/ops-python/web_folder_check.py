@@ -122,12 +122,13 @@ _DUMP_RX = re.compile(
     re.IGNORECASE | re.MULTILINE)
 _SQL_RX = re.compile(rb"\b(?:CREATE\s+TABLE|(?:INSERT|REPLACE)\s+(?:\w+\s+)?INTO|INSERT\s+\[)", re.IGNORECASE)
 # The word VALUES or stdin has to follow: "Insert into post" is a button of WordPress
-_TABLE = rb"\s+(?:[^\s(;`\"\[]*[`\"\[][^;(]{1,130}?|[^\s(;]{1,130})\s*(?:\([^()]*\)\s*)?"
+_TABLE = rb"\s+(?:[^\s(;`\"\[]*[`\"\[][^;(]{1,130}?|[^\s(;]{1,130})\s*(?:\((?:[^()]|\([^()]*\))*+\)\s*)?"
 _ROWS_RX = re.compile(
     rb"\b(?:INSERT|REPLACE)(?:\s+\w+)?(?:\s+INTO\b|(?=\s+\[))" + _TABLE + rb"VALUES?\s*\(|^COPY" + _TABLE + rb"FROM\s+stdin;",
     re.IGNORECASE | re.MULTILINE)
 _PROGRAM_START_RX = re.compile(rb"(?:\xef\xbb\xbf)?\s*<(?:%|\?(?!xml))")
-_CODE_RX = re.compile(rb"<(?:%|\?(?!xml)|!--|script|html|form)", re.IGNORECASE)
+# ;<?php exit; ?> in front of the settings protects nothing where the server shows the file as text
+_CODE_RX = re.compile(rb"(?<![;#])(?<![;#] )<(?:%|\?(?!xml)|!--|script|html|form)", re.IGNORECASE)
 # Programs read these files, but many servers show them as text to everybody who knows the address. A translation
 # also says password=Password, and pdf.js alone has a hundred of them.
 _PLAIN_RX = re.compile(r"\.(?:inc|ini|conf|cnf|cfg|properties)$", re.IGNORECASE)
@@ -137,13 +138,13 @@ _TRANSLATION_RX = re.compile(  # a folder for languages, or a name with a langua
     r"\.(?:ini|properties)$", re.IGNORECASE)
 _PASS = (rb"(?<!by)(?<!com)(?:pass(?:w(?:or)?d)?|pwd?)"  # not bypass and compass
          rb"(?:_?\d{1,3}|_(?:main|sub|old|new|dev|prod|live|real|stage|staging|master|slave|admin|root|db))?")
-_VALUE = (rb"(?!(?:pass(?:wor[dt]|wd)?|pwd?|your[\w-]*|true|false|null|none|yes|off)[:*]?(?:[\"'\s]|$)|\w+\(|\\u|\{\$|[&+][\w.]+[&+][\"'])"
+_VALUE = (rb"(?!(?:pass(?:wor[dt]|wd)?|pwd?|your[\w-]*|true|false|null|none|yes|off)[:*]?(?:[\"'\s]|$)|\w+\((?:\w+\(|[\"'$?:@#])|ENC\(|\\u|\{\$|[&+][\w.]+[&+][\"'])"
           rb"[!&*-:=-~][!#-&(-~]{2,}")  # three or more signs of a keyboard
 _LOGIN_RX = re.compile(
     _PASS + rb"[\"'\])]{0,3}[ \t]*=>?[ \t]*[\"']" + _VALUE + rb"[\"']"  # $db_password = "...", Session("pwd") = "..."
     rb"|define[ \t]*\([ \t]*[\"']\w{0,40}" + _PASS + rb"[\"'][ \t]*,[ \t]*[\"']" + _VALUE + rb"[\"']"
     rb"|(?:[\"'][ \t]*|(?<=[^\s;]);[ \t]*|[\"'](?:\w+=[^\s\"']*[ \t]+){1,9})(?:password|pwd)[ \t]*=[ \t]*" + _VALUE +  # User ID=sa;Password=...
-    rb"|(?:new[ \t]+\\?(?:mysqli|PDO)[ \t]*\(|(?:mysqli?|mssql|oci|odbc)_(?:real_|p)?connect[ \t]*\(|\.Open(?=[ \t]+[\"']))"  # server, user, password
+    rb"|(?:new[ \t]+\\?(?:mysqli|PDO)[ \t]*\(|(?:mysqli?|mssql|oci|odbc)_(?:real_|p)?connect[ \t]*\(|\.Open(?=[ \t]+(?:[\"'][^\"'\n]+[\"'][ \t]*,[ \t]*){2}[\"']))"  # server, user, password
     rb"(?:[^()\"']{0,40}[\"'][^\"']{1,80}[\"']){2}[^()\"']{0,40}[\"']" + _VALUE + rb"[\"']",
     re.IGNORECASE | re.MULTILINE)
 _INI_LOGIN_RX = re.compile(  # also behind the sign of a comment, which a visitor can read as well
@@ -178,7 +179,9 @@ def judge_name(path: str) -> Optional[str]:
 
 def has_rows(fh: BinaryIO, part: bytes) -> bool:
     """False if SQL only describes tables, like the files that come with programs. `part` is what was read already."""
-    while not _ROWS_RX.search(part.replace(b"\x00", b"")):  # without the zeros UTF-16 looks like ASCII
+    wide = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}.get(part[:2])
+    # Without the zeros UTF-16 looks like ASCII, but then half of a Korean letter can look like a bracket
+    while not _ROWS_RX.search(part.decode(wide, "ignore").encode() if wide else part.replace(b"\x00", b"")):
         chunk = fh.read(CHUNK)
         if not chunk:
             return False
@@ -265,10 +268,15 @@ def look_into(fh: BinaryIO, path: str) -> tuple[str, str]:
 def personal(full: str) -> str:
     """How much personal data a document holds, in Korean. Empty if there is little or nothing."""
     counts: dict[str, int] = {}
-    for _, kind, count in check_file(full)[0]:
+    findings, unseen = check_file(full)
+    for _, kind, count in findings:
         counts[kind] = counts.get(kind, 0) + count
     strong = counts.keys() & {"kr_resident_or_foreigner_id", "payment_card_pan", "private_key_or_cloud_secret"}
-    return f"개인정보로 보이는 것 {sum(counts.values()):,}곳" if strong or sum(counts.values()) >= MANY else ""
+    if strong or sum(counts.values()) >= MANY:
+        return f"개인정보로 보이는 것 {sum(counts.values()):,}곳"
+    if any(part.endswith(".xml") for part in unseen):  # the largest lists would pass as harmless
+        raise ValueError("a part with text is too large or locked")
+    return ""
 
 
 def judge(full: str, path: str, size: int, documents: bool) -> tuple[Optional[str], str]:
@@ -346,18 +354,20 @@ def check_folder(root: str, exclude: Collection[str] = (), documents: bool = Fal
 
 # The log that Apache keeps for several sites has the name of the site and its port in front
 _COMMON_RX = re.compile(
-    r'^(?:\S+:\d+ (?=\S+ \S+ \S+ \[))?(\S+) .*?\[(\d{2})/(\w{3})/(\d{4}):[^\]]{0,40}+\] "(\w++) ([^\s"]++)[^"]*+" (\d{3}) (\d*)')
+    r'^(?:\S+:\d+ (?=\S+ \S+ \S+ \[))?(\S+) .*?\[(\d{2})/(\w{3})/(\d{4}):[^\]]{0,40}+\] "(?:(\w++) ([^\s"]++))?[^"]*+" (\d{3}) (\d*)')
 _MONTHS = {name: n for n, name in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 
 
 def read_log(lines: Iterable[str]) -> Iterator[Optional[tuple[str, str, str, int]]]:
     """(day, visitor, address, bytes) of every line, None if it cannot be read. The address is empty if no file
-    was sent. Knows the log of nginx, Apache and IIS."""
+    was sent, for example to a scanner that did not even speak HTTP. Knows the log of nginx, Apache and IIS."""
     columns: list[str] = []
     for line in lines:
         if line.startswith("#"):  # IIS names its columns in the file
             if line.startswith("#Fields:"):
                 columns = line.split()[1:]
+            continue
+        if not line.strip():
             continue
         if columns:
             row = dict(zip(columns, line.split()))
@@ -368,9 +378,10 @@ def read_log(lines: Iterable[str]) -> Iterator[Optional[tuple[str, str, str, int
             when = f"{year}-{_MONTHS.get(month, 0):02d}-{day}"
         else:
             when = status = ""
-        if not (when and status):
+        was_sent = status in ("200", "206")
+        if not (when and status) or was_sent and not address:
             yield None
-        elif status in ("200", "206") and method != "HEAD":  # HEAD only asks whether the file is there
+        elif was_sent and method != "HEAD":  # HEAD only asks whether the file is there
             yield when, visitor, address, int(sent) if sent.isdecimal() and len(sent) < 16 else 0
         else:
             yield when, visitor, "", 0
@@ -385,6 +396,9 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
     prefix = unquote(re.sub(r"^\w+://[^/]*|^(?://)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?=/)", "", prefix)).strip("/")
     top, below = f"/{prefix}/".replace("//", "/").casefold(), False
     wanted = {f"/{name}/{item.path}".replace("//", "/"): item for name in (prefix, typed) for item in found}
+    for address, item in list(wanted.items()):  # old sites write Korean names into the log in cp949
+        with contextlib.suppress(UnicodeEncodeError):
+            wanted.setdefault(address.encode("cp949").decode("utf-8", "surrogateescape"), item)
     any_case = {address.casefold(): item for address, item in wanted.items()}  # Windows does not care
     folders = [address for address in any_case if address.endswith("/")]
     first = last = ""
@@ -412,8 +426,11 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
                         item.sent += sent
         except (OSError, EOFError, zlib.error):  # missing, cut off or broken
             readable = -1
-        if readable < 0 or lines and not readable:
+        missed = lines - readable
+        if readable < 0:
             found.append(Found("unread", name))
+        elif missed > 1 + lines // 20 or missed and not readable:  # in another form from some day on: the download may stand there
+            found.append(Found("unread", name, detail=f"{lines:,}줄 가운데 {missed:,}줄"))
     if first and prefix and not below:  # silence would read like "nobody has downloaded it"
         found.append(Found("address", top))
     return (first, last) if first else None

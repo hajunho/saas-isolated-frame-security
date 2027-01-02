@@ -152,17 +152,19 @@ class FindsGluedQueries(unittest.TestCase):
         self.check(".py", ['cur.execute(f"CALL sp_login({user_id})")'], ['log("could not call external_api for " + name)'])
 
     def test_time_stays_short_for_odd_files(self) -> None:
-        started = time.monotonic()
         for suffix, code in ((".js", '"' + "select " * 50_000 + '"'), (".py", "x = 1 # " + "select " * 50_000), (".js", "(/[" * 50_000),
                              (".xml", "<mapper>" + "${" * 50_000), (".xml", "<mapper>" + "<!--" * 50_000),
                              (".js", "import a from 'a'\n\n" + "/" * 100_000 + "\n// a\nlet b"), (".js", "'use strict'\n" + "/* - */ /* a */\n" * 5_000 + "a"),
-                             (".php", "<?php $a = 'a' " + "# / * \n/**/" * 5_000), (".vb", 'a = "a" ' + "_\n" * 50_000), (".asp", 'a = "a"' + " _ " * 50_000),
+                             (".php", "<?php $a = 'a' " + "# / * \n/**/" * 5_000), (".vb", 'a = "a" ' + "_\n" * 50_000), (".vb", 'a = "a" ' + "_\n\n" * 30), (".asp", 'a = "a"' + " _ " * 50_000),
                              (".js", "/* " * 30_000), (".js", '\\"' * 30_000), (".cs", '\\"' * 30_000), (".js", "\\`" * 30_000), (".php", "<?php " + "\\'" * 30_000),
-                             (".js", "x = `select a from b`; y = `${x} and a=" + " " * 20_000), (".xml", "<mapper>" + "${a}" * 50_000),
+                             (".js", "x = `select a from b`; y = `${x} and a=" + " " * 20_000 + "`"), (".xml", "<mapper>" + "${a}" * 150_000),
                              (".py", ("x = a" + " + a" * 400 + "\n") * 100), (".php", '<?php $a = "$x ' + "exec a_b " * 30_000 + '";'), (".php", "<?php " + "<<<A\n" * 20_000),
-                             (".php", '<?php $a = "' + "$a[" * 30_000 + '";'), (".java", 'a = "' + "${" * 30_000 + '";'), (".java", 'String.format("' + "{0" * 30_000 + '");')):
-            scan_source(code, suffix)
-        self.assertLess(time.monotonic() - started, 20)
+                             (".php", '<?php $a = "' + "$a[" * 90_000 + '";'), (".java", 'a = "' + "${" * 90_000 + '";'), (".java", 'String.format("' + "{0" * 90_000 + '");'),
+                             (".js", "\n" * 1_000_000 + "q('select a from b where c=' + d)\n" * 10_000), (".xml", "<mapper>" + "\n" * 1_000_000 + "${a}" * 10_000)):
+            with self.subTest(suffix=suffix, code=code[:50]):  # each on its own: one slow rule must not hide behind the others
+                started = time.monotonic()
+                scan_source(code, suffix)
+                self.assertLess(time.monotonic() - started, 5)
 
     def test_empty_file(self) -> None:
         for suffix in LANGUAGE:  # the shop software Gnuboard has five empty .php files
