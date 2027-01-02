@@ -1,0 +1,216 @@
+import contextlib
+import io
+import tempfile
+import time
+import unittest
+import warnings
+from pathlib import Path
+
+from sql_injection_check import main, scan_source
+
+
+def lines(code: str, suffix: str) -> list[int]:
+    return [line for line, _ in scan_source(code, suffix)[0]]
+
+
+class FindsGluedQueries(unittest.TestCase):
+    def check(self, suffix: str, bad: list[str], good: list[str]) -> None:
+        for code in bad:
+            with self.subTest(bad=code):
+                self.assertTrue(lines(code, suffix))
+        for code in good:
+            with self.subTest(good=code):
+                self.assertEqual(lines(code, suffix), [])
+
+    def test_python(self) -> None:
+        self.check(".py", [
+            'cur.execute(f"SELECT * FROM users WHERE id = {user_id}")',
+            'cur.execute("SELECT * FROM users WHERE id = " + user_id)',
+            'cur.execute("SELECT name FROM users WHERE id = \'%s\'" % user_id)',
+            'cur.execute("DELETE FROM users WHERE id = {}".format(user_id))',
+            'q = "INSERT INTO log VALUES (\'" + a + "\', \'" + b + "\')"',
+            'q = "SELECT * FROM t WHERE 1=1"\nq += " AND name LIKE \'%" + name + "%\'"',
+            'session.execute(text(f"UPDATE users SET name = \'{name}\' WHERE id = 1"))',
+        ], [
+            'cur.execute("SELECT * FROM users WHERE id = %s", (user_id,))',
+            'cur.execute("SELECT * FROM users "\n            "WHERE id = ?", (user_id,))',
+            'cur.execute("SELECT a FROM t " + "WHERE b = 1")',
+            'cur.execute(sql.SQL("SELECT {} FROM t").format(sql.Identifier(name)))',
+            'print(f"Select a file from {folder}")',
+            'print(f"Please update the list and set {name}")',
+            '# "SELECT * FROM t WHERE id = " + x\nx = 1',
+        ])
+
+    def test_javascript(self) -> None:
+        self.check(".ts", [
+            'db.query(`SELECT * FROM users WHERE id = ${id}`)',
+            'db.query("SELECT * FROM users WHERE id = \'" + id + "\'")',
+            'return `SELECT * FROM orders WHERE no = ${no}`',
+            'prisma.$queryRawUnsafe(`SELECT * FROM users WHERE id = ${id}`)',
+            'const q = "SELECT a, b " +\n  "FROM t WHERE c = " + c;',
+            'const q = `SELECT * FROM t`;\nconst w = " AND name = \'" + name + "\'";',
+            'knex.raw(`SELECT * FROM t WHERE id = ${id}`)',
+            'db.query(String.raw`SELECT * FROM t WHERE id = ${id}`)',
+        ], [
+            'db.query("SELECT * FROM users WHERE id = $1", [id])',
+            'prisma.$queryRaw`SELECT * FROM users WHERE id = ${id}`',
+            'const q = sql<User>`SELECT * FROM users WHERE id = ${id}`',
+            'const label = `Select one from ${list}`',
+            '// db.query(`SELECT * FROM users WHERE id = ${id}`)',
+            'const q = "SELECT a " + "FROM t WHERE c = 1"',
+            "const t = <p>don't</p>; db.query('SELECT * FROM t WHERE id = ?', [id])",
+        ])
+
+    def test_java_kotlin_csharp(self) -> None:
+        self.check(".java", [
+            'String q = "SELECT * FROM MEMBER WHERE ID = \'" + id + "\'";',
+            'sb.append("SELECT * FROM MEMBER WHERE ID = \'").append(id).append("\'");',
+            'String q = String.format("SELECT * FROM MEMBER WHERE ID = \'%s\'", id);',
+        ], ['ps = con.prepareStatement("SELECT * FROM MEMBER " + "WHERE ID = ?");'])
+        self.check(".jsp", ['<% rs = st.executeQuery("select * from board where no=" + request.getParameter("no")); %>'], [])
+        self.check(".kt", ['exec("SELECT * FROM t WHERE id = $id")', 'exec("""SELECT *\nFROM t WHERE id = ${u.id}""")'],
+                   ['exec("SELECT * FROM t WHERE id = ?", listOf(id))'])
+        self.check(".cs", ['var q = $"SELECT * FROM t WHERE id = {id}";'], ['var q = "SELECT * FROM t WHERE id = @id";'])
+
+    def test_php_and_classic_asp(self) -> None:
+        self.check(".php", [
+            '<p>don\'t</p>\n<?php $r = mysqli_query($c, "SELECT * FROM member\n WHERE id = \'$id\'"); ?>',
+            "<?php $q = 'SELECT * FROM member WHERE id = ' . $id;",
+            '<?php $q = sprintf("SELECT * FROM member WHERE id = \'%s\'", $id);',
+            '<?php $q = "UPDATE cart SET n = {$_POST[\'n\']} WHERE id = 1";',
+        ], [
+            '<?php $s = $pdo->prepare("SELECT * FROM member WHERE id = ?");',
+            '<?php echo "Price: \\$5"; $q = "SELECT * FROM member WHERE id = 1";',
+        ])
+        self.check(".asp", ['sql = "select * from member where id = \'" & Request("id") & "\'"'], ['sql = "select * from member where id = ?"'])
+
+    def test_mapper_files(self) -> None:
+        self.check(".xml", [
+            '<mapper><select id="a">SELECT * FROM T WHERE NAME = \'${name}\'</select></mapper>',
+            '<sqlMap><select id="a">SELECT * FROM T ORDER BY $sort$</select></sqlMap>',
+        ], [
+            '<mapper><select id="a">SELECT * FROM T WHERE NAME = #{name}</select></mapper>',
+            '<mapper><!-- ${old} --></mapper>',
+            '<beans><property value="${db.url}"/></beans>',
+        ])
+
+    def test_a_condition_that_is_added_later_with_the_value_inside_the_text(self) -> None:
+        for suffix, code in (
+            (".js", "q = `SELECT * FROM t`;\nq += ` AND name = '${name}'`"),
+            (".js", "q = 'SELECT * FROM t';\nq += ` ORDER BY ${sort}`"),
+            (".php", "<?php $q = 'SELECT * FROM t';\n$q .= \" AND name = '$name'\";"),
+            (".kt", 'q = "SELECT * FROM t"\nq += " AND id = $id"'),
+            (".cs", 'q = "SELECT * FROM t";\nq += $" AND id = {id}";'),
+            (".java", 'q = "SELECT * FROM T";\nq += String.format(" AND ID = \'%s\'", id);'),
+            (".java", 'q = "SELECT * FROM T";\nq += " AND UPPER(ID) NOT LIKE \'%" + id;'),
+            (".java", 'sb.append("SELECT A "); sb.append("FROM T ");\nsb.append("WHERE ID = \'" + id + "\'");'),
+            (".py", 'q = "SELECT * FROM t"\nq += " AND name = \'%s\'" % name'),
+            (".py", 'q = "SELECT * FROM t"\nq += " AND id = {}".format(id)'),
+            (".py", 'q = "SELECT * FROM t"\nq += f"{more} AND id = {id}"'),
+            (".py", 'q = "SELECT * FROM t"\nq += " ORDER BY a, " + sort'),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(lines(code, suffix), [2])
+
+    def test_signs_that_hide_the_rest_of_the_file(self) -> None:
+        query = '"SELECT * FROM t WHERE id = " + id'
+        self.check(".js", ["s.replace(/`/g, '');\nq(`SELECT * FROM t WHERE id = ${id}`)", "s.replace(/\\/*$/, '');\nq(" + query + ")\n/** x */", "s.replace(/[\"/]/g, ''), q(" + query + ")"], [])
+        self.check(".java", ["char c = '\"'; String q = " + query + ";", '@Select("SELECT * FROM T WHERE ID = ${id}")'], [])
+        self.check(".cs", ['q = @"SELECT *\nFROM t WHERE p = \'\\\' AND id = " + id;', 'q = $@"SELECT *\nFROM t WHERE id = {id}";'], ['q = $"SELECT * FROM t WHERE j = \'{{a}}\'";'])
+        self.check(".php", ["<?php $q = <<<SQL\nSELECT * FROM t WHERE id = '$id'\nSQL;", "<?php $x = '<?xml version=\"1.0\"?>'; $q = \"SELECT * FROM t WHERE id = $id\";"],
+                   ["<?php $q = <<<'SQL'\nSELECT * FROM t WHERE id = '$id'\nSQL;", '<p>select * from t where a = "$b"</p>'])
+        self.check(".asp", ['q = "select * from t where id = \'" + Request("id") + "\'"'], [])
+        self.check(".vb", ['q = $"SELECT * FROM t WHERE id = {id}"'], [])
+
+    def test_fixed_queries_and_other_texts_are_no_alarm(self) -> None:
+        self.check(".vb", [], ['q = "SELECT * FROM t " & _\r\n    "WHERE id = ?"'])
+        self.check(".java", [], ['q = "SELECT * FROM t " + // the table\n "WHERE id = ?";'])
+        self.check(".js", [], ["log(`Select a file from ${list.join(',')}`)", "q = `SELECT \\${x} FROM t`"])
+        self.check(".xml", [], ['<configuration><property name="url" value="${url}"/><mappers><mapper resource="a.xml"/></mappers></configuration>'])
+
+    def test_time_stays_short_for_odd_files(self) -> None:
+        started = time.monotonic()
+        for suffix, code in ((".js", '"' + "select " * 50_000 + '"'), (".py", "x = 1 # " + "select " * 50_000), (".js", "(/[" * 50_000),
+                             (".xml", "<mapper>" + "${" * 50_000), (".xml", "<mapper>" + "<!--" * 50_000)):
+            scan_source(code, suffix)
+        self.assertLess(time.monotonic() - started, 20)
+
+    def test_comments_and_line_numbers(self) -> None:
+        self.check(".vb", [], ["' \"SELECT * FROM t WHERE id = \" & id"])
+        self.assertEqual(lines("<mapper>\n<!--\n${a} -->\nORDER BY ${b}</mapper>", ".xml"), [4])
+
+
+class CommandLine(unittest.TestCase):
+    def run_main(self, *args: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main(list(args))
+        return code, out.getvalue()
+
+    def test_line_numbers_reasons_and_exit_codes(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "node_modules").mkdir()
+            (root / "node_modules" / "x.js").write_text("q(`SELECT * FROM t WHERE a = ${a}`)", encoding="utf-8")
+            self.assertEqual(self.run_main(folder)[0], 2)  # nothing checked is not a pass
+            app = root / "app.js"
+            app.write_text("\n\nq(`SELECT * FROM t WHERE a = ${a}`)\n", encoding="utf-8")
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 1)
+            self.assertIn("app.js:3", out)
+            self.assertNotIn("node_modules", out)
+            app.write_text("// sql-ok: column comes from the fixed list SORTS\nq(`SELECT * FROM t ORDER BY ${SORTS[s]}`)\n", encoding="utf-8")
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 0)
+            self.assertIn("허용한 줄 1곳", out)
+            app.write_text("// sql-ok:\nq(`SELECT * FROM t ORDER BY ${s}`)\n", encoding="utf-8")
+            self.assertEqual(self.run_main(folder)[0], 1)  # a reason is required
+            app.write_text("/* sql-ok: */\nq(`SELECT * FROM t ORDER BY ${s}`)\n", encoding="utf-8")
+            self.assertEqual(self.run_main(folder)[0], 1)  # the end of the comment is no reason
+            app.write_text("q(`SELECT * FROM t ORDER BY ${S[s]}`) // sql-ok: fixed list\nq(`SELECT * FROM t WHERE a = ${a}`)\n", encoding="utf-8")
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 1)  # the reason belongs to line 1 only
+            self.assertIn("app.js:2", out)
+            self.assertNotIn("app.js:1", out)
+
+    def test_help_is_no_folder(self) -> None:
+        for argv, code in ((["--help"], 0), (["--no-such-option"], 2)):
+            out = io.StringIO()
+            with self.subTest(argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    main(argv)
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual("소스 코드가 든 폴더나 파일" in out.getvalue(), code == 0)
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main([]), 2)
+        self.assertIn("경로를 적어 주세요", out.getvalue())
+
+    def test_old_korean_encoding_and_broken_files(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            old = Path(folder) / "old.php"
+            old.write_bytes("<?php // 회원 조회\n$q = \"SELECT * FROM member WHERE id = '$id'\";".encode("cp949"))
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 1)
+            self.assertIn("old.php:2", out)
+            old.unlink()
+            (Path(folder) / "broken.py").write_text("def (:", encoding="utf-8")
+            with warnings.catch_warnings(record=True) as remarks:
+                warnings.simplefilter("always")
+                scan_source('x = "\\d"', ".py")
+            self.assertEqual(remarks, [])
+            self.assertEqual(self.run_main(folder)[0], 2)
+            (Path(folder) / "notes.txt").write_text("x", encoding="utf-8")
+            self.assertEqual(self.run_main(str(Path(folder) / "notes.txt"))[0], 2)
+            (Path(folder) / "broken.py").unlink()
+            (Path(folder) / "big.js").write_bytes(b" " * 2_000_001)
+            self.assertEqual(self.run_main(folder)[0], 2)
+            (Path(folder) / "ok.js").write_text("x", encoding="utf-8")
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 2)  # one file was not checked
+            self.assertIn("파일 1개 검사, 고칠 곳 0곳, 이유를 적고 허용한 줄 0곳, 검사하지 못한 파일 1개", out)
+        self.assertEqual(self.run_main()[0], 2)
+        self.assertEqual(self.run_main("does-not-exist")[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
