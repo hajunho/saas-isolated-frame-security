@@ -153,6 +153,8 @@ class TestRules(unittest.TestCase):
         scan_text('password = "' + "a1/" * 70_000 + '+"')
         scan_text('password = "' + "-" * 200_000 + 'Ab1"')
         scan_text("GET /login.php?pwd=" + "../" * 1_000 + "etc/passwd%00")  # such a line in a log stopped the check once
+        scan_text(("SECRET_2=./_" * 415 + "\n") * 40)  # every name here used to read 5,000 signs again
+        scan_text("pw=" * 130_000)
         self.assertLess(time.monotonic() - start, 30)  # normally two seconds; minutes or hours if a rule is quadratic
 
 

@@ -259,6 +259,10 @@ test('domains that look like a partner are noticed', () => {
   for (const known of ['partner.seoul.kr', 'partner.ai.kr']) assert.equal(similarDomain('partner.kr', [known]).why, 'same_name_other_ending', known);
   assert.equal(similarDomain('born.net', ['born.com']).why, 'same_name_other_ending'); // r and n are two letters, although rn looks like m
   assert.equal(similarDomain('modernpay.com', ['modern.com']).why, 'name_inside_other_domain');
+  for (const near of ['leern.com', 'laern.com', 'learm.com']) assert.equal(similarDomain(near, ['learn.com'])?.why, 'letters_changed', near);
+  assert.equal(similarDomain('leam.com', ['learn.com']).why, 'letters_look_alike');
+  // learn is compared as leam. That must not turn every company with four letters into a neighbour.
+  for (const [other, known] of [['team.com', 'learn.com'], ['lead.com', 'learn.com'], ['step.com', 'stern.com'], ['temu.com', 'terna.com'], ['bump.com', 'burnt.com']]) assert.equal(similarDomain(other, [known]), null, other);
 });
 
 test('other companies raise no warning, above all with short names', () => {

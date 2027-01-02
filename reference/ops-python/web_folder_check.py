@@ -2,11 +2,15 @@
 
 What it checks: database backups and database files, archives with such files or with program code inside, settings
 and keys (.env, private keys), developer folders (.git, .svn, .vscode), old copies of programs that the server
-shows as text (config.php.bak, and dbconn.inc or an .ini file with a password), pages that open a database or show the settings of the server (adminer.php,
-phpinfo) and log files. A backup under another name is recognised by its first bytes. With --documents it also
-finds lists with ten or more phone numbers, mail addresses or accounts, or with one registration or card number.
-With --access-log it says whether somebody already downloaded a file. It only reads, and from inside a file it
-shows nothing except the name of one file in an archive.
+shows as text (config.php.bak, and dbconn.inc or an .ini file with a password), pages that open a database or show
+the settings of the server (adminer.php, phpinfo) and log files. A backup under another name is recognised by its
+first bytes. With --documents it also finds lists with ten or more phone numbers, mail addresses or accounts, or
+with one registration or card number. With --access-log it says whether somebody already downloaded a file. It only
+reads, and from inside a file it shows nothing except the name of one file in an archive.
+
+What to do with a find: move it out of the web folder at once, as long as it lies there everybody can download it.
+Do not delete it, it is evidence. Then look in the access log. A file that was moved is still found there if you
+run the check on the folder to which it was moved and it has the same place in it (backup/shop.sql).
 
 Why: in its report on the second half of 2026 KISA, the Korean security agency, describes seven leaks in which a
 database backup had stayed in the web folder. The backups had been made between 2009 and 2024. No attack is needed
@@ -76,7 +80,7 @@ LABELS = {
     "link": (LOOK, "이 폴더 밖으로 이어진 링크(다른 폴더를 여기서 보이게 한 것). 그 안은 보지 않았으니 따로 검사"),
     "document": (UNSEEN, "이 도구가 읽지 못하는 문서. 열어서 개인정보가 있는지 직접 확인"),
     "unread": (UNSEEN, "열지 못했거나 끝까지 읽지 못한 것"),
-    "address": (UNSEEN, "접속기록에 없는 주소. 이 폴더가 보이는 주소가 맞는지 --url-prefix 를 확인"),
+    "address": (UNSEEN, "접속기록에 파일이 나간 적이 없는 주소. 이 폴더가 보이는 주소가 맞는지 --url-prefix 를 확인"),
     "schema": (NOTE, "표의 모양만 있고 자료는 없는 .sql 파일. 보통 프로그램에 딸려 옴"),
 }
 # What a web site consists of. The first bytes of every other file are read.
@@ -127,10 +131,13 @@ _CODE_RX = re.compile(rb"<(?:%|\?(?!xml)|!--|script|html|form)", re.IGNORECASE)
 # Programs read these files, but many servers show them as text to everybody who knows the address. A translation
 # also says password=Password, and pdf.js alone has a hundred of them.
 _PLAIN_RX = re.compile(r"\.(?:inc|ini|conf|cnf|cfg|properties)$", re.IGNORECASE)
-_TRANSLATION_RX = re.compile(r"(?:^|/)(?:lang(?:uages?)?|locales?|i18n|messages?)(?:/.*|[\w.-]*)\.(?:ini|properties)$", re.IGNORECASE)
+_LANGUAGE = r"(?:ko|kr|en|ja|jp|zh|cn|de|fr|es|it|pt|ru|vi|th|id)"
+_TRANSLATION_RX = re.compile(  # a folder for languages, or a name with a language in it; message.ini is often the account for sending SMS
+    rf"(?:^|/)(?:(?:lang(?:uages?)?|locales?|i18n)/.*|(?:lang(?:uages?)?|locales?|i18n|messages?)(?:/(?:.*/)?|[\w.-]*[._-]){_LANGUAGE}(?:[._-]\w+)?(?:/.*)?)"
+    r"\.(?:ini|properties)$", re.IGNORECASE)
 _PASS = (rb"(?<!by)(?<!com)(?:pass(?:w(?:or)?d)?|pwd?)"  # not bypass and compass
          rb"(?:_?\d{1,3}|_(?:main|sub|old|new|dev|prod|live|real|stage|staging|master|slave|admin|root|db))?")
-_VALUE = (rb"(?!(?:pass(?:wor[dt]|wd)?|pwd?|your[\w-]*|true|false|null|none|yes|off)(?:[\"'\s]|$)|\\u|\{\$|[&+][\w.]+[&+][\"'])"
+_VALUE = (rb"(?!(?:pass(?:wor[dt]|wd)?|pwd?|your[\w-]*|true|false|null|none|yes|off)[:*]?(?:[\"'\s]|$)|\w+\(|\\u|\{\$|[&+][\w.]+[&+][\"'])"
           rb"[!&*-:=-~][!#-&(-~]{2,}")  # three or more signs of a keyboard
 _LOGIN_RX = re.compile(
     _PASS + rb"[\"'\])]{0,3}[ \t]*=>?[ \t]*[\"']" + _VALUE + rb"[\"']"  # $db_password = "...", Session("pwd") = "..."
@@ -193,7 +200,8 @@ def judge_content(fh: BinaryIO, path: str) -> Optional[str]:
     is_program = _PROGRAM_START_RX.match(head)
     if _PLAIN_RX.search(path) and not _TRANSLATION_RX.search(path):
         plain = start.replace(b"\x00", b"")
-        if _LOGIN_RX.search(plain) or not _CODE_RX.search(plain) and _INI_LOGIN_RX.search(plain):
+        is_code = _CODE_RX.search(plain) if path.lower().endswith(".inc") else is_program
+        if _LOGIN_RX.search(plain) or not is_code and _INI_LOGIN_RX.search(plain):
             return "plain"
     is_source = _SOURCE_RX.search(path) or is_program and _PLAIN_RX.search(path)
     return "db" if _SQL_RX.search(text) and not is_source and has_rows(fh, start) else None
@@ -338,7 +346,7 @@ def check_folder(root: str, exclude: Collection[str] = (), documents: bool = Fal
 
 # The log that Apache keeps for several sites has the name of the site and its port in front
 _COMMON_RX = re.compile(
-    r'^(?:\S+:\d+ (?=\S+ \S+ \S+ \[))?(\S+) .*?\[(\d{2})/(\w{3})/(\d{4}):[^\]]*+\] "(\w++) ([^\s"]++)[^"]*+" (\d{3}) (\d*)')
+    r'^(?:\S+:\d+ (?=\S+ \S+ \S+ \[))?(\S+) .*?\[(\d{2})/(\w{3})/(\d{4}):[^\]]{0,40}+\] "(\w++) ([^\s"]++)[^"]*+" (\d{3}) (\d*)')
 _MONTHS = {name: n for n, name in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 
 
@@ -373,9 +381,10 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
 
     Returns the first and the last day in the logs.
     """
+    typed = unquote(prefix).strip("/")  # shop.old/data can be a folder, or a site and a folder: both are looked for
     prefix = unquote(re.sub(r"^\w+://[^/]*|^(?://)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?=/)", "", prefix)).strip("/")
     top, below = f"/{prefix}/".replace("//", "/").casefold(), False
-    wanted = {f"/{prefix}/{item.path}".replace("//", "/"): item for item in found}
+    wanted = {f"/{name}/{item.path}".replace("//", "/"): item for name in (prefix, typed) for item in found}
     any_case = {address.casefold(): item for address, item in wanted.items()}  # Windows does not care
     folders = [address for address in any_case if address.endswith("/")]
     first = last = ""
@@ -394,7 +403,7 @@ def add_downloads(found: list[Found], logs: Sequence[str], prefix: str = "/") ->
                     address = re.sub(r"^https?://[^/]*", "", address.split("?", 1)[0])
                     address = re.sub(r"/{2,}", "/", unquote(address, errors="surrogateescape"))  # like os.listdir()
                     low = address.casefold()
-                    below = below or low.startswith(top)
+                    below = below or any(way.startswith((top, f"/{typed}/".casefold())) for way in (low, low.replace("+", " ")))
                     item = (wanted.get(address) or any_case.get(low) or any_case.get(low.replace("+", " "))  # IIS writes + for a space
                             or next((any_case[f] for f in folders if low.startswith(f)), None))
                     if item:
@@ -451,7 +460,7 @@ def report(found: Sequence[Found], number: int, span: Optional[tuple[str, str]],
     if span:
         lines += ["", f"접속기록은 {span[0]}부터 {span[1]}까지 보았습니다. 그 전과 후는 알 수 없습니다."]
         watched = danger or [item for item in found if LABELS[item.kind][0] == LOOK]
-        if watched and not any(item.days or item.kind == "address" for item in found):
+        if watched and not any(item.days or item.kind == "address" or item.kind == "link" and not danger for item in found):
             lines.append(f"거기에는 {'위험한 것' if danger else '위의 파일'}을 내려받은 기록이 없습니다. 검사한 폴더가 홈페이지의 맨 위 폴더가 아니면 --url-prefix 로 주소를 적어야 찾습니다.")
     elif asked_log:
         lines += ["", "접속기록에서 읽을 수 있는 줄이 없습니다. 접속기록 파일이 맞는지 확인하세요."]
@@ -460,15 +469,16 @@ def report(found: Sequence[Found], number: int, span: Optional[tuple[str, str]],
                   "신고 기한은 이 사실을 안 때부터 셉니다. 증거가 되도록 파일과 접속기록을 홈페이지 폴더 밖에 먼저 복사해 둡니다.",
                   "파일 대신 안내 화면이 나갔을 수도 있습니다. 보낸 양이 파일 크기와 비슷한지 홈페이지를 맡은 사람과 확인합니다."]
     if any(item.kind == "plain" for item in found):
-        lines += ["", "비밀번호가 적힌 설정 파일은 서버가 남에게 내주지 않게 막습니다. 내려받은 기록이 있거나 남이 열 수 있었으면 그 안의 비밀번호도 바꿉니다."]
+        lines += ["", "비밀번호가 적힌 설정 파일은 서버가 남에게 내주지 않게 막습니다. 내려받은 기록이 있거나 남이 열 수 있었으면 그 안의 비밀번호도 바꿉니다. DB와 이 파일을 함께 바꿔야 홈페이지가 멈추지 않습니다."]
     if danger:
-        steps = [] if asked_log else [
-            "옮기기 전에, 이미 내려받은 사람이 있는지 봅니다. 접속기록(누가 언제 어느 주소를 열었는지 웹 서버가 적는 파일)을 --access-log 뒤에 적어 다시 실행합니다. "
-            "옮긴 뒤에는 찾지 못합니다."]
+        steps = [
+            "백업, 옛 사본, 도구는 지우지 말고 바로 홈페이지 폴더 밖으로 옮깁니다. 그대로 두면 누구나 계속 내려받을 수 있습니다. "
+            "홈페이지가 지금 쓰는 설정이나 개발용 폴더(예: .env, .git)는 옮기면 홈페이지가 멈출 수 있습니다. 밖에서 열리지 않게 막혀 있는지 홈페이지를 맡은 사람에게 물어봅니다."]
+        steps += [] if asked_log else [
+            "이미 내려받은 사람이 있는지 봅니다. 접속기록(누가 언제 어느 주소를 열었는지 웹 서버가 적는 파일)을 --access-log 뒤에 적어 다시 실행합니다. 파일을 옮겨도 접속기록은 바뀌지 않습니다. "
+            "이미 옮겼으면 옮겨 둔 폴더를 적습니다. 그 안에서도 위치가 같아야 찾습니다(backup/shop.sql 이었으면 옮겨 둔 폴더에서도 backup/shop.sql)."]
         steps += [
-            "백업, 옛 사본, 도구는 홈페이지 폴더 밖으로 옮깁니다. 홈페이지가 지금 쓰는 설정이나 개발용 폴더(예: .env, .git)는 옮기면 홈페이지가 멈출 수 있습니다. "
-            "밖에서 열리지 않게 막혀 있는지 홈페이지를 맡은 사람에게 물어봅니다.",
-            "그 안에 적힌 비밀번호와 키를 모두 바꿉니다.",
+            "그 안에 적힌 비밀번호와 키를 모두 바꿉니다. DB 비밀번호는 DB와 홈페이지의 설정 파일을 함께 바꿔야 홈페이지가 멈추지 않습니다.",
             "백업이 저절로 이 폴더에 쌓이고 있으면 저장할 곳을 바꿉니다."]
         lines += ["", "할 일", *(f"{n}. {step}" for n, step in enumerate(steps, 1))]
     return "\n".join(lines)

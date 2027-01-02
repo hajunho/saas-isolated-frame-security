@@ -287,12 +287,14 @@ function similarDomain(domain, knownDomains) {
 }
 
 function reason(d, k) {
-  const size = [...k.name.normalize('NFD').replace(/\p{M}|-/gu, '')].length; // before rn becomes m
+  const plain = (x) => x.name.normalize('NFD').replace(/\p{M}|-/gu, ''); // before rn becomes m
+  const size = [...plain(k)].length;
   const likeEnding = changedLetters(d.ending, k.ending) <= 1; // .co for .com
   if (d.name === k.name && d.ending === k.ending) return 'other_part_of_shared_domain';
   if (d.folded === k.folded && (likeEnding || size >= 4)) return d.name === k.name ? 'same_name_other_ending' : 'letters_look_alike';
-  const allowed = (size >= 7 ? 2 : size >= 5 ? 1 : 0) - (likeEnding ? 0 : 1); // another ending counts as one change
-  if (allowed > 0 && changedLetters(d.folded, k.folded) <= allowed) return 'letters_changed';
+  // Another ending counts as one change. The length counts as it is compared: learn is leam there, and team is another company.
+  const isNear = (a, b) => changedLetters(a, b) <= (b.length >= 7 ? 2 : b.length >= 5 ? 1 : 0) - (likeEnding ? 0 : 1);
+  if (isNear(d.folded, k.folded) || isNear(plain(d), plain(k))) return 'letters_changed';
   const isInside = `.${d.ascii}.`.includes(`.${k.ascii}.`)
     || [...d.labels, d.labels.join('')].some((label) => (size >= 6 && fold(label).includes(k.folded)) || (size >= 5 && label.split('-').some((part) => fold(part) === k.folded)));
   return isInside ? 'name_inside_other_domain' : null;

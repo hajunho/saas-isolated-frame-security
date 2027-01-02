@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from sql_injection_check import LANGUAGE, main, scan_source
+from test_file_integrity import make_folder_link
 
 
 def lines(code: str, suffix: str) -> list[int]:
@@ -141,12 +142,25 @@ class FindsGluedQueries(unittest.TestCase):
                                "q = 'SELECT * FROM orders WHERE member_id = ?' // orders + items"])
         self.check(".xml", [], ['<configuration><property name="url" value="${url}"/><mappers><mapper resource="a.xml"/></mappers></configuration>'])
 
+    def test_a_message_or_a_command_with_the_word_call_or_exec_is_no_query(self) -> None:
+        self.check(".php", ['<?php $db->query("CALL sp_login(\'$id\')");', '<?php $q = "set nocount on exec usp_list $id";', '<?php $q = "exec usp_a; exec usp_b $id";'], [
+            '<?php $log = "Failed to call send_sms ($code)";', '<?php $cmd = "docker exec shop_db mysqldump shop > $file";',
+            '<?php $err = "execute batch_member failed: " . $e->getMessage();'])
+        self.check(".java", ['con.prepareCall("{? = call shop.sp_login(" + id + ")}");'], ['throw new IllegalStateException("cannot call send_mail for " + id);'])
+        self.check(".cs", ['q = $"EXEC dbo.usp_Login {id}";', 'q = "EXEC usp_Login @id = N\'" + id;'], ['log($"could not call external_api for {id}");'])
+        self.check(".js", ['db.query(`CALL sp_login(${id})`)'], ['run(`docker exec shop_web php artisan queue:work ${name}`)'])
+        self.check(".py", ['cur.execute(f"CALL sp_login({user_id})")'], ['log("could not call external_api for " + name)'])
+
     def test_time_stays_short_for_odd_files(self) -> None:
         started = time.monotonic()
         for suffix, code in ((".js", '"' + "select " * 50_000 + '"'), (".py", "x = 1 # " + "select " * 50_000), (".js", "(/[" * 50_000),
                              (".xml", "<mapper>" + "${" * 50_000), (".xml", "<mapper>" + "<!--" * 50_000),
                              (".js", "import a from 'a'\n\n" + "/" * 100_000 + "\n// a\nlet b"), (".js", "'use strict'\n" + "/* - */ /* a */\n" * 5_000 + "a"),
-                             (".php", "<?php $a = 'a' " + "# / * \n/**/" * 5_000), (".vb", 'a = "a" ' + "_\n" * 50_000), (".asp", 'a = "a"' + " _ " * 50_000)):
+                             (".php", "<?php $a = 'a' " + "# / * \n/**/" * 5_000), (".vb", 'a = "a" ' + "_\n" * 50_000), (".asp", 'a = "a"' + " _ " * 50_000),
+                             (".js", "/* " * 30_000), (".js", '\\"' * 30_000), (".cs", '\\"' * 30_000), (".js", "\\`" * 30_000), (".php", "<?php " + "\\'" * 30_000),
+                             (".js", "x = `select a from b`; y = `${x} and a=" + " " * 20_000), (".xml", "<mapper>" + "${a}" * 50_000),
+                             (".py", ("x = a" + " + a" * 400 + "\n") * 100), (".php", '<?php $a = "$x ' + "exec a_b " * 30_000 + '";'), (".php", "<?php " + "<<<A\n" * 20_000),
+                             (".php", '<?php $a = "' + "$a[" * 30_000 + '";'), (".java", 'a = "' + "${" * 30_000 + '";'), (".java", 'String.format("' + "{0" * 30_000 + '");')):
             scan_source(code, suffix)
         self.assertLess(time.monotonic() - started, 20)
 
@@ -235,6 +249,37 @@ class CommandLine(unittest.TestCase):
             self.assertIn("파일 1개 검사, 고칠 곳 0곳, 이유를 적고 허용한 줄 0곳, 검사하지 못한 파일 1개", out)
         self.assertEqual(self.run_main()[0], 2)
         self.assertEqual(self.run_main("does-not-exist")[0], 2)
+
+    def test_text_without_a_mark_of_its_encoding_is_no_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "order.php").write_bytes("<?php $q = \"SELECT * FROM t WHERE id = '$id'\";".encode("utf-16-le"))
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 2)
+            self.assertIn("order.php (글자로 읽을 수 없음)", out)
+
+    def test_a_linked_folder_is_named_and_not_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as outside:
+            (Path(outside) / "order.js").write_text("q(`SELECT * FROM t WHERE a = ${a}`)", encoding="utf-8")
+            (Path(folder) / "ok.js").write_text("x", encoding="utf-8")
+            make_folder_link(Path(outside), Path(folder) / "app")
+            make_folder_link(Path(folder), Path(folder) / "round")  # would never end
+            code, out = self.run_main(folder)
+            self.assertEqual(code, 2)
+            self.assertEqual(out.count("다른 폴더로 이어진 링크"), 2)
+            self.assertIn("파일 1개 검사, 고칠 곳 0곳, 이유를 적고 허용한 줄 0곳, 검사하지 못한 파일 2개", out)
+
+    def test_a_file_that_the_system_cannot_look_up_is_not_passed_over(self) -> None:
+        real = os.stat
+
+        def look_up(path: str, *args: object, **options: object) -> os.stat_result:
+            if str(path).endswith("long.js"):  # on Windows: a path of more than 260 signs
+                raise OSError(206, "The filename or extension is too long")
+            return real(path, *args, **options)
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "long.js").write_text("x", encoding="utf-8")
+            with mock.patch("sql_injection_check.os.stat", side_effect=look_up):
+                self.assertNotIn("파일 0개 검사", self.run_main(folder)[1])
 
     def test_a_folder_that_cannot_be_opened_is_no_pass(self) -> None:
         real = os.scandir

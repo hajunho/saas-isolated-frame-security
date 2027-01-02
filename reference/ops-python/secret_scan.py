@@ -23,7 +23,8 @@ pk_live_ and live_ck_ of payment services. They are only safe when the database 
 --allow FILE: known harmless values, one SHA-256 per line, as printed with each finding. Write who
 checked it and why behind a #. So the list itself never contains a value.
 
-Exit code: 0 = everything checked and nothing found, 1 = something must be fixed, 2 = could not check.
+Exit code: 0 = everything checked and nothing found, 1 = something must be fixed or a file has more than 50 MB,
+2 = could not check.
 
 Honest limit: it misses unknown key formats, encoded keys (base64, Kubernetes secrets), and keys in binary
 files, commit messages or commits that this copy does not have. It misses passwords with less than 16
@@ -95,7 +96,7 @@ _ASSIGNMENT = re.compile(
     # .env, .yml, .properties, Password=...; in a connection string, <password>...</password>. Only looked at (?=),
     # because the next name may be inside: password = env.PASSWORD || "...". The limit and the `}+`, which never
     # gives a character back, are for hostile files: password=password=password=...
-    r"|(?:[ \t]*=[ \t]*(?!=)|:[ \t]+|>)(?=([\w\-+/=.!@#$%^&*~?]{16,5000}+)(?:[\s\"'`;<\\]|$)))"
+    r"|(?<![\w\-+/=.!@#$%^&*~?]{500})(?:[ \t]*=[ \t]*(?!=)|:[ \t]+|>)(?=([\w\-+/=.!@#$%^&*~?]{16,5000}+)(?:[\s\"'`;<\\]|$)))"
     # define('PASSWORD', '...'), getenv("PASSWORD", "...")
     r"|\(\s*[\"'`][\w.-]*" + _NAME + r"[\"'`]\s*,\s*" + _QUOTED + r"\4",
     re.IGNORECASE | re.ASCII,
@@ -187,7 +188,7 @@ def scan_text(text: str, assignments: bool = True) -> list[tuple[str, int, str]]
         found += [
             ("코드에 적힌 비밀값", line, value)
             for line, value in _matches(_ASSIGNMENT, text)
-            if value not in known and not _HARMLESS.search(value)
+            if value not in known and not _HARMLESS.search(value[:300])
         ]
     return found
 

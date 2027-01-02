@@ -228,6 +228,9 @@ class FindTest(FolderTest):
             "application.inc": '<%\nApplication("db_password") = "pw-1"\n%>',
             "message/dbconn.inc": "<?php $db_password = 'pw-1';",  # no translation, whatever the folder is called
             "remark.ini": "[db]\npassword = pw-1 ; 운영 서버\n", "indent.cnf": "[client]\n    password=pw-1\n", "bom.properties": "\ufeffpassword=pw-1\n",
+            "page.ini": '[db]\npassword = pw-1\n[site]\ntag = <script async src="https://www.example.com/tag.js"></script>\n',
+            "mail.properties": "smtp.password=pw-1\nmail.template=<html><body>{0}</body></html>\n", "php7.ini": "; allow the <? tag\nmysqli.default_pw = pw-1\n",
+            "message.ini": "[sms]\nid = shop\npassword = pw-1\n", "classes/message_db.properties": "db.password=pw-1\n", "message/sms.ini": "password = pw-1\n",
         }
         other = {
             "header.inc": '<input type="password" name="pass" value="">',
@@ -247,6 +250,9 @@ class FindTest(FolderTest):
             "top.inc": "<script>\nfunction check(f) {\npw = f.pw.value;\n}\n</script>", "popup.inc": "<%\nwindow.open('pop.html','pop','width=400,height=300')\n%>",
             "func.inc": "<?php $sql = \" update member set mb_password = '{$mb_password}' \";",
             "link.inc": '<%\nlink = "view.asp?id="&id&"&pwd="&pwd&"&page=1"\n%>', "WEB-INF/classes/messages_en.properties": "login.password=Password:\n",
+            "messages_ko_KR.properties": "password=Kennwort\n", "message-common_ja.properties": "password=Kennwort\n", "messages/fr.ini": "password=Motdepasse\n",
+            "message/en/login.ini": "password=Passcode\n", "messages.properties": "login.password=Password:\n",
+            "member.inc": "<?php\n$sql = \"update member set at = now(), \" . \" password = password('$pw') \" . \" where id = ?\";",
             "run.php": "<?php $db_password = 'pw-1';",  # the server runs it and shows nothing
             "notes.html": "password = pw-1", "install.txt": "password = pw-1",
         }
@@ -543,10 +549,38 @@ class LogTest(FolderTest):
         self.assertNotIn("INCIDENT_NOTICE.md", text)
         self.assertNotIn("할 일", text)
 
-    def test_log_is_looked_at_before_the_file_is_moved(self) -> None:
-        text = run(str(self.root))[1]  # afterwards this program does not find the file any more
-        self.assertLess(text.index("1. 옮기기 전에"), text.index("2. 백업, 옛 사본"))
-        self.assertIn("--access-log", text)
+    def test_file_is_moved_at_once_and_still_found_in_the_log(self) -> None:
+        text = run(str(self.root))[1]
+        self.assertLess(text.index("1. 백업, 옛 사본, 도구는 지우지 말고"), text.index("2. 이미 내려받은 사람이"))
+        log = self.log(("05/Dec/2026", "GET", "/backup/shop.sql", 200, 57))
+        (self.tmp / "kept").mkdir()
+        (self.root / "backup").rename(self.tmp / "kept/backup")
+        self.assertIn("내려받은 기록 1번", run(str(self.tmp / "kept"), "--access-log", log)[1])
+        self.assertNotIn("--access-log", run(str(self.tmp / "kept"), "--access-log", log)[1])
+
+    def test_a_folder_with_a_dot_in_its_name_is_no_site(self) -> None:
+        for prefix in ("shop.old", "shop.old/", "/shop.old/", "shop.old/data", "v1.2/shop/", "www.example.com/shop.old", "https://www.example.com/shop.old/data"):
+            address = prefix.removeprefix("https://").removeprefix("www.example.com").strip("/")
+            with self.subTest(prefix):
+                text = run(str(self.root), "--access-log", self.log(("05/Dec/2026", "GET", f"/{address}/backup/shop.sql", 200, 57)), "--url-prefix", prefix)[1]
+                self.assertIn("내려받은 기록 1번", text)
+                self.assertNotIn("확인 못함", text)
+
+    def test_address_from_which_nothing_was_sent(self) -> None:
+        log = self.log(("05/Dec/2026", "GET", "/old/backup/shop.sql", 403, 150), ("05/Dec/2026", "GET", "/index.html", 200, 900))
+        text = run(str(self.root), "--access-log", log, "--url-prefix", "old")[1]
+        self.assertIn("[확인 못함] 접속기록에 파일이 나간 적이 없는 주소", text)  # the address itself is in the log
+        self.assertNotIn("내려받은 기록이 없습니다", text)
+
+    def test_nothing_is_said_about_downloads_through_a_link(self) -> None:
+        (self.root / "backup/shop.sql").unlink()
+        outside = self.tmp / "data"
+        outside.mkdir()
+        (outside / "shop.sql").write_bytes(ROWS)
+        make_folder_link(outside, self.root / "storage")
+        text = run(str(self.root), "--access-log", self.log(("05/Dec/2026", "GET", "/storage/shop.sql", 200, 57)))[1]
+        self.assertIn("그 안은 보지 않았으니", text)
+        self.assertNotIn("내려받은 기록이 없습니다", text)
 
     def test_clean_folder_with_a_log(self) -> None:
         (self.root / "backup/shop.sql").unlink()
@@ -719,7 +753,7 @@ class ProgramTest(FolderTest):
                 self.assertIn("내려받은 기록 1번", run(str(self.root), "--access-log", log, "--url-prefix", prefix)[1])
         code, text = run(str(self.root), "--access-log", log, "--url-prefix", "shpo")
         self.assertEqual(code, 1)
-        self.assertIn("[확인 못함] 접속기록에 없는 주소", text)
+        self.assertIn("[확인 못함] 접속기록에 파일이 나간 적이 없는 주소", text)
         self.assertIn("  /shpo/\n", text)
         self.assertNotIn("내려받은 기록이 없습니다", text)
 
