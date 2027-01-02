@@ -28,7 +28,7 @@
 |---|---|
 | 작은 회사가 먼저 할 일 9가지 | [사고 지도 1장](docs/KOREA_INCIDENTS_2025_2026.md#1-작은-회사가-먼저-할-일) |
 | 사고에서 되풀이된 문제와 대비책이 있는 파일 | [사고 지도](docs/KOREA_INCIDENTS_2025_2026.md) |
-| 한국 사고 하나하나의 내용과 출처 | [2027년](docs/korea/2027.md), [2026년 12월](docs/korea/2026-12.md), [2026년의 다른 달](docs/korea/2026.md), [2025년까지](docs/korea/2025.md), [문제별 목록](docs/korea/BY_PROBLEM.md) |
+| 한국 사고 하나하나의 내용과 출처 | [2026년 12월](docs/korea/2026-12.md), [2026년의 다른 달](docs/korea/2026.md), [2025년까지](docs/korea/2025.md), [문제별 목록](docs/korea/BY_PROBLEM.md) |
 | 개인정보보호위원회가 조사해 처분한 결정 | [결정 목록](docs/KOREA_DECISIONS_2025_2026.md) |
 | 일본과 다른 나라의 사고와 대응 (현지 말이나 영어, 그리고 한국어) | [해외 사고](docs/WORLD_INCIDENTS_2025_2026.md) |
 | 매달 30분 점검 | [중소기업 운영 점검](templates/sme-ops/README.md) |

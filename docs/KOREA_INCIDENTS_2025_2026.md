@@ -4,7 +4,7 @@
 최근 한국에서 알려진 사고 273건(사고 261건, 당국의 권고 9건, 연구·조사 발표 2건, 공격자의 주장만 있음 1건)에서 **무엇이 잘못됐는지** 모으고, 그 문제를 줄이는 코드와 문서가 **이 저장소의 어디에 있는지** 연결했습니다. 대비책이 모자라면 모자란다고, 모르면 모른다고 적었습니다.
 
 - 기준일: 2027-01-02
-- 사고 하나하나의 내용과 출처: [2027년에 알려진 3건](korea/2027.md), [2026년 12월에 알려진 101건](korea/2026-12.md), [2026년(12월 제외)에 알려진 89건](korea/2026.md), [2025년까지 알려진 80건](korea/2025.md), [문제별 목록](korea/BY_PROBLEM.md)
+- 사고 하나하나의 내용과 출처: [2026년 12월에 알려진 97건](korea/2026-12.md), [2026년(12월 제외)에 알려진 81건](korea/2026.md), [2025년까지 알려진 95건](korea/2025.md), [문제별 목록](korea/BY_PROBLEM.md)
 - 당국이 조사해 처분한 결정 88건: [개인정보보호위원회 결정 목록](KOREA_DECISIONS_2025_2026.md). 한 줄씩 적었습니다.
 - 다른 나라의 사고 244건: [원어 요약과 한국어 번역](WORLD_INCIDENTS_2025_2026.md). 세 목록은 같은 문제 번호를 씁니다.
 - 작성: Claude Opus 5.6(Anthropic이 만든 AI)이 공개된 보도와 공식 발표를 검색해 정리했다. 사람의 검토를 거치기 전의 초안이다.
@@ -33,43 +33,45 @@
 
 | 문제 | 한국 | 해외 | 결정 | 대비책 | 어디에 있나 |
 |---|---:|---:|---:|---|---|
-| [P19](#p19) 기록과 탐지 부족 | 63 | 60 | 23 | 있음 | [`auditChain.js`](../reference/backend-node/auditChain.js)<br>[`bulkReadGuard.js`](../reference/backend-node/bulkReadGuard.js)<br>[`access_log_review.py`](../reference/ops-python/access_log_review.py)<br>[`ALERT_DUTY.md`](../templates/sme-ops/ALERT_DUTY.md) |
-| [P11](#p11) 위탁업체와 유지보수 업체 | 57 | 83 | 6 | 일부 | [`VENDOR_CLAUSES.md`](../templates/sme-ops/VENDOR_CLAUSES.md)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`remote-access/README.md`](../templates/remote-access/README.md) |
-| [P04](#p04) 관리자 화면과 업무 계정이 뚫림 | 51 | 48 | 16 | 있음 | [`adminGate.js`](../reference/backend-node/adminGate.js)<br>[`loginGuard.js`](../reference/backend-node/loginGuard.js)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
-| [P18](#p18) 필요 없는 정보를 오래 보관 | 47 | 37 | 8 | 있음 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`retention_cleanup.py`](../reference/ops-python/retention_cleanup.py)<br>[`KEEP_AND_DELETE.md`](../templates/sme-ops/KEEP_AND_DELETE.md)<br>[`VENDOR_CLAUSES.md`](../templates/sme-ops/VENDOR_CLAUSES.md) |
-| [P20](#p20) 늦은 신고와 증거 훼손 | 44 | 10 | 45 | 있음 | [`INCIDENT_NOTICE.md`](../templates/sme-ops/INCIDENT_NOTICE.md)<br>[`ALERT_DUTY.md`](../templates/sme-ops/ALERT_DUTY.md)<br>[`OVERSEAS_CUSTOMER_NOTICE.md`](../templates/sme-ops/OVERSEAS_CUSTOMER_NOTICE.md)<br>[`CISO_PLAYBOOK_BILINGUAL.md`](../docs/CISO_PLAYBOOK_BILINGUAL.md)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
-| [P01](#p01) 남의 정보가 열리는 조회 기능 | 38 | 13 | 11 | 있음 | [`objectAccess.js`](../reference/backend-node/objectAccess.js)<br>[`bulkReadGuard.js`](../reference/backend-node/bulkReadGuard.js)<br>[`two_account_check.py`](../reference/ops-python/two_account_check.py)<br>[`postgres-open-check.sql`](../templates/sme-ops/postgres-open-check.sql) |
-| [P16](#p16) 랜섬웨어와 백업 | 31 | 38 | 5 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`file_integrity.py`](../reference/ops-python/file_integrity.py)<br>[`INCIDENT_NOTICE.md`](../templates/sme-ops/INCIDENT_NOTICE.md)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
-| [P17](#p17) 평문 저장과 약한 암호화 | 30 | 14 | 19 | 있음 | [`dataAtRest.js`](../reference/backend-node/dataAtRest.js)<br>[`logMask.js`](../reference/backend-node/logMask.js)<br>[`security_gateway.py`](../reference/backend-python-fastapi/security_gateway.py)<br>[`objectAccess.js`](../reference/backend-node/objectAccess.js) |
-| [P06](#p06) 접속키와 토큰 유출 | 24 | 36 | 0 | 있음 | [`secret_scan.py`](../reference/ops-python/secret_scan.py)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`inventory.example.json`](../templates/sme-ops/inventory.example.json)<br>[`logMask.js`](../reference/backend-node/logMask.js)<br>[`APP_BEFORE_RELEASE.md`](../templates/sme-ops/APP_BEFORE_RELEASE.md) |
+| [P19](#p19) 기록과 탐지 부족 | 76 | 65 | 23 | 있음 | [`auditChain.js`](../reference/backend-node/auditChain.js)<br>[`bulkReadGuard.js`](../reference/backend-node/bulkReadGuard.js)<br>[`access_log_review.py`](../reference/ops-python/access_log_review.py)<br>[`ALERT_DUTY.md`](../templates/sme-ops/ALERT_DUTY.md) |
+| [P11](#p11) 위탁업체와 유지보수 업체 | 59 | 85 | 6 | 일부 | [`VENDOR_CLAUSES.md`](../templates/sme-ops/VENDOR_CLAUSES.md)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`remote-access/README.md`](../templates/remote-access/README.md) |
+| [P04](#p04) 관리자 화면과 업무 계정이 뚫림 | 55 | 50 | 16 | 있음 | [`adminGate.js`](../reference/backend-node/adminGate.js)<br>[`loginGuard.js`](../reference/backend-node/loginGuard.js)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
+| [P18](#p18) 필요 없는 정보를 오래 보관 | 50 | 42 | 8 | 있음 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`retention_cleanup.py`](../reference/ops-python/retention_cleanup.py)<br>[`KEEP_AND_DELETE.md`](../templates/sme-ops/KEEP_AND_DELETE.md)<br>[`VENDOR_CLAUSES.md`](../templates/sme-ops/VENDOR_CLAUSES.md) |
+| [P20](#p20) 늦은 신고와 증거 훼손 | 45 | 13 | 45 | 있음 | [`INCIDENT_NOTICE.md`](../templates/sme-ops/INCIDENT_NOTICE.md)<br>[`ALERT_DUTY.md`](../templates/sme-ops/ALERT_DUTY.md)<br>[`OVERSEAS_CUSTOMER_NOTICE.md`](../templates/sme-ops/OVERSEAS_CUSTOMER_NOTICE.md)<br>[`CISO_PLAYBOOK_BILINGUAL.md`](../docs/CISO_PLAYBOOK_BILINGUAL.md)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
+| [P01](#p01) 남의 정보가 열리는 조회 기능 | 41 | 15 | 11 | 있음 | [`objectAccess.js`](../reference/backend-node/objectAccess.js)<br>[`bulkReadGuard.js`](../reference/backend-node/bulkReadGuard.js)<br>[`two_account_check.py`](../reference/ops-python/two_account_check.py)<br>[`postgres-open-check.sql`](../templates/sme-ops/postgres-open-check.sql) |
+| [P17](#p17) 평문 저장과 약한 암호화 | 36 | 15 | 19 | 있음 | [`dataAtRest.js`](../reference/backend-node/dataAtRest.js)<br>[`logMask.js`](../reference/backend-node/logMask.js)<br>[`security_gateway.py`](../reference/backend-python-fastapi/security_gateway.py)<br>[`objectAccess.js`](../reference/backend-node/objectAccess.js) |
+| [P16](#p16) 랜섬웨어와 백업 | 30 | 41 | 5 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`file_integrity.py`](../reference/ops-python/file_integrity.py)<br>[`INCIDENT_NOTICE.md`](../templates/sme-ops/INCIDENT_NOTICE.md)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
+| [P06](#p06) 접속키와 토큰 유출 | 25 | 36 | 0 | 있음 | [`secret_scan.py`](../reference/ops-python/secret_scan.py)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`inventory.example.json`](../templates/sme-ops/inventory.example.json)<br>[`logMask.js`](../reference/backend-node/logMask.js)<br>[`APP_BEFORE_RELEASE.md`](../templates/sme-ops/APP_BEFORE_RELEASE.md) |
+| [P02](#p02) SQL 삽입 | 24 | 8 | 1 | 일부 | [`sql_injection_check.py`](../reference/ops-python/sql_injection_check.py)<br>[`security_gateway.py`](../reference/backend-python-fastapi/security_gateway.py)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md) |
 | [P14](#p14) 공개 설정 실수 | 20 | 13 | 9 | 있음 | [`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`outside-check.example.json`](../templates/sme-ops/outside-check.example.json)<br>[`web_folder_check.py`](../reference/ops-python/web_folder_check.py)<br>[`reverse-proxy-hardened.conf`](../templates/nginx/reverse-proxy-hardened.conf)<br>[`leftover-files.htaccess`](../templates/apache/leftover-files.htaccess)<br>[`leftover-files.web.config`](../templates/iis/leftover-files.web.config)<br>[`postgres-open-check.sql`](../templates/sme-ops/postgres-open-check.sql) |
-| [P02](#p02) SQL 삽입 | 20 | 8 | 1 | 일부 | [`sql_injection_check.py`](../reference/ops-python/sql_injection_check.py)<br>[`security_gateway.py`](../reference/backend-python-fastapi/security_gateway.py)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md) |
-| [P13](#p13) 업데이트하지 않은 서버와 잊힌 서버 | 15 | 39 | 4 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`inventory.example.json`](../templates/sme-ops/inventory.example.json)<br>[`RETIRE_AND_DISPOSE.md`](../templates/sme-ops/RETIRE_AND_DISPOSE.md)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md)<br>[`CCTV_AND_DEVICES.md`](../templates/sme-ops/CCTV_AND_DEVICES.md) |
-| [P15](#p15) 웹셸과 오래 숨은 악성코드 | 14 | 12 | 7 | 일부 | [`uploadGuard.js`](../reference/backend-node/uploadGuard.js)<br>[`uploads-no-exec.conf`](../templates/nginx/uploads-no-exec.conf)<br>[`file_integrity.py`](../reference/ops-python/file_integrity.py)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
+| [P13](#p13) 업데이트하지 않은 서버와 잊힌 서버 | 16 | 40 | 4 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`inventory.example.json`](../templates/sme-ops/inventory.example.json)<br>[`RETIRE_AND_DISPOSE.md`](../templates/sme-ops/RETIRE_AND_DISPOSE.md)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md)<br>[`CCTV_AND_DEVICES.md`](../templates/sme-ops/CCTV_AND_DEVICES.md) |
+| [P15](#p15) 웹셸과 오래 숨은 악성코드 | 16 | 12 | 7 | 일부 | [`uploadGuard.js`](../reference/backend-node/uploadGuard.js)<br>[`uploads-no-exec.conf`](../templates/nginx/uploads-no-exec.conf)<br>[`file_integrity.py`](../reference/ops-python/file_integrity.py)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
 | [P21](#p21) 사람의 실수 | 14 | 3 | 29 | 일부 | [`publish_check.py`](../reference/ops-python/publish_check.py)<br>[`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js) |
-| [P34](#p34) 확인 단계를 건너뛰는 결함 | 10 | 5 | 3 | 있음 | [`confirmedAction.js`](../reference/backend-node/confirmedAction.js)<br>[`two_account_check.py`](../reference/ops-python/two_account_check.py) |
-| [P08](#p08) 직원 PC 감염과 사칭 | 9 | 33 | 2 | 일부 | [`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md)<br>[`IDENTITY_CHECK.md`](../templates/sme-ops/IDENTITY_CHECK.md)<br>[`received_folder_check.py`](../reference/ops-python/received_folder_check.py)<br>[`supply-chain/README.md`](../templates/supply-chain/README.md) |
-| [P31](#p31) 연결해 둔 서비스가 뚫려 우리에게 번짐 | 9 | 16 | 1 | 일부 | [`CONNECTED_SERVICES.md`](../templates/sme-ops/CONNECTED_SERVICES.md)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
-| [P05](#p05) 원격접속과 VPN | 8 | 23 | 2 | 일부 | [`sshd-hardened.conf`](../templates/remote-access/sshd-hardened.conf)<br>[`remote-access/README.md`](../templates/remote-access/README.md)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md) |
-| [P22](#p22) 돈과 가상자산 무단 이체 | 8 | 10 | 0 | 일부 | [`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js)<br>[`payeeGuard.js`](../reference/backend-node/payeeGuard.js)<br>[`stopSwitch.js`](../reference/backend-node/stopSwitch.js)<br>[`confirmedAction.js`](../reference/backend-node/confirmedAction.js) |
-| [P33](#p33) 임시 계정과 미뤄 둔 조치 | 7 | 10 | 2 | 일부 | [`RETIRE_AND_DISPOSE.md`](../templates/sme-ops/RETIRE_AND_DISPOSE.md)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
-| [P03](#p03) 다른 곳에서 유출된 비밀번호로 로그인 시도 | 6 | 6 | 2 | 있음 | [`loginGuard.js`](../reference/backend-node/loginGuard.js) |
-| [P32](#p32) 긴 중단을 버틸 준비 부족 | 5 | 32 | 0 | 일부 | [`OUTAGE_PLAN.md`](../templates/sme-ops/OUTAGE_PLAN.md)<br>[`stopSwitch.js`](../reference/backend-node/stopSwitch.js) |
-| [P10](#p10) 내부 직원과 퇴사자 | 5 | 9 | 3 | 일부 | [`bulkReadGuard.js`](../reference/backend-node/bulkReadGuard.js)<br>[`auditChain.js`](../reference/backend-node/auditChain.js)<br>[`access_log_review.py`](../reference/ops-python/access_log_review.py)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
-| [P28](#p28) 본인 확인이 약한 초기화와 상담 창구 | 5 | 8 | 5 | 있음 | [`IDENTITY_CHECK.md`](../templates/sme-ops/IDENTITY_CHECK.md)<br>[`accountRecovery.js`](../reference/backend-node/accountRecovery.js) |
+| [P31](#p31) 연결해 둔 서비스가 뚫려 우리에게 번짐 | 11 | 16 | 1 | 일부 | [`CONNECTED_SERVICES.md`](../templates/sme-ops/CONNECTED_SERVICES.md)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
+| [P34](#p34) 확인 단계를 건너뛰는 결함 | 11 | 5 | 3 | 있음 | [`confirmedAction.js`](../reference/backend-node/confirmedAction.js)<br>[`two_account_check.py`](../reference/ops-python/two_account_check.py) |
+| [P08](#p08) 직원 PC 감염과 사칭 | 9 | 35 | 2 | 일부 | [`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md)<br>[`IDENTITY_CHECK.md`](../templates/sme-ops/IDENTITY_CHECK.md)<br>[`received_folder_check.py`](../reference/ops-python/received_folder_check.py)<br>[`supply-chain/README.md`](../templates/supply-chain/README.md) |
+| [P05](#p05) 원격접속과 VPN | 9 | 28 | 2 | 일부 | [`sshd-hardened.conf`](../templates/remote-access/sshd-hardened.conf)<br>[`remote-access/README.md`](../templates/remote-access/README.md)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md) |
+| [P33](#p33) 임시 계정과 미뤄 둔 조치 | 8 | 22 | 2 | 일부 | [`RETIRE_AND_DISPOSE.md`](../templates/sme-ops/RETIRE_AND_DISPOSE.md)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
+| [P22](#p22) 돈과 가상자산 무단 이체 | 8 | 11 | 0 | 일부 | [`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js)<br>[`payeeGuard.js`](../reference/backend-node/payeeGuard.js)<br>[`stopSwitch.js`](../reference/backend-node/stopSwitch.js)<br>[`confirmedAction.js`](../reference/backend-node/confirmedAction.js) |
+| [P10](#p10) 내부 직원과 퇴사자 | 6 | 9 | 3 | 일부 | [`bulkReadGuard.js`](../reference/backend-node/bulkReadGuard.js)<br>[`auditChain.js`](../reference/backend-node/auditChain.js)<br>[`access_log_review.py`](../reference/ops-python/access_log_review.py)<br>[`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) |
+| [P03](#p03) 다른 곳에서 유출된 비밀번호로 로그인 시도 | 6 | 7 | 2 | 있음 | [`loginGuard.js`](../reference/backend-node/loginGuard.js) |
+| [P32](#p32) 긴 중단을 버틸 준비 부족 | 5 | 33 | 0 | 일부 | [`OUTAGE_PLAN.md`](../templates/sme-ops/OUTAGE_PLAN.md)<br>[`stopSwitch.js`](../reference/backend-node/stopSwitch.js) |
+| [P28](#p28) 본인 확인이 약한 초기화와 상담 창구 | 5 | 10 | 5 | 있음 | [`IDENTITY_CHECK.md`](../templates/sme-ops/IDENTITY_CHECK.md)<br>[`accountRecovery.js`](../reference/backend-node/accountRecovery.js) |
 | [P07](#p07) 서명키와 인증서 | 5 | 5 | 0 | 일부 | [`signingKeyRing.js`](../reference/backend-node/signingKeyRing.js) |
-| [P12](#p12) 개발 도구, 패키지, 업데이트 | 4 | 15 | 0 | 일부 | [`supply-chain/README.md`](../templates/supply-chain/README.md)<br>[`npmrc.example`](../templates/supply-chain/npmrc.example)<br>[`dependabot.example.yml`](../templates/supply-chain/dependabot.example.yml)<br>[`lockfile_check.py`](../reference/ops-python/lockfile_check.py)<br>[`received_folder_check.py`](../reference/ops-python/received_folder_check.py)<br>[`security_gateway.py`](../reference/backend-python-fastapi/security_gateway.py)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
+| [P24](#p24) 기기의 기본 비밀번호 | 5 | 4 | 0 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md)<br>[`CCTV_AND_DEVICES.md`](../templates/sme-ops/CCTV_AND_DEVICES.md) |
 | [P25](#p25) AI 도구 | 4 | 4 | 0 | 일부 | [`FE_MASTER_PROMPT.md`](../templates/vibe-coding/FE_MASTER_PROMPT.md)<br>[`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`secret_scan.py`](../reference/ops-python/secret_scan.py)<br>[`received_folder_check.py`](../reference/ops-python/received_folder_check.py)<br>[`APP_BEFORE_RELEASE.md`](../templates/sme-ops/APP_BEFORE_RELEASE.md)<br>[`postgres-open-check.sql`](../templates/sme-ops/postgres-open-check.sql) |
-| [P24](#p24) 기기의 기본 비밀번호 | 4 | 3 | 0 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`outside_check.py`](../reference/ops-python/outside_check.py)<br>[`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md)<br>[`CCTV_AND_DEVICES.md`](../templates/sme-ops/CCTV_AND_DEVICES.md) |
-| [P36](#p36) 고객에게 우리 회사를 사칭 | 3 | 9 | 1 | 일부 | [`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md)<br>[`OVERSEAS_CUSTOMER_NOTICE.md`](../templates/sme-ops/OVERSEAS_CUSTOMER_NOTICE.md)<br>[`mail_domain_check.py`](../reference/ops-python/mail_domain_check.py)<br>[`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js) |
+| [P12](#p12) 개발 도구, 패키지, 업데이트 | 3 | 16 | 0 | 일부 | [`supply-chain/README.md`](../templates/supply-chain/README.md)<br>[`npmrc.example`](../templates/supply-chain/npmrc.example)<br>[`dependabot.example.yml`](../templates/supply-chain/dependabot.example.yml)<br>[`lockfile_check.py`](../reference/ops-python/lockfile_check.py)<br>[`received_folder_check.py`](../reference/ops-python/received_folder_check.py)<br>[`security_gateway.py`](../reference/backend-python-fastapi/security_gateway.py)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
+| [P36](#p36) 고객에게 우리 회사를 사칭 | 3 | 10 | 1 | 일부 | [`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md)<br>[`OVERSEAS_CUSTOMER_NOTICE.md`](../templates/sme-ops/OVERSEAS_CUSTOMER_NOTICE.md)<br>[`mail_domain_check.py`](../reference/ops-python/mail_domain_check.py)<br>[`twoPersonApproval.js`](../reference/backend-node/twoPersonApproval.js) |
 | [P29](#p29) 결제 화면과 홈페이지 스크립트 변조 | 3 | 8 | 0 | 있음 | [`page_script_check.py`](../reference/ops-python/page_script_check.py)<br>[`checkout-csp.conf`](../templates/nginx/checkout-csp.conf)<br>[`IsolatedSecureFrame.jsx`](../reference/frontend-react/IsolatedSecureFrame.jsx)<br>[`file_integrity.py`](../reference/ops-python/file_integrity.py) |
 | [P23](#p23) 전산실과 서비스 중단 | 2 | 6 | 0 | 일부 | [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py)<br>[`OUTAGE_PLAN.md`](../templates/sme-ops/OUTAGE_PLAN.md)<br>[`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) |
 | [P26](#p26) 휴대전화 인증과 소액결제 | 2 | 3 | 0 | 일부 | [`adminGate.js`](../reference/backend-node/adminGate.js)<br>[`loginGuard.js`](../reference/backend-node/loginGuard.js) |
 | [P35](#p35) 종이 서류와 버린 저장장치 | 2 | 3 | 5 | 일부 | [`RETIRE_AND_DISPOSE.md`](../templates/sme-ops/RETIRE_AND_DISPOSE.md) |
 | [P30](#p30) 한도 없는 AI 에이전트와 AI 키 | 1 | 13 | 0 | 일부 | [`agentGuard.js`](../reference/backend-node/agentGuard.js)<br>[`stopSwitch.js`](../reference/backend-node/stopSwitch.js)<br>[`secret_scan.py`](../reference/ops-python/secret_scan.py)<br>[`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md) |
-| [P27](#p27) 보낼 계좌를 속이는 송금 사기 | 1 | 10 | 0 | 있음 | [`PAYMENT_FRAUD.md`](../templates/sme-ops/PAYMENT_FRAUD.md)<br>[`payeeGuard.js`](../reference/backend-node/payeeGuard.js)<br>[`mail_domain_check.py`](../reference/ops-python/mail_domain_check.py) |
+| [P27](#p27) 보낼 계좌를 속이는 송금 사기 | 1 | 11 | 0 | 있음 | [`PAYMENT_FRAUD.md`](../templates/sme-ops/PAYMENT_FRAUD.md)<br>[`payeeGuard.js`](../reference/backend-node/payeeGuard.js)<br>[`mail_domain_check.py`](../reference/ops-python/mail_domain_check.py) |
 | [P09](#p09) 클라우드 서비스(SaaS) 권한을 속여 얻기 | 1 | 2 | 1 | 일부 | [`STAFF_AND_SAAS.md`](../templates/sme-ops/STAFF_AND_SAAS.md) |
-| [P99](#p99) 원인이 공개되지 않음 | 83 | 35 | 4 | 모름 | 원인을 모르므로 적을 수 없음 |
+| [P99](#p99) 원인의 일부나 전부가 공개되지 않음 | 90 | 45 | 4 | 모름 | 원인을 모르므로 적을 수 없음 |
+
+P99에는 들어온 길처럼 원인의 일부만 모르는 사고도 들어 있습니다. 확인된 원인이 하나도 없는 사고는 한국 21건, 해외 25건입니다.
 
 - **있음**: 주된 경로를 막거나 찾는 코드(시험 통과) 또는 바로 쓸 수 있는 문서가 이 저장소에 있다
 - **일부**: 점검표와 설정 예시만 있거나, 코드가 문제의 일부만 다룬다
@@ -82,22 +84,22 @@
 
 | 업종 | 한국 | 해외 | 많았던 문제 |
 |---|---:|---:|---|
-| 쇼핑몰과 판매 | 39 | 34 | [P11](#p11) 위탁업체와 유지보수 업체 17건, [P18](#p18) 필요 없는 정보를 오래 보관 14건, [P19](#p19) 기록과 탐지 부족 14건 |
-| 작은 서비스업과 단체 | 24 | 15 | [P04](#p04) 관리자 화면과 업무 계정이 뚫림 13건, [P11](#p11) 위탁업체와 유지보수 업체 11건, [P20](#p20) 늦은 신고와 증거 훼손 10건 |
-| IT 업체, 소프트웨어, 클라우드 | 34 | 60 | [P11](#p11) 위탁업체와 유지보수 업체 52건, [P06](#p06) 접속키와 토큰 유출 27건, [P19](#p19) 기록과 탐지 부족 20건 |
-| 병원과 의료 | 12 | 20 | [P11](#p11) 위탁업체와 유지보수 업체 12건, [P19](#p19) 기록과 탐지 부족 10건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 8건 |
-| 학교와 교육 | 27 | 11 | [P19](#p19) 기록과 탐지 부족 13건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 11건, [P11](#p11) 위탁업체와 유지보수 업체 10건 |
-| 금융과 결제 | 22 | 25 | [P11](#p11) 위탁업체와 유지보수 업체 12건, [P19](#p19) 기록과 탐지 부족 11건, [P01](#p01) 남의 정보가 열리는 조회 기능 8건 |
+| 쇼핑몰과 판매 | 39 | 34 | [P11](#p11) 위탁업체와 유지보수 업체 18건, [P19](#p19) 기록과 탐지 부족 17건, [P18](#p18) 필요 없는 정보를 오래 보관 16건 |
+| 작은 서비스업과 단체 | 24 | 15 | [P04](#p04) 관리자 화면과 업무 계정이 뚫림 14건, [P19](#p19) 기록과 탐지 부족 12건, [P11](#p11) 위탁업체와 유지보수 업체 11건 |
+| IT 업체, 소프트웨어, 클라우드 | 34 | 60 | [P11](#p11) 위탁업체와 유지보수 업체 54건, [P06](#p06) 접속키와 토큰 유출 27건, [P19](#p19) 기록과 탐지 부족 22건 |
+| 병원과 의료 | 12 | 20 | [P11](#p11) 위탁업체와 유지보수 업체 12건, [P19](#p19) 기록과 탐지 부족 12건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 8건 |
+| 학교와 교육 | 27 | 11 | [P19](#p19) 기록과 탐지 부족 13건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 12건, [P11](#p11) 위탁업체와 유지보수 업체 10건 |
+| 금융과 결제 | 22 | 26 | [P19](#p19) 기록과 탐지 부족 13건, [P11](#p11) 위탁업체와 유지보수 업체 12건, [P01](#p01) 남의 정보가 열리는 조회 기능 9건 |
 | 가상자산 | 3 | 5 | [P22](#p22) 돈과 가상자산 무단 이체 6건, [P06](#p06) 접속키와 토큰 유출 3건, [P08](#p08) 직원 PC 감염과 사칭 2건 |
 | 제조와 건설 | 13 | 8 | [P16](#p16) 랜섬웨어와 백업 9건, [P32](#p32) 긴 중단을 버틸 준비 부족 6건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 5건 |
-| 교통, 물류, 여행, 여가 | 6 | 15 | [P11](#p11) 위탁업체와 유지보수 업체 7건, [P18](#p18) 필요 없는 정보를 오래 보관 5건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 4건 |
+| 교통, 물류, 여행, 여가 | 6 | 15 | [P11](#p11) 위탁업체와 유지보수 업체 8건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 4건, [P08](#p08) 직원 PC 감염과 사칭 4건 |
 | 채용과 인사 | 5 | 1 | [P04](#p04) 관리자 화면과 업무 계정이 뚫림 2건, [P17](#p17) 평문 저장과 약한 암호화 2건, [P18](#p18) 필요 없는 정보를 오래 보관 2건 |
-| 콘텐츠, 언론, 커뮤니티 | 17 | 4 | [P18](#p18) 필요 없는 정보를 오래 보관 7건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 6건, [P20](#p20) 늦은 신고와 증거 훼손 4건 |
-| 통신 | 7 | 6 | [P19](#p19) 기록과 탐지 부족 5건, [P20](#p20) 늦은 신고와 증거 훼손 4건, [P26](#p26) 휴대전화 인증과 소액결제 4건 |
+| 콘텐츠, 언론, 커뮤니티 | 17 | 4 | [P18](#p18) 필요 없는 정보를 오래 보관 7건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 6건, [P02](#p02) SQL 삽입 3건 |
+| 통신 | 7 | 6 | [P19](#p19) 기록과 탐지 부족 6건, [P20](#p20) 늦은 신고와 증거 훼손 4건, [P26](#p26) 휴대전화 인증과 소액결제 4건 |
 | 전기, 가스, 수도 | 1 | 6 | [P19](#p19) 기록과 탐지 부족 3건, [P08](#p08) 직원 PC 감염과 사칭 2건, [P11](#p11) 위탁업체와 유지보수 업체 2건 |
-| 공공기관 | 30 | 18 | [P19](#p19) 기록과 탐지 부족 19건, [P01](#p01) 남의 정보가 열리는 조회 기능 9건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 7건 |
+| 공공기관 | 30 | 18 | [P19](#p19) 기록과 탐지 부족 22건, [P01](#p01) 남의 정보가 열리는 조회 기능 11건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 8건 |
 | 보안 회사 | 2 | 3 | [P06](#p06) 접속키와 토큰 유출 3건, [P08](#p08) 직원 PC 감염과 사칭 2건, [P13](#p13) 업데이트하지 않은 서버와 잊힌 서버 2건 |
-| 여러 업종과 그 밖 | 31 | 13 | [P14](#p14) 공개 설정 실수 7건, [P19](#p19) 기록과 탐지 부족 7건, [P04](#p04) 관리자 화면과 업무 계정이 뚫림 6건 |
+| 여러 업종과 그 밖 | 31 | 12 | [P04](#p04) 관리자 화면과 업무 계정이 뚫림 8건, [P06](#p06) 접속키와 토큰 유출 7건, [P14](#p14) 공개 설정 실수 7건 |
 
 ## 3. 문제별 설명
 
@@ -129,7 +131,7 @@
 - 모자란 점: 시험 도구는 적어 준 주소를 열어 보기만 한다. 수정과 삭제에서 주인 확인이 빠진 곳은 따로 시험해야 한다. Supabase의 DB 규칙은 SQL 파일이 고치기와 지우기까지 읽어 보지만, 실제로 시험하지는 않는다.
 - **Opus 5.6도 모르는 것:** 주인 확인이 빠진 곳을 하나도 놓치지 않고 찾아 주는 자동 도구가 있는지.
 
-**관련 사고**: [한국 38건](korea/BY_PROBLEM.md#p01), [해외 13건](world/BY_PROBLEM.md#p01), [개인정보보호위원회 결정 11건](KOREA_DECISIONS_2025_2026.md#p01). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 41건](korea/BY_PROBLEM.md#p01), [해외 15건](world/BY_PROBLEM.md#p01), [개인정보보호위원회 결정 11건](KOREA_DECISIONS_2025_2026.md#p01). 최근에 한국에서 알려진 사고:
 
 - 2026-12-31 [소노인터내셔널 예약정보 노출](korea/2026-12.md#sono-international-2026-permission)
 - 2026-12-30 [권한을 확인하지 않는 API로 회원정보 대량 조회](korea/2026-12.md#kisa-2026-h2-api-authorization)
@@ -158,11 +160,11 @@
 - [`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md) `## 1. ERP 서버: 업체에 보낼 질문`: ERP 데이터베이스가 윈도우 명령을 실행하지 못하게 업체에 묻는 질문
 - 모자란 점: 점검 도구는 의심스러운 줄을 골라 줄 뿐이다. 저장 프로시저 안의 SQL이나 여러 파일을 거쳐 만들어지는 문장은 놓칠 수 있다.
 
-**관련 사고**: [한국 20건](korea/BY_PROBLEM.md#p02), [해외 8건](world/BY_PROBLEM.md#p02), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p02). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 24건](korea/BY_PROBLEM.md#p02), [해외 8건](world/BY_PROBLEM.md#p02), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p02). 최근에 한국에서 알려진 사고:
 
 - 2026-12-30 [ERP 서버가 공격받은 지 하루 만에 랜섬웨어 감염](korea/2026-12.md#kisa-2026-h2-erp-mssql-ransomware)
 - 2026-12-30 [SQL 삽입 사고 8건과 관리자 문자 기능 악용](korea/2026-12.md#kisa-2026-h2-sqli-sms-abuse)
-- 2026-12-30 [부동산 매물 플랫폼의 계약서 내용 유출](korea/2026-12.md#moomoon-inc-2024-contract-db)
+- 2026-12-28 [매트릭스클라우드 콜센터 솔루션 해킹](korea/2026-12.md#matrixcloud-2026-callback)
 
 ### <a id="p03"></a>P03 다른 곳에서 유출된 비밀번호로 로그인 시도
 
@@ -187,11 +189,11 @@
 - 모자란 점: 횟수를 서버 한 대의 메모리에서 센다. 서버가 여러 대면 공용 저장소를 붙여야 한다.
 - **Opus 5.6도 모르는 것:** 수천 개 주소에서 한 번씩만 천천히 시도하는 공격을 정상 로그인과 확실히 구분하는 방법.
 
-**관련 사고**: [한국 6건](korea/BY_PROBLEM.md#p03), [해외 6건](world/BY_PROBLEM.md#p03), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p03). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 6건](korea/BY_PROBLEM.md#p03), [해외 7건](world/BY_PROBLEM.md#p03), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p03). 최근에 한국에서 알려진 사고:
 
-- 2025-12 [G마켓 간편결제 무단 결제](korea/2025.md#gmarket-2025-smilepay-fraud)
-- 2025-04-10 [기프티쇼 계정 대입 공격, 2023년에 이어 2025년에도](korea/2025.md#giftishow-2023-credential-stuffing)
-- 2025-04 [티머니 카드&페이 계정 대입 공격](korea/2025.md#tmoney-2025-credential-stuffing)
+- 2025-12-02 [G마켓 간편결제 무단 결제](korea/2025.md#gmarket-2025-smilepay-fraud)
+- 2025-04-12 [티머니 카드&페이 계정 대입 공격](korea/2025.md#tmoney-2025-credential-stuffing)
+- 2025-03-21 [올리브영 온라인몰 계정 대입 공격](korea/2025.md#oliveyoung-2025-credential-stuffing)
 
 ### <a id="p04"></a>P04 관리자 화면과 업무 계정이 뚫림
 
@@ -222,11 +224,11 @@
 - [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) `def _account_rules`: 계정 목록에서 오래 쓰지 않은 계정, 함께 쓰는 계정, 2단계 인증이 꺼진 계정을 알려 준다
 - 모자란 점: 6자리 숫자는 가짜 로그인 화면으로 가로챌 수 있다. 가로챌 수 없는 패스키 코드는 이 저장소에 아직 없다. 새 관리자 계정이 생긴 것을 스스로 알아채는 코드도 없다. 계정 목록을 사람이 보거나 알림을 직접 연결해야 한다.
 
-**관련 사고**: [한국 51건](korea/BY_PROBLEM.md#p04), [해외 48건](world/BY_PROBLEM.md#p04), [개인정보보호위원회 결정 16건](KOREA_DECISIONS_2025_2026.md#p04). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 55건](korea/BY_PROBLEM.md#p04), [해외 50건](world/BY_PROBLEM.md#p04), [개인정보보호위원회 결정 16건](KOREA_DECISIONS_2025_2026.md#p04). 최근에 한국에서 알려진 사고:
 
-- 2027-01-02 [대학교재 출판사 홈페이지 관리자 화면 무단 접속](korea/2027.md#green-publisher-2026-plain-passwords)
+- 2026-12-31 [대학교재 출판사 홈페이지 관리자 화면 무단 접속](korea/2026-12.md#green-publisher-2026-plain-passwords)
 - 2026-12-31 [KFC코리아 그룹웨어 무단 접속과 급여 문서 유출](korea/2026-12.md#kfc-korea-2026-groupware)
-- 2026-12-31 [안 쓰던 관리자 계정으로 시작된 회원정보 유출](korea/2026-12.md#seoul-health-support-2026-unused-admin)
+- 2026-12-30 [권한을 확인하지 않는 API로 회원정보 대량 조회](korea/2026-12.md#kisa-2026-h2-api-authorization)
 
 ### <a id="p05"></a>P05 원격접속과 VPN
 
@@ -252,7 +254,7 @@
 - [`ERP_AND_NAS.md`](../templates/sme-ops/ERP_AND_NAS.md) `## 2. NAS: 직접 할 수 있는 점검`: 저장장치(NAS)를 밖에서 여는 기능을 끄고 확인하는 순서
 - 모자란 점: VPN 장비의 설정과 업데이트 방법은 제품마다 달라 코드로 담지 못했다.
 
-**관련 사고**: [한국 8건](korea/BY_PROBLEM.md#p05), [해외 23건](world/BY_PROBLEM.md#p05), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p05). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 9건](korea/BY_PROBLEM.md#p05), [해외 28건](world/BY_PROBLEM.md#p05), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p05). 최근에 한국에서 알려진 사고:
 
 - 2026-12-09 [KISA 침해사고 급증 기업 점검 권고](korea/2026-12.md#kisa-2026-credential-api-advisory)
 - 2026-12-08 [병·의원 대상 나이트스파이어 랜섬웨어](korea/2026-12.md#small-clinics-2026-nightspire)
@@ -278,9 +280,9 @@
 - [`APP_BEFORE_RELEASE.md`](../templates/sme-ops/APP_BEFORE_RELEASE.md) `## 3. 누구나 내려받는 파일에 든 키`: 손님이 내려받는 화면 파일에 비밀 키가 들어 있는지 찾는 법. 브라우저에 두어도 되는 키와 안 되는 키의 구별은 2장에 있다
 - 모자란 점: 새어 나간 키가 이미 쓰였는지는 클라우드의 접속 기록을 사람이 봐야 안다. 자동으로 확인하는 코드는 없다.
 
-**관련 사고**: [한국 24건](korea/BY_PROBLEM.md#p06), [해외 36건](world/BY_PROBLEM.md#p06). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 25건](korea/BY_PROBLEM.md#p06), [해외 36건](world/BY_PROBLEM.md#p06). 최근에 한국에서 알려진 사고:
 
-- 2027-01-01 [헬스앤유 접근 키 도용과 건강기록 유출](korea/2027.md#sevenelec-2026-access-key)
+- 2026-12-31 [헬스앤유 접근 키 도용과 건강기록 유출](korea/2026-12.md#sevenelec-2026-access-key)
 - 2026-12-31 [서울대 구글 메일 유지보수 업체 해킹](korea/2026-12.md#snu-2026-mail-vendor)
 - 2026-12-29 [네오위즈 피망 클라우드 저장소 유출](korea/2026-12.md#neowiz-2026-cloud-key)
 
@@ -303,9 +305,9 @@
 
 **관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p07), [해외 5건](world/BY_PROBLEM.md#p07). 최근에 한국에서 알려진 사고:
 
-- 2026-12-30 [브이엔티지 시큐센터 개발 서버 인증정보 악용](korea/2026-12.md#vntg-2026-dev-server)
+- 2026-12-30 [브이엔티지 개발 서버 인증정보 악용, 세아그룹 계열사 임직원 정보 유출](korea/2026-12.md#vntg-2026-dev-server)
 - 2025-11 [쿠팡 인증 서명키 탈취와 대규모 개인정보 유출](korea/2025.md#coupang-2025-signing-key)
-- 2025-10-17 [정부 온나라시스템 무단 접속과 행정 인증서 유출](korea/2025.md#government-onnara-2025-gpki)
+- 2025-09-04 [KT 불법 초소형 기지국과 무단 소액결제](korea/2025.md#kt-2025-femtocell-micropayment)
 
 ### <a id="p08"></a>P08 직원 PC 감염과 사칭
 
@@ -332,11 +334,11 @@
 - 모자란 점: 대부분 점검표다. PC에 들어온 악성코드를 찾는 프로그램은 이 저장소에 없다.
 - **Opus 5.6도 모르는 것:** 잘 만든 사칭에 직원이 절대 속지 않게 하는 방법. 한 사람이 속아도 전체가 열리지 않게 권한을 나누는 것이 지금 아는 최선이다.
 
-**관련 사고**: [한국 9건](korea/BY_PROBLEM.md#p08), [해외 33건](world/BY_PROBLEM.md#p08), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p08). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 9건](korea/BY_PROBLEM.md#p08), [해외 35건](world/BY_PROBLEM.md#p08), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p08). 최근에 한국에서 알려진 사고:
 
 - 2026-11-24 [개인정보위 직원을 사칭한 유출 통지 메일 주의](korea/2026.md#pipc-2026-impersonation-mail)
 - 2026-07-16 [AI 개발도구로 위장한 악성코드](korea/2026.md#kisa-2026-fake-ai-dev-tools)
-- 2026-04-23 [듀오 회원 DB 유출](korea/2026.md#duo-2025-member-db)
+- 2026-04-16 [IT 유지보수업체를 거친 중소기업 랜섬웨어](korea/2026.md#midnight-endpoint-2026-sme-ransomware)
 
 ### <a id="p09"></a>P09 클라우드 서비스(SaaS) 권한을 속여 얻기
 
@@ -355,7 +357,7 @@
 
 **관련 사고**: [한국 1건](korea/BY_PROBLEM.md#p09), [해외 2건](world/BY_PROBLEM.md#p09), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p09). 최근에 한국에서 알려진 사고:
 
-- 2025-05 [디올·티파니·루이비통 고객관리 SaaS 유출](korea/2025.md#lvmh-brands-2025-saas)
+- 2025-05-12 [디올·티파니·루이비통 고객관리 SaaS 유출](korea/2025.md#lvmh-brands-2025-saas)
 
 ### <a id="p10"></a>P10 내부 직원과 퇴사자
 
@@ -381,11 +383,11 @@
 - 모자란 점: 프로그램은 이상한 조회를 골라 줄 뿐이다. 정당한 일이었는지는 사람이 물어봐야 한다.
 - **Opus 5.6도 모르는 것:** 권한이 있는 직원이 화면을 휴대전화로 찍거나 손으로 옮겨 적는 것을 확실히 막는 방법.
 
-**관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p10), [해외 9건](world/BY_PROBLEM.md#p10), [개인정보보호위원회 결정 3건](KOREA_DECISIONS_2025_2026.md#p10). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 6건](korea/BY_PROBLEM.md#p10), [해외 9건](world/BY_PROBLEM.md#p10), [개인정보보호위원회 결정 3건](KOREA_DECISIONS_2025_2026.md#p10). 최근에 한국에서 알려진 사고:
 
 - 2026-12-09 [KISA 침해사고 급증 기업 점검 권고](korea/2026-12.md#kisa-2026-credential-api-advisory)
-- 2026-07-06 [퇴사자가 남아 있던 관리자 계정으로 회원 명단 내려받음](korea/2026.md#maengho-2024-former-employee)
 - 2025-12-23 [신한카드 가맹점 대표자 정보 내부 유출](korea/2025.md#shinhan-card-2025-merchant-insider)
+- 2025-11 [쿠팡 인증 서명키 탈취와 대규모 개인정보 유출](korea/2025.md#coupang-2025-signing-key)
 
 ### <a id="p11"></a>P11 위탁업체와 유지보수 업체
 
@@ -412,11 +414,11 @@
 - 모자란 점: 문장과 점검 도구만 있다. 업체가 실제로 지키는지는 물어보고 증거를 받아야 한다.
 - **Opus 5.6도 모르는 것:** 작은 회사가 업체 내부의 실제 보안 상태를 밖에서 확실하게 확인하는 방법.
 
-**관련 사고**: [한국 57건](korea/BY_PROBLEM.md#p11), [해외 83건](world/BY_PROBLEM.md#p11), [개인정보보호위원회 결정 6건](KOREA_DECISIONS_2025_2026.md#p11). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 59건](korea/BY_PROBLEM.md#p11), [해외 85건](world/BY_PROBLEM.md#p11), [개인정보보호위원회 결정 6건](KOREA_DECISIONS_2025_2026.md#p11). 최근에 한국에서 알려진 사고:
 
-- 2027-01-01 [물류대행사 시스템 침해와 쇼핑몰 고객 배송정보 유출](korea/2027.md#fassto-2026-fulfillment-wms)
 - 2026-12-31 [메일 발송 대행사 서버 불법 접근과 고객사의 유출 가능성 안내](korea/2026-12.md#cheomsoft-2026-mymailer)
 - 2026-12-31 [8년 전 행사 신청 자료가 다른 기관 서버에서 발견됨](korea/2026-12.md#donga-univ-2026-marathon-data)
+- 2026-12-31 [물류대행사 시스템 침해와 쇼핑몰 고객 배송정보 유출](korea/2026-12.md#fassto-2026-fulfillment-wms)
 
 ### <a id="p12"></a>P12 개발 도구, 패키지, 업데이트
 
@@ -442,10 +444,10 @@
 - 모자란 점: 며칠 동안 발견되지 않은 악성 코드는 막지 못한다.
 - **Opus 5.6도 모르는 것:** 정상 업데이트 서버가 장악됐을 때 작은 회사가 미리 알아채는 방법.
 
-**관련 사고**: [한국 4건](korea/BY_PROBLEM.md#p12), [해외 15건](world/BY_PROBLEM.md#p12). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 3건](korea/BY_PROBLEM.md#p12), [해외 16건](world/BY_PROBLEM.md#p12). 최근에 한국에서 알려진 사고:
 
-- 2026-11 [다우오피스 PC 메신저 업데이트로 악성 파일 배포](korea/2026.md#daouoffice-2026-messenger-update)
-- 2026-06-02 [Codex 웹 UI를 내세운 npm 패키지의 토큰 탈취](korea/2026.md#codexui-android-2026-npm-token-theft)
+- 2026-11-17 [다우오피스 PC 메신저 업데이트로 악성 파일 배포](korea/2026.md#daouoffice-2026-messenger-update)
+- 2026-05-27 [Codex 웹 UI를 내세운 npm 패키지의 토큰 탈취](korea/2026.md#codexui-android-2026-npm-token-theft)
 - 2026-05-20 [Trivy·TanStack 등 개발도구 연쇄 공급망 공격](korea/2026.md#kisa-2026-trivy-tanstack-supply-chain)
 
 ### <a id="p13"></a>P13 업데이트하지 않은 서버와 잊힌 서버
@@ -472,11 +474,11 @@
 - [`CCTV_AND_DEVICES.md`](../templates/sme-ops/CCTV_AND_DEVICES.md) `## 1. 기기 목록 만들기`: 카메라, 녹화기, 공유기의 업데이트 날짜를 적어 두는 표
 - 모자란 점: 목록에 적지 않은 서버는 찾지 못한다. 취약점을 직접 검사하는 도구도 아니다.
 
-**관련 사고**: [한국 15건](korea/BY_PROBLEM.md#p13), [해외 39건](world/BY_PROBLEM.md#p13), [개인정보보호위원회 결정 4건](KOREA_DECISIONS_2025_2026.md#p13). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 16건](korea/BY_PROBLEM.md#p13), [해외 40건](world/BY_PROBLEM.md#p13), [개인정보보호위원회 결정 4건](KOREA_DECISIONS_2025_2026.md#p13). 최근에 한국에서 알려진 사고:
 
 - 2026-12-18 [한컴위드, 쓰지 않던 이메일 백업 서버에서 메일 사본 유출](korea/2026-12.md#hancomwith-2026-unused-mail-backup)
 - 2026-12-09 [윈도우 웹서버 결함(NemesIIS) 업데이트와 침입 흔적 점검](korea/2026-12.md#kisa-2026-nemesiis-iis)
-- 2026-11-18 [KG에듀원 옛 교육이력 사이트 유출](korea/2026.md#kgeduone-2026-legacy-site)
+- 2026-12-08 [병·의원 대상 나이트스파이어 랜섬웨어](korea/2026-12.md#small-clinics-2026-nightspire)
 
 ### <a id="p14"></a>P14 공개 설정 실수
 
@@ -486,7 +488,7 @@
 
 - 로그아웃한 브라우저로 우리 서비스의 주소를 하나씩 열어 본다.
 - 점검 도구로 설정 파일, 백업 파일, 관리자 화면이 보이는지 확인한다.
-- 홈페이지 폴더 안에 DB 사본, 압축 파일, 설정 파일이 남아 있는지 점검 도구로 찾는다. 이미 내려받은 사람이 있는지 접속기록을 본 뒤 폴더 밖으로 옮긴다.
+- 홈페이지 폴더 안에 DB 사본, 압축 파일, 설정 파일이 남아 있는지 점검 도구로 찾는다. 사본은 지우지 말고 바로 폴더 밖으로 옮긴 뒤, 이미 내려받은 사람이 있는지 접속기록을 본다.
 - 저장소와 DB는 비공개를 기본으로 두고, 공개할 것만 예외로 연다.
 - 브라우저가 데이터베이스에 바로 연결되는 앱(Supabase, Firebase)은 표마다 누가 볼 수 있는지 규칙을 건다.
 - 시험 서버와 직원용 화면도 로그인 없이 열리지 않는지 본다.
@@ -500,7 +502,7 @@
 - [`outside_check.py`](../reference/ops-python/outside_check.py) `def check_page`: 로그인 없이 열리는 것을 밖에서 확인한다
 - [`outside-check.example.json`](../templates/sme-ops/outside-check.example.json) `"pages"`: 점검할 주소 목록 예시
 - [`web_folder_check.py`](../reference/ops-python/web_folder_check.py) `def check_folder`: 홈페이지 폴더에 있으면 안 되는 DB 사본, 압축 파일, 비밀번호가 적힌 설정 파일, 관리 도구를 찾는다
-- [`reverse-proxy-hardened.conf`](../templates/nginx/reverse-proxy-hardened.conf) `Also refuse database files`: 폴더에 남은 DB 파일, 옛 사본, 설정 파일(.inc, .ini 등)을 서버가 내주지 않게 한다. 압축 파일은 막지 않는다
+- [`reverse-proxy-hardened.conf`](../templates/nginx/reverse-proxy-hardened.conf) `Also refuse database files`: 폴더에 남은 DB 파일(압축한 shop.sql.gz도), 옛 사본, 설정 파일(.inc, .ini 등)을 서버가 내주지 않게 한다. 손님에게 줄 수도 있는 다른 압축 파일은 막지 않는다
 - [`leftover-files.htaccess`](../templates/apache/leftover-files.htaccess) `<FilesMatch`: 위와 같은 규칙의 Apache용(.htaccess). 공식 문서를 보고 썼고, GitHub의 자동 검사에서 진짜 Apache 2.4로 시험한다. 임대 서버에서는 해 보지 못했다
 - [`leftover-files.web.config`](../templates/iis/leftover-files.web.config) `<denyUrlSequences>`: 같은 일을 하는 윈도우 서버의 IIS용(web.config). IIS Express 10에서 시험했고, 진짜 윈도우 서버에서는 해 보지 못했다
 - [`postgres-open-check.sql`](../templates/sme-ops/postgres-open-check.sql) `-- 2. Supabase의 파일 창고(Storage)`: Supabase에서 누구나 내려받을 수 있는 파일 창고를 찾는다. 파일을 통째로 실행하면 이 부분은 돌지 않으니 따로 실행한다
@@ -510,8 +512,8 @@
 **관련 사고**: [한국 20건](korea/BY_PROBLEM.md#p14), [해외 13건](world/BY_PROBLEM.md#p14), [개인정보보호위원회 결정 9건](KOREA_DECISIONS_2025_2026.md#p14). 최근에 한국에서 알려진 사고:
 
 - 2026-12-31 [경기도 장애인 기회소득 용역업체 침해](korea/2026-12.md#gyeonggi-2026-disability-vendor)
-- 2026-12-30 [온라인 컴퓨터 강의 사이트 회원 17만 명 유출](korea/2026-12.md#csskool-2026-sql-dump)
 - 2026-12-30 [홈페이지 폴더에 남은 DB 백업 파일 유출 7건](korea/2026-12.md#kisa-2026-h2-db-dump-webroot)
+- 2026-12-30 [브이엔티지 개발 서버 인증정보 악용, 세아그룹 계열사 임직원 정보 유출](korea/2026-12.md#vntg-2026-dev-server)
 
 ### <a id="p15"></a>P15 웹셸과 오래 숨은 악성코드
 
@@ -537,7 +539,7 @@
 - 모자란 점: 웹셸을 막고 찾는 데 맞춰져 있다. 운영체제 깊이 숨은 악성코드를 찾는 도구는 없다.
 - **Opus 5.6도 모르는 것:** 파일을 남기지 않고 메모리에만 있는 악성코드를 작은 회사가 확실히 찾는 방법.
 
-**관련 사고**: [한국 14건](korea/BY_PROBLEM.md#p15), [해외 12건](world/BY_PROBLEM.md#p15), [개인정보보호위원회 결정 7건](KOREA_DECISIONS_2025_2026.md#p15). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 16건](korea/BY_PROBLEM.md#p15), [해외 12건](world/BY_PROBLEM.md#p15), [개인정보보호위원회 결정 7건](KOREA_DECISIONS_2025_2026.md#p15). 최근에 한국에서 알려진 사고:
 
 - 2026-12-29 [논문 검색 RISS 홈페이지 웹셸과 회원정보 유출](korea/2026-12.md#riss-2026-webshell)
 - 2026-12-24 [엽기떡볶이 홈페이지 웹서버 침입과 회원정보 유출 가능성](korea/2026-12.md#yupdduk-2026-iis-webserver)
@@ -569,11 +571,11 @@
 - [`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) `## 1. 지금 사고가 났다면`: 연락할 곳과 복구 프로그램을 찾는 곳
 - 모자란 점: 백업을 만들어 주는 프로그램은 없다. 날짜를 점검하고 되돌린 파일을 비교하는 데까지만 돕는다.
 
-**관련 사고**: [한국 31건](korea/BY_PROBLEM.md#p16), [해외 38건](world/BY_PROBLEM.md#p16), [개인정보보호위원회 결정 5건](KOREA_DECISIONS_2025_2026.md#p16). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 30건](korea/BY_PROBLEM.md#p16), [해외 41건](world/BY_PROBLEM.md#p16), [개인정보보호위원회 결정 5건](KOREA_DECISIONS_2025_2026.md#p16). 최근에 한국에서 알려진 사고:
 
 - 2026-12-30 [ERP 서버가 공격받은 지 하루 만에 랜섬웨어 감염](korea/2026-12.md#kisa-2026-h2-erp-mssql-ransomware)
-- 2026-12-30 [시놀로지 NAS를 노린 랜섬웨어](korea/2026-12.md#kisa-2026-h2-nas-ransomware)
-- 2026-12-29 [리테일테크 유지보수·개발용 DB 랜섬웨어](korea/2026-12.md#retailtech-2026-maintenance-db)
+- 2026-12-25 [리테일테크 유지보수·개발용 DB 랜섬웨어](korea/2026-12.md#retailtech-2026-maintenance-db)
+- 2026-12-14 [본죽 운영사 랜섬웨어](korea/2026-12.md#bonif-2026-ransomware)
 
 ### <a id="p17"></a>P17 평문 저장과 약한 암호화
 
@@ -599,11 +601,11 @@
 - [`objectAccess.js`](../reference/backend-node/objectAccess.js) `createFieldView`: 주문을 기록할 때 번호와 상태처럼 정해 둔 항목만 적게 한다
 - 모자란 점: 열쇠와 데이터가 같은 서버에 있으면 서버를 장악한 사람에게는 소용이 없다. 클라우드 키 관리 서비스에 맡기는 코드는 없다.
 
-**관련 사고**: [한국 30건](korea/BY_PROBLEM.md#p17), [해외 14건](world/BY_PROBLEM.md#p17), [개인정보보호위원회 결정 19건](KOREA_DECISIONS_2025_2026.md#p17). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 36건](korea/BY_PROBLEM.md#p17), [해외 15건](world/BY_PROBLEM.md#p17), [개인정보보호위원회 결정 19건](KOREA_DECISIONS_2025_2026.md#p17). 최근에 한국에서 알려진 사고:
 
-- 2027-01-02 [대학교재 출판사 홈페이지 관리자 화면 무단 접속](korea/2027.md#green-publisher-2026-plain-passwords)
-- 2026-12-30 [온라인 컴퓨터 강의 사이트 회원 17만 명 유출](korea/2026-12.md#csskool-2026-sql-dump)
+- 2026-12-31 [대학교재 출판사 홈페이지 관리자 화면 무단 접속](korea/2026-12.md#green-publisher-2026-plain-passwords)
 - 2026-12-30 [홈페이지 폴더에 남은 DB 백업 파일 유출 7건](korea/2026-12.md#kisa-2026-h2-db-dump-webroot)
+- 2026-12-28 [매트릭스클라우드 콜센터 솔루션 해킹](korea/2026-12.md#matrixcloud-2026-callback)
 
 ### <a id="p18"></a>P18 필요 없는 정보를 오래 보관
 
@@ -632,11 +634,11 @@
 - [`VENDOR_CLAUSES.md`](../templates/sme-ops/VENDOR_CLAUSES.md) `### 제11조 계약이 끝날 때`: 계약이 끝난 업체가 자료와 백업을 지우고 확인서를 주게 하는 조항
 - 모자란 점: 도구는 DB의 줄을 통째로 지운다. 남길 주문에서 전화번호 칸만 비우는 일은 하지 못한다. 백업, 내려받은 파일, 메일, 업체가 가진 사본은 사람이 지워야 한다. 금융, 부동산, 여행 같은 업종의 보관 기간은 표에 없다.
 
-**관련 사고**: [한국 47건](korea/BY_PROBLEM.md#p18), [해외 37건](world/BY_PROBLEM.md#p18), [개인정보보호위원회 결정 8건](KOREA_DECISIONS_2025_2026.md#p18). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 50건](korea/BY_PROBLEM.md#p18), [해외 42건](world/BY_PROBLEM.md#p18), [개인정보보호위원회 결정 8건](KOREA_DECISIONS_2025_2026.md#p18). 최근에 한국에서 알려진 사고:
 
-- 2027-01-01 [헬스앤유 접근 키 도용과 건강기록 유출](korea/2027.md#sevenelec-2026-access-key)
 - 2026-12-31 [8년 전 행사 신청 자료가 다른 기관 서버에서 발견됨](korea/2026-12.md#donga-univ-2026-marathon-data)
-- 2026-12-31 [안 쓰던 관리자 계정으로 시작된 회원정보 유출](korea/2026-12.md#seoul-health-support-2026-unused-admin)
+- 2026-12-31 [헬스앤유 접근 키 도용과 건강기록 유출](korea/2026-12.md#sevenelec-2026-access-key)
+- 2026-12-30 [홈페이지 폴더에 남은 DB 백업 파일 유출 7건](korea/2026-12.md#kisa-2026-h2-db-dump-webroot)
 
 ### <a id="p19"></a>P19 기록과 탐지 부족
 
@@ -663,11 +665,11 @@
 - 모자란 점: 여러 서버의 기록을 한곳에 모아 분석하는 시스템은 없다.
 - **Opus 5.6도 모르는 것:** 여러 주소에서 아주 천천히 조금씩 가져가는 유출을 정상 이용과 확실히 구분하는 방법.
 
-**관련 사고**: [한국 63건](korea/BY_PROBLEM.md#p19), [해외 60건](world/BY_PROBLEM.md#p19), [개인정보보호위원회 결정 23건](KOREA_DECISIONS_2025_2026.md#p19). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 76건](korea/BY_PROBLEM.md#p19), [해외 65건](world/BY_PROBLEM.md#p19), [개인정보보호위원회 결정 23건](KOREA_DECISIONS_2025_2026.md#p19). 최근에 한국에서 알려진 사고:
 
-- 2026-12-30 [부동산 매물 플랫폼의 계약서 내용 유출](korea/2026-12.md#moomoon-inc-2024-contract-db)
 - 2026-12-29 [글로우픽 프로필 페이지의 개인정보 자동 수집](korea/2026-12.md#glowpick-2026-profile-api)
 - 2026-12-29 [서울대 자유전공학부 학생 자료, 깃허브 공개 저장소에 약 23개월 노출](korea/2026-12.md#snu-2025-github-student-file)
+- 2026-12-28 [의사단체 홈페이지에 외부인이 만든 관리자 계정](korea/2026-12.md#kma-2026-rogue-admin-account)
 
 ### <a id="p20"></a>P20 늦은 신고와 증거 훼손
 
@@ -692,11 +694,11 @@
 - [`FREE_HELP.md`](../templates/sme-ops/FREE_HELP.md) `## 1. 지금 사고가 났다면`: 사고가 났을 때 연락할 곳과 받을 수 있는 도움
 - 모자란 점: 신고 대상인지 애매하면 KISA(국번 없이 118)나 변호사에게 물어야 한다. 이 문서는 법률 자문이 아니다.
 
-**관련 사고**: [한국 44건](korea/BY_PROBLEM.md#p20), [해외 10건](world/BY_PROBLEM.md#p20), [개인정보보호위원회 결정 45건](KOREA_DECISIONS_2025_2026.md#p20). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 45건](korea/BY_PROBLEM.md#p20), [해외 13건](world/BY_PROBLEM.md#p20), [개인정보보호위원회 결정 45건](KOREA_DECISIONS_2025_2026.md#p20). 최근에 한국에서 알려진 사고:
 
-- 2026-12-30 [온라인 컴퓨터 강의 사이트 회원 17만 명 유출](korea/2026-12.md#csskool-2026-sql-dump)
-- 2026-12-30 [시놀로지 NAS를 노린 랜섬웨어](korea/2026-12.md#kisa-2026-h2-nas-ransomware)
-- 2026-12-30 [부동산 매물 플랫폼의 계약서 내용 유출](korea/2026-12.md#moomoon-inc-2024-contract-db)
+- 2026-10-29 [시놀로지 NAS를 노린 랜섬웨어](korea/2026.md#kisa-2026-h2-nas-ransomware)
+- 2026-10-26 [자동화 도구와 AI를 이용한 학원·병원·골프장 등 90여 곳 해킹 사건](korea/2026.md#seoul-police-2026-ai-90-firms)
+- 2026-06-03 [티빙 접속키 탈취와 계정정보 유출](korea/2026.md#tving-2026-access-key)
 
 ### <a id="p21"></a>P21 사람의 실수
 
@@ -747,10 +749,10 @@
 - [`confirmedAction.js`](../reference/backend-node/confirmedAction.js) `createConfirmedActions`: 2단계 인증으로 확인한 금액과 계좌가 그대로일 때만 실행한다
 - 모자란 점: 가상자산을 인터넷과 떨어진 지갑에 보관하거나 여러 명이 서명하게 하는 코드는 없다.
 
-**관련 사고**: [한국 8건](korea/BY_PROBLEM.md#p22), [해외 10건](world/BY_PROBLEM.md#p22). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 8건](korea/BY_PROBLEM.md#p22), [해외 11건](world/BY_PROBLEM.md#p22). 최근에 한국에서 알려진 사고:
 
-- 2026-11 [중소 금융업체 자금 탈취(이나인페이·줌펀드·페이허브 등)](korea/2026.md#inainpay-zoomfund-2026-theft)
-- 2026-02-28 [국세청 압류 코인 복구문구 노출](korea/2026.md#nts-2026-mnemonic-exposure)
+- 2026-11-02 [중소 금융업체 자금 탈취(이나인페이·줌펀드·페이허브 등)](korea/2026.md#inainpay-zoomfund-2026-theft)
+- 2026-02-27 [국세청 압류 코인 복구문구 노출](korea/2026.md#nts-2026-mnemonic-exposure)
 - 2026-02-13 [강남경찰서 보관 비트코인 유출](korea/2026.md#gangnam-police-2026-btc-loss)
 
 ### <a id="p23"></a>P23 전산실과 서비스 중단
@@ -799,10 +801,10 @@ CCTV, 공유기, 저장장치(NAS)를 단순한 비밀번호로 쓰면 인터넷
 - [`CCTV_AND_DEVICES.md`](../templates/sme-ops/CCTV_AND_DEVICES.md) `## 5. 공유기, 프린터, 키오스크`: 공유기에서 끌 기능과 바꿀 비밀번호
 - 모자란 점: 점검표와 밖에서 열렸는지 보는 도구뿐이다. 휴대전화 앱으로 보는 카메라는 영상이 제조사 서버를 거쳐 나가므로 이 도구로 확인할 수 없다. 남의 기기에 쓰이면 불법이므로 비밀번호를 대신 시험하는 기능은 일부러 넣지 않았다.
 
-**관련 사고**: [한국 4건](korea/BY_PROBLEM.md#p24), [해외 3건](world/BY_PROBLEM.md#p24). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p24), [해외 4건](world/BY_PROBLEM.md#p24). 최근에 한국에서 알려진 사고:
 
 - 2025-11-30 [가정·업소 IP카메라 12만 대 해킹](korea/2025.md#ip-camera-2025-120k)
-- 2025-09-19 [수면의원 검사실 CCTV 영상 유출](korea/2025.md#soom-sleep-clinic-2025-cctv-nvr)
+- 2025-07-14 [SGI서울보증 랜섬웨어](korea/2025.md#sgi-seoul-guarantee-2025-ransomware)
 - 2025-07-10 [인터넷에 열려 있던 CCTV 녹화기 175곳](korea/2025.md#pipc-2025-175-camera-recorders)
 
 ### <a id="p25"></a>P25 AI 도구
@@ -831,8 +833,8 @@ CCTV, 공유기, 저장장치(NAS)를 단순한 비밀번호로 쓰면 인터넷
 **관련 사고**: [한국 4건](korea/BY_PROBLEM.md#p25), [해외 4건](world/BY_PROBLEM.md#p25). 최근에 한국에서 알려진 사고:
 
 - 2026-07-16 [AI 개발도구로 위장한 악성코드](korea/2026.md#kisa-2026-fake-ai-dev-tools)
-- 2026-06-02 [Codex 웹 UI를 내세운 npm 패키지의 토큰 탈취](korea/2026.md#codexui-android-2026-npm-token-theft)
-- 2026-05 [바이브코딩 앱 대량 공개 노출](korea/2026.md#vibe-coded-apps-2026-public-exposure)
+- 2026-05-27 [Codex 웹 UI를 내세운 npm 패키지의 토큰 탈취](korea/2026.md#codexui-android-2026-npm-token-theft)
+- 2026-05-07 [바이브코딩 앱 대량 공개 노출](korea/2026.md#vibe-coded-apps-2026-public-exposure)
 
 ### <a id="p26"></a>P26 휴대전화 인증과 소액결제
 
@@ -853,8 +855,8 @@ CCTV, 공유기, 저장장치(NAS)를 단순한 비밀번호로 쓰면 인터넷
 
 **관련 사고**: [한국 2건](korea/BY_PROBLEM.md#p26), [해외 3건](world/BY_PROBLEM.md#p26). 최근에 한국에서 알려진 사고:
 
-- 2026-08-31 [엔라이즈 데이팅 앱 본인인증 취약점](korea/2026.md#nrise-2023-phone-auth)
-- 2025-09 [KT 불법 초소형 기지국과 무단 소액결제](korea/2025.md#kt-2025-femtocell-micropayment)
+- 2026-08-31 [엔라이즈 데이팅 앱 '위피' 본인인증 취약점](korea/2026.md#nrise-2023-phone-auth)
+- 2025-09-04 [KT 불법 초소형 기지국과 무단 소액결제](korea/2025.md#kt-2025-femtocell-micropayment)
 
 ### <a id="p27"></a>P27 보낼 계좌를 속이는 송금 사기
 
@@ -881,7 +883,7 @@ CCTV, 공유기, 저장장치(NAS)를 단순한 비밀번호로 쓰면 인터넷
 - 모자란 점: 인터넷뱅킹에서 직접 보내는 돈은 이 저장소의 코드가 볼 수 없다. 전화로 확인하는 습관이 가장 큰 대비책이다. 전화를 정말 걸었는지도 코드는 알 수 없다.
 - **Opus 5.6도 모르는 것:** 해외로 이미 넘어간 돈을 작은 회사가 확실히 되찾는 방법. 거래처를 사칭한 송금 사기에 지급정지 법이 적용되는지에 대한 공식 해석도 찾지 못했다.
 
-**관련 사고**: [한국 1건](korea/BY_PROBLEM.md#p27), [해외 10건](world/BY_PROBLEM.md#p27). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 1건](korea/BY_PROBLEM.md#p27), [해외 11건](world/BY_PROBLEM.md#p27). 최근에 한국에서 알려진 사고:
 
 - 2025-09-29 [이메일 해킹으로 무역대금 계좌를 속이는 사기 통계](korea/2025.md#fss-2025-trade-email-fraud)
 
@@ -910,11 +912,11 @@ CCTV, 공유기, 저장장치(NAS)를 단순한 비밀번호로 쓰면 인터넷
 - 모자란 점: 직원이 정말 다시 전화했는지는 코드가 알 수 없다. 등록된 메일함이나 전화번호까지 빼앗긴 경우는 막지 못하고, 알림과 하루 제한으로 피해를 줄일 뿐이다.
 - **Opus 5.6도 모르는 것:** 화면으로만 만난 지원자의 신분이 진짜인지 작은 회사가 확실히 가려내는 방법.
 
-**관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p28), [해외 8건](world/BY_PROBLEM.md#p28), [개인정보보호위원회 결정 5건](KOREA_DECISIONS_2025_2026.md#p28). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p28), [해외 10건](world/BY_PROBLEM.md#p28), [개인정보보호위원회 결정 5건](KOREA_DECISIONS_2025_2026.md#p28). 최근에 한국에서 알려진 사고:
 
 - 2026-12-01 [페이소프트 정기결제 동의서 이미지 유출](korea/2026-12.md#paysoft-2026-consent-images)
 - 2026-11-29 [망고페이 청구·결제 내역이 2주 사이 세 번 유출](korea/2026.md#mangopay-2026-password-reset)
-- 2025-06 [한국연구재단 JAMS 회원정보 유출](korea/2025.md#nrf-jams-2025-password-reset)
+- 2025-06-07 [한국연구재단 JAMS 회원정보 유출](korea/2025.md#nrf-jams-2025-password-reset)
 
 ### <a id="p29"></a>P29 결제 화면과 홈페이지 스크립트 변조
 
@@ -938,9 +940,9 @@ CCTV, 공유기, 저장장치(NAS)를 단순한 비밀번호로 쓰면 인터넷
 
 **관련 사고**: [한국 3건](korea/BY_PROBLEM.md#p29), [해외 8건](world/BY_PROBLEM.md#p29). 최근에 한국에서 알려진 사고:
 
-- 2026-11-25 [토큰포스트 관리자 계정 탈취와 화면 스크립트 변조](korea/2026.md#tokenpost-2026-admin-script)
-- 2026-09-18 [골프용품 쇼핑몰 로그인 화면 변조](korea/2026.md#s-bridge-golfshop-2023-fake-login)
+- 2026-11-24 [토큰포스트 관리자 계정 탈취와 화면 스크립트 변조](korea/2026.md#tokenpost-2026-admin-script)
 - 2026-07-05 [온라인 쇼핑몰에 끼워 넣은 가짜 결제창](korea/2026.md#fss-2026-fake-checkout-shops)
+- 2023-08-18 [골프용품 쇼핑몰 로그인 화면 변조](korea/2025.md#s-bridge-golfshop-2023-fake-login)
 
 ### <a id="p30"></a>P30 한도 없는 AI 에이전트와 AI 키
 
@@ -988,11 +990,11 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 - 모자란 점: 연결한 서비스의 사고 소식을 자동으로 알려 주는 기능은 없다. 연결 목록도 사람이 채워야 한다.
 - **Opus 5.6도 모르는 것:** 연결한 회사가 뚫린 것을 그 회사의 발표보다 먼저 확실히 알아채는 방법.
 
-**관련 사고**: [한국 9건](korea/BY_PROBLEM.md#p31), [해외 16건](world/BY_PROBLEM.md#p31), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p31). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 11건](korea/BY_PROBLEM.md#p31), [해외 16건](world/BY_PROBLEM.md#p31), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p31). 최근에 한국에서 알려진 사고:
 
 - 2026-12-31 [서울대 구글 메일 유지보수 업체 해킹](korea/2026-12.md#snu-2026-mail-vendor)
+- 2026-12-28 [매트릭스클라우드 콜센터 솔루션 해킹](korea/2026-12.md#matrixcloud-2026-callback)
 - 2026-12-27 [토스 임직원 정보 유출(외부 보안업체 경유)](korea/2026-12.md#toss-2026-security-vendor)
-- 2026-12-25 [네이버클라우드 공공기관용 서비스 침해와 고객사 마인드로직의 키 교체](korea/2026-12.md#naver-cloud-2026-nks-mindlogic)
 
 ### <a id="p32"></a>P32 긴 중단을 버틸 준비 부족
 
@@ -1018,7 +1020,7 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 - 모자란 점: 채워 쓰는 계획표다. 모자란 현금을 만들어 주지 못하고, 자료를 자동으로 내려받아 주지도 않는다.
 - **Opus 5.6도 모르는 것:** 우리 회사가 몇 주를 준비해야 맞는지.
 
-**관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p32), [해외 32건](world/BY_PROBLEM.md#p32). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 5건](korea/BY_PROBLEM.md#p32), [해외 33건](world/BY_PROBLEM.md#p32). 최근에 한국에서 알려진 사고:
 
 - 2026-12-14 [본죽 운영사 랜섬웨어](korea/2026-12.md#bonif-2026-ransomware)
 - 2026-12-06 [LG에너지솔루션 전 세계 공장 가동 중단](korea/2026-12.md#lg-energy-solution-2026-shutdown)
@@ -1047,11 +1049,11 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 - [`sme_ops_check.py`](../reference/ops-python/sme_ops_check.py) `def _exception_rules`: 되돌리기로 한 날이 지난 조치를 알려 준다(임시 계정의 기한은 같은 도구의 _account_rules가 본다)
 - 모자란 점: 목록에 적지 않은 계정과 꺼진 보호 장치는 찾지 못한다. 시스템에서 계정 목록을 자동으로 가져오는 코드는 없다.
 
-**관련 사고**: [한국 7건](korea/BY_PROBLEM.md#p33), [해외 10건](world/BY_PROBLEM.md#p33), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p33). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 8건](korea/BY_PROBLEM.md#p33), [해외 22건](world/BY_PROBLEM.md#p33), [개인정보보호위원회 결정 2건](KOREA_DECISIONS_2025_2026.md#p33). 최근에 한국에서 알려진 사고:
 
-- 2026-12-31 [안 쓰던 관리자 계정으로 시작된 회원정보 유출](korea/2026-12.md#seoul-health-support-2026-unused-admin)
 - 2026-12-26 [기프트코인 옛 관리자 계정과 회원 검색 기능 악용](korea/2026-12.md#giftcoin-2026-old-admin)
 - 2026-12-17 [콴다 시험 대비 자료·내부 도구·테스트 서버에서 회원정보 유출](korea/2026-12.md#qanda-2026-test-server)
+- 2026-12-09 [안 쓰던 관리자 계정으로 시작된 회원정보 유출](korea/2026-12.md#seoul-health-support-2026-unused-admin)
 
 ### <a id="p34"></a>P34 확인 단계를 건너뛰는 결함
 
@@ -1074,7 +1076,7 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 - 모자란 점: 중요한 주소가 어디인지는 사람이 찾아 적어야 한다. 본인인증 회사와 결제 회사마다 다른 확인 절차는 담지 못했다.
 - **Opus 5.6도 모르는 것:** 확인 단계가 빠진 주소를 하나도 놓치지 않고 찾아 주는 자동 도구가 있는지.
 
-**관련 사고**: [한국 10건](korea/BY_PROBLEM.md#p34), [해외 5건](world/BY_PROBLEM.md#p34), [개인정보보호위원회 결정 3건](KOREA_DECISIONS_2025_2026.md#p34). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 11건](korea/BY_PROBLEM.md#p34), [해외 5건](world/BY_PROBLEM.md#p34), [개인정보보호위원회 결정 3건](KOREA_DECISIONS_2025_2026.md#p34). 최근에 한국에서 알려진 사고:
 
 - 2026-12-25 [KSNET 가맹점용 웹 서비스의 인증 약점으로 카드번호 유출](korea/2026-12.md#ksnet-2026-webedi)
 - 2026-12-20 [직무능력 홈페이지에서 이용자 8만여 명 정보 유출](korea/2026-12.md#hrdk-2026-ncs-no-auth)
@@ -1103,8 +1105,8 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 
 **관련 사고**: [한국 2건](korea/BY_PROBLEM.md#p35), [해외 3건](world/BY_PROBLEM.md#p35), [개인정보보호위원회 결정 5건](KOREA_DECISIONS_2025_2026.md#p35). 최근에 한국에서 알려진 사고:
 
-- 2026-08-27 [국가아동권리보장원 저장매체 분실 제재](korea/2026.md#ncrc-2026-lost-media)
-- 2026-08-18 [사무실 이사 중 분양계약서 사본을 쓰레기장에 버림](korea/2026.md#ga-development-2025-contracts-trash)
+- 2026-01-02 [사무실 이사 중 분양계약서 사본을 쓰레기장에 버림](korea/2026.md#ga-development-2025-contracts-trash)
+- 2024-09-25 [국가아동권리보장원 저장매체 분실 제재](korea/2025.md#ncrc-2026-lost-media)
 
 ### <a id="p36"></a>P36 고객에게 우리 회사를 사칭
 
@@ -1127,15 +1129,15 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 - 모자란 점: 비슷한 주소로 만든 가짜 사이트, 문자, 전화는 막지 못한다. 가짜 사이트를 내리는 일은 기관과 통신사에 요청해야 한다.
 - **Opus 5.6도 모르는 것:** 받은 메시지가 정말 우리가 보낸 것인지 고객이 쉽고 확실하게 확인하는 방법.
 
-**관련 사고**: [한국 3건](korea/BY_PROBLEM.md#p36), [해외 9건](world/BY_PROBLEM.md#p36), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p36). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 3건](korea/BY_PROBLEM.md#p36), [해외 10건](world/BY_PROBLEM.md#p36), [개인정보보호위원회 결정 1건](KOREA_DECISIONS_2025_2026.md#p36). 최근에 한국에서 알려진 사고:
 
 - 2026-12-30 [SQL 삽입 사고 8건과 관리자 문자 기능 악용](korea/2026-12.md#kisa-2026-h2-sqli-sms-abuse)
-- 2026-10-22 [출판사 채용 메일함 도용 추정과 지원자에게 온 가짜 문자](korea/2026.md#catholic-publisher-2024-hr-mailbox)
-- 2024-02 [국립항공박물관, 함께 쓰던 관리자 계정으로 회원정보 유출과 사칭 문자](korea/2025.md#aviation-museum-2024-shared-admin)
+- 2024-11-04 [출판사 채용 메일함 도용 추정과 지원자에게 온 가짜 문자](korea/2025.md#catholic-publisher-2024-hr-mailbox)
+- 2024-01-24 [국립항공박물관, 함께 쓰던 관리자 계정으로 회원정보 유출과 사칭 문자](korea/2025.md#aviation-museum-2024-shared-admin)
 
-### <a id="p99"></a>P99 원인이 공개되지 않음
+### <a id="p99"></a>P99 원인의 일부나 전부가 공개되지 않음
 
-회사나 당국이 원인을 밝히지 않았거나, 아직 조사하고 있다.
+회사나 당국이 원인을 밝히지 않았거나, 아직 조사하고 있다. 정보가 어디서 나갔는지는 알지만 공격자가 어떻게 들어왔는지 모르는 사고도 여기에 넣었다.
 
 **먼저 할 일**
 
@@ -1146,11 +1148,11 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 - 모자란 점: 원인을 모르므로 어떤 대비책이 맞는지 적을 수 없다.
 - **Opus 5.6도 모르는 것:** 이 사고들을 무엇으로 막을 수 있었는지.
 
-**관련 사고**: [한국 83건](korea/BY_PROBLEM.md#p99), [해외 35건](world/BY_PROBLEM.md#p99), [개인정보보호위원회 결정 4건](KOREA_DECISIONS_2025_2026.md#p99). 최근에 한국에서 알려진 사고:
+**관련 사고**: [한국 90건](korea/BY_PROBLEM.md#p99), [해외 45건](world/BY_PROBLEM.md#p99), [개인정보보호위원회 결정 4건](KOREA_DECISIONS_2025_2026.md#p99). 최근에 한국에서 알려진 사고:
 
-- 2027-01-01 [물류대행사 시스템 침해와 쇼핑몰 고객 배송정보 유출](korea/2027.md#fassto-2026-fulfillment-wms)
 - 2026-12-31 [메일 발송 대행사 서버 불법 접근과 고객사의 유출 가능성 안내](korea/2026-12.md#cheomsoft-2026-mymailer)
-- 2026-12-31 [경기도 장애인 기회소득 용역업체 침해](korea/2026-12.md#gyeonggi-2026-disability-vendor)
+- 2026-12-31 [물류대행사 시스템 침해와 쇼핑몰 고객 배송정보 유출](korea/2026-12.md#fassto-2026-fulfillment-wms)
+- 2026-12-31 [대학교재 출판사 홈페이지 관리자 화면 무단 접속](korea/2026-12.md#green-publisher-2026-plain-passwords)
 
 ## 4. 숫자로 보기
 
@@ -1210,25 +1212,69 @@ AI가 받은 권한으로 스스로 자료를 지우거나 남의 계정을 바�
 
 ## 7. 조사한 방법과 빠진 것
 
-2025년 1월 1일부터 2027년 1월 2일까지 공개되거나 처분이 나온 사고. 사고가 난 때는 더 이전일 수 있다. 검색한 날은 2026-12-31 \~ 2027-01-02입니다. 쓴 검색어 178개는 데이터 파일의 `coverage.searches`에 모두 있습니다.
+2025년 1월 1일부터 2027년 1월 2일까지 공개되거나 처분이 나온 사고. 사고가 난 때나 처음 알려진 때는 더 이전일 수 있다. 검색한 날은 2026-12-31 \~ 2027-01-02입니다. 쓴 검색어 178개는 데이터 파일의 `coverage.searches`에 모두 있습니다.
 
 - 전수 조사가 아니다. 2025년에 신고된 침해사고만 2,383건이고, 대부분은 회사 이름이 공개되지 않는다.
 - 대기업과 공공기관 쪽으로 치우쳐 있다. 작은 가게, 병원, 학교, 교회, 협회의 사고를 한 번 더 찾아 넣었지만, 기사, 공식 결정문, 회사의 공지가 모두 없는 사고는 담지 못했다.
-- 공식 발표의 절반 가까이는 원문이 아니라 발표를 전한 기사로 확인했다. 첨부파일로만 올라온 보도자료는 열지 못한 것이 많다.
-- 기사 본문은 상당 부분을 자동 요약으로 읽었다. 본문에 나온 숫자는 링크된 글과 프로그램으로 대조했지만, 인용하기 전에 원문을 직접 확인해야 한다.
+- 당국이 원인을 밝힌 사고 110건 가운데 18건은 당국의 글이 아니라 그것을 전한 기사로 확인했다.
+- 2027년 1월 2일에 사고 273건을 모두 출처와 다시 비교해 217건을 고치거나 보탰다. 그 뒤에 나온 소식도 다시 찾았다. 고친 뒤 한국과 해외 기록 24건을 무작위로 골라 한 번 더 비교하니 9건에서 고칠 곳이 또 나왔다(처음 알려진 날, 빠진 소식과 유출 항목 등). 그 9건은 고쳤지만 나머지에도 비슷한 비율로 남아 있을 수 있다. 비교한 쪽도 쓴 쪽과 같은 AI 모델이라 같은 잘못을 함께 놓쳤을 수 있다. 인용하기 전에 원문을 직접 확인해야 한다.
 - 2026년 12월 사고는 대부분 조사 중이라 원인과 규모가 바뀔 수 있다. 2027년에 새로 난 사고는 담지 못했다.
 - "찾지 못함"은 없다는 뜻이 아니다. 조사 결과나 처분이 나왔는데 검색에 잡히지 않았을 수 있다.
 - 유출 자료가 올라오는 사이트와 공격자의 채널은 보지 않았다.
 - 개인정보위의 결정은 일부만 읽었다. 읽은 결정은 [결정 목록](KOREA_DECISIONS_2025_2026.md)에 한 줄씩 적었다. 큰 사고의 처분은 사고 목록의 "결과"에 있다.
 - 다른 곳의 사고 일지와 결정 목록을 한국 사고 목록과 비교했다. 2025년 1월부터 2026년 11월 9일까지의 사고와 결정 가운데 약 224건이 그때 한국 사고 목록에 없었다. 그중 원인이 공개됐고 배울 점이 분명한 것만 더 넣었고, 나머지는 지금도 빠져 있다. 2025년에 났지만 처분이 아직 없는 사고가 특히 많이 빠져 있다.
-- 마지막 조사에서는 쓸 수 있는 검색 횟수가 다 떨어졌다. 2026년 11\~12월 사고의 가장 새로운 소식은 일부 확인하지 못했다.
 - 디도스 공격과 시스템 장애는 국가정보자원관리원 화재처럼 크게 알려진 것 말고는 따로 검색하지 않았다.
 - 법률 원문은 일부만 확인했다.
+- AI가 자동으로 읽는 것을 거부하는 사이트가 있다(예: 쿠키뉴스, 노컷뉴스). 거부한다는 것을 안 뒤로는 열지 않았다. 그래서 처음 조사할 때 넣은 링크 가운데 일부는 다시 비교하지 못했다.
 
 **이어서 찾을 곳**
 
 - 2026년 7\~12월 사고 약 323건을 모은 일지. 여기에는 원인이 비교적 분명하거나 규모가 큰 것만 옮겼다. [www.coxnews.co.kr](https://www.coxnews.co.kr/news/articleView.html?idxno=7005)
 - 개인정보위 처분 목록. 원인이 공식으로 확인된 사례를 더 찾을 수 있다. [datalaw.kr](https://datalaw.kr/sanctions)
+
+**찾았지만 아직 정리하지 못한 사고 37건**
+
+다른 사고를 확인하다가 찾은 것입니다. 링크한 글만 읽었고 다른 출처와 비교하지 않아서, 사고 목록과 개수에는 넣지 않았습니다. 원인이 공개된 것부터 정리해 주세요.
+
+| 알려진 날 | 사고 | 원인 | 링크 |
+|---|---|---|---|
+| 2026-12-31 | 시흥산업진흥원, 새 시스템으로 옮긴 뒤 남겨 둔 옛 그룹웨어의 직원 메일 계정으로 침입 | 모름 | [www.kyeonggi.com](https://www.kyeonggi.com/article/20261231580253) |
+| 2026-12-31 | 알뜰폰 모빙 회원 비밀번호 일괄 변경과 유심 주문정보 유출 | 공개됨 | [www.nbntv.co.kr](https://www.nbntv.co.kr/news/articleView.html?idxno=4030048) |
+| 2026-12-30 | 삼진제약, 웹서비스의 SQL 삽입 취약점으로 업무 서버 데이터베이스에 불법 접근 | 공개됨 | [www.medipana.com](https://www.medipana.com/news/articleView.html?idxno=425514) |
+| 2026-12-28 | 교보증권 로그인 없는 조회 서비스로 992명 정보 유출 | 모름 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=210565) |
+| 2026-12-27 | 오리온 협력사 포털 해킹, 첨부파일의 주민등록번호 등 2,440건 유출 | 공개됨 | [www.yna.co.kr](https://www.yna.co.kr/view/AKR20261227016300030) |
+| 2026-12-27 | 토스페이먼츠 내부 테스트 상점의 인증키로 결제·정산 내역 무단 조회 | 공개됨 | [www.creditnews.kr](https://www.creditnews.kr/news/articleView.html?idxno=34043) |
+| 2026-12-23 | 웅진 전현직 임직원 정보와 업무시스템 비밀번호 유출 | 모름 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=210652) |
+| 2026-12-21 | 크릭앤리버엔터테인먼트, 암호화하지 않은 비밀번호와 주민등록번호 유출 | 모름 | [www.itdaily.kr](https://www.itdaily.kr/news/articleView.html?idxno=243838) |
+| 2026-12-18 | 경희대학교 포털과 학사·행정 시스템에 약 7시간 침입, 재학생과 졸업생의 주민등록번호 등 유출 | 모름 | [www.dongbuknews.com](https://www.dongbuknews.com/news/articleView.html?idxno=8022) |
+| 2026-12-18 | 숙박 예약 관리업체 스테이매니지먼트의 내부 관리 시스템에 외부인 접근 | 모름 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=210528) |
+| 2026-12-18 | 저축은행중앙회 광고심의시스템 해킹으로 회원사 직원 정보 유출 | 공개됨 | [www.enewstoday.co.kr](https://www.enewstoday.co.kr/news/articleView.html?idxno=2506329) |
+| 2026-12-17 | 우리은행 제휴 서비스 신청 시스템 해킹, 직원 정보 등 1만 4,175건 유출 | 모름 | [www.yonhapnewstv.co.kr](https://www.yonhapnewstv.co.kr/news/AKR20261217133321oZH) |
+| 2026-12-17 | 티머니모빌리티, 결제대행 관리자 화면에 외부인이 들어와 결제내역 8만 6,734건 유출 | 모름 | [www.itdaily.kr](https://www.itdaily.kr/news/articleView.html?idxno=243766) |
+| 2026-12-16 | 인천공항 자회사 2곳의 임차 업무 서버 랜섬웨어 감염 | 모름 | [www.khan.co.kr](https://www.khan.co.kr/article/202612161359001) |
+| 2026-12-04 | 심리상담 서비스 트로스트의 상담 내용과 감정일기 유출 | 모름 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=209965) |
+| 2026-12-04 | 알뜰폰 이야기모바일 홈페이지 회원정보 유출 | 모름 | [www.nbntv.co.kr](https://www.nbntv.co.kr/news/articleView.html?idxno=4028490) |
+| 2026-12-03 | 사이먼글로벌보험중개 단체보험 앱 침입, 해를 넘겨 확인 | 공개됨 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=209980) |
+| 2026-11-26 | CJ올리브영 업무시스템 침입으로 임직원·협력사·고객 790명 정보와 회원번호 240만여 건 유출 | 모름 | [www.mt.co.kr](https://www.mt.co.kr/living/2026/11/28/2026112715044820766) |
+| 2026-11-25 | 한국생산성본부 온라인 교육사이트, 첨부파일 기능의 취약점으로 악성 파일이 올라가 회원 정보 유출 가능성 | 공개됨 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=209732) |
+| 2026-11-25 | 한국투자저축은행 모바일 홈페이지를 통한 고객 8만 6,433명 정보 유출 | 모름 | [www.newspim.com](https://www.newspim.com/news/view/20261125001186) |
+| 2026-11-20 | 에이엠씨손해보험중개 보험금 청구 앱의 회원 명단과 청구 목록 유출 | 모름 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=209643) |
+| 2026-11-20 | 컬리, 빼앗긴 인증정보로 업무시스템이 뚫려 상품 홍보 참여자 1만 699명 정보 유출 | 모름 | [www.yna.co.kr](https://www.yna.co.kr/view/AKR20261120157051030) |
+| 2026-11-19 | 하나저축은행 모바일 웹 고객확인 창구를 통한 552명 정보 유출 | 모름 | [www.hankyung.com](https://www.hankyung.com/article/2026112476381) |
+| 2026-11-16 | 지자체 망을 거친 정부 업무용 이메일 300여 개 계정 비정상 접속 | 공개됨 | [www.hankookilbo.com](https://www.hankookilbo.com/news/article/A2026111613560003927) |
+| 2026-11-08 | SM엔터테인먼트 전자결재시스템 침입으로 주민등록번호와 계좌번호가 든 문서 유출 | 모름 | [www.mt.co.kr](https://www.mt.co.kr/stock/2026/11/08/2026110817245898827) |
+| 2026-11-08 | 섹타나인 결제대행 서비스의 가맹점 관리자 계정 침해, 네 번의 공지 끝에 주민등록번호 등 14개 항목 유출 확인 | 공개됨 | [www.nbntv.co.kr](https://www.nbntv.co.kr/news/articleView.html?idxno=4029736) |
+| 2026-10-29 | 국립부경대 등록금 수납관리시스템 해킹, 학생과 직원 5,108명의 이름·학번·수납액·가상계좌 유출 | 모름 | [news.knn.co.kr](https://news.knn.co.kr/news/article/193774) |
+| 2026-10-29 | 진에어 회원정보 조회 API 공격으로 회원 1,454명 정보 유출 | 공개됨 | [www.bloter.net](https://www.bloter.net/news/articleView.html?idxno=677924) |
+| 2026-10-23 | 항공 예약 시스템 업체 아마데우스를 통한 대한항공·아시아나항공 고객 예약정보 유출 | 공개됨 | [www.dailysecu.com](https://www.dailysecu.com/news/articleView.html?idxno=209037) |
+| 2026-09-09 | 토스페이먼츠 가맹점 한 곳의 결제 연동키가 웹사이트에 노출돼 결제내역 4,131건 조회 | 공개됨 | [zdnet.co.kr](https://zdnet.co.kr/view/?no=20260909154618) |
+| 2026-07-27 | 법원 직원의 메일 계정 하나가 뚫려 이메일 375개에 든 1,672명 정보 유출 | 모름 | [www.pipc.go.kr](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0529) |
+| 2026-07-27 | 위믹스 재단, 다시 부를 수 있게 남은 초기화 기능으로 위믹스달러 약 522만 개 무단 발행 | 공개됨 | [www.businesspost.co.kr](https://www.businesspost.co.kr/BP?command=article_view&num=443602) |
+| 2026-07-24 | 한화비전 카메라 프로그램에 개발용 접속 토큰이 들어간 채 배포됨 | 공개됨 | [it.chosun.com](https://it.chosun.com/news/articleView.html?idxno=2023092166735) |
+| 2026-07-20 | 국립외교원 온라인교육시스템, 아홉 달 동안 침입을 모름 | 공개됨 | [www.yna.co.kr](https://www.yna.co.kr/view/AKR20260720084000504) |
+| 2026-07-20 | 홈페이지 제작업체가 계약이 끝난 뒤에도 옛 사이트와 회원정보를 지우지 않아 검색에 노출 | 공개됨 | [www.pipc.go.kr](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0525) |
+| 2026-04-17 | 법원행정처, 이름을 가린 판결서 PDF가 변환 오류로 덜 가려진 채 나간 사고 | 공개됨 | [www.scourt.go.kr](https://www.scourt.go.kr/portal/news/NewsViewAction.work?gubun=3&seqnum=2788) |
+| 2026-01-05 | 작은 쇼핑몰·병원·대학 누리집 17곳 연쇄 해킹과 자료 판매 | 공개됨 | [zdnet.co.kr](https://zdnet.co.kr/view/?no=20260105134654) |
 
 ## 8. 고치는 방법
 

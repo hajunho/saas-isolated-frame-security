@@ -11,7 +11,7 @@
 - 결정한 날에 처분이 정해졌습니다. 그 뒤의 소송 결과는 확인하지 못했습니다.
 - 처분 칸에는 과징금과 과태료만 적었습니다. 시정명령, 공표명령, 개선권고, 경고가 함께 내려진 결정도 있습니다. 금액은 만 원 단위까지만 적었습니다. 한 사람이 운영하는 곳은 이름을 적지 않았습니다.
 
-> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to P36 lead to the countermeasures in this repository.
+> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to ${korea.problems.filter((problem) => problem.id !== UNKNOWN_PROBLEM).at(-1).id} lead to the countermeasures in this repository.
 
 ## 1. 무엇이 많았나
 
@@ -33,7 +33,7 @@
 | [P28](KOREA_INCIDENTS_2025_2026.md#p28) 본인 확인이 약한 초기화와 상담 창구 | 5 | 있음 |
 | [P35](KOREA_INCIDENTS_2025_2026.md#p35) 종이 서류와 버린 저장장치 | 5 | 일부 |
 | [P13](KOREA_INCIDENTS_2025_2026.md#p13) 업데이트하지 않은 서버와 잊힌 서버 | 4 | 일부 |
-| [P99](KOREA_INCIDENTS_2025_2026.md#p99) 원인이 공개되지 않음 | 4 | 모름 |
+| [P99](KOREA_INCIDENTS_2025_2026.md#p99) 원인의 일부나 전부가 공개되지 않음 | 4 | 모름 |
 | [P10](KOREA_INCIDENTS_2025_2026.md#p10) 내부 직원과 퇴사자 | 3 | 일부 |
 | [P34](KOREA_INCIDENTS_2025_2026.md#p34) 확인 단계를 건너뛰는 결함 | 3 | 있음 |
 | [P03](KOREA_INCIDENTS_2025_2026.md#p03) 다른 곳에서 유출된 비밀번호로 로그인 시도 | 2 | 있음 |
@@ -95,7 +95,7 @@
 | 2026-08-12<br>[제2026-215-332호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0636) | 한국전기기술인협회<br>(전기 기술인 단체) | 시범 운영하던 시스템의 관리자 계정이 뚫려 회원정보가 나갔다. 비밀번호가 쉽게 알아낼 수 있는 값이었고, 관리자 화면이 인터넷에서 아이디와 비밀번호만으로 열렸다. 접속 위치를 제한하거나 침입을 막는 장치도 없었다.<br>함께 볼 것: [P33](KOREA_INCIDENTS_2025_2026.md#p33) | 2024-04-30<br>회원 633명 | 과태료 270만 원 |
 | 2026-07-22<br>[제2026-214-269호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0551) | 개인사업자<br>(온라인 디자인·편집 서비스) | 누군가 홈페이지 관리자 화면에 들어가 이용자 정보를 엑셀 파일로 내려받아 메신저 채널에 공개했다. 관리자 화면은 어디서나 아이디와 비밀번호만으로 들어갈 수 있었고, 접속기록도 1년 이상 보관하지 않았다.<br>함께 볼 것: [P19](KOREA_INCIDENTS_2025_2026.md#p19) | 2024-11-12 \~ 2024-12-06 (추정)<br>이용자 약 1,100명 | 과태료 450만 원 |
 | 2026-07-22<br>[제2026-214-293호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0550) | 용인시장학재단<br>(장학사업 공공기관) | 해커가 관리자로 접속해 학자금 이자 지원 신청서류를 내려받고, 관리자 계정정보와 함께 메신저에 올렸다. 관리자 화면에 외부에서도 추가 인증 없이 아이디와 비밀번호만으로 들어갈 수 있었고, 접속 위치도 제한하지 않았다. 서류 속 주민등록번호 6건은 암호화되지 않았다.<br>함께 볼 것: [P17](KOREA_INCIDENTS_2025_2026.md#p17) | 2024-01-28<br>이자 지원 신청자 43명 | 과태료 360만 원 |
-| 2026-07-08<br>[제2026-213-266호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0530) | [가톨릭출판사](korea/2026.md#catholic-publisher-2024-hr-mailbox)<br>(종교 서적 출판·용품 판매) | 누군가 입사지원서를 받던 공용 메일 계정에 들어간 것으로 추정된다. 지원자 28명은 면접용 앱을 설치하라는 가짜 문자를 받았다. 2단계 인증을 쓸 수 있었지만 아이디와 비밀번호만으로 접속하게 두었다.<br>함께 볼 것: [P36](KOREA_INCIDENTS_2025_2026.md#p36) | 2024-11-02 (추정)<br>입사지원자 111명 (추정) | 과태료 360만 원 |
+| 2026-07-08<br>[제2026-213-266호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0530) | [가톨릭출판사](korea/2025.md#catholic-publisher-2024-hr-mailbox)<br>(종교 서적 출판·용품 판매) | 누군가 입사지원서를 받던 공용 메일 계정에 들어간 것으로 추정된다. 지원자 28명은 면접용 앱을 설치하라는 가짜 문자를 받았다. 2단계 인증을 쓸 수 있었지만 아이디와 비밀번호만으로 접속하게 두었다.<br>함께 볼 것: [P36](KOREA_INCIDENTS_2025_2026.md#p36) | 2024-11-02 (추정)<br>입사지원자 111명 (추정) | 과태료 360만 원 |
 | 2026-07-08<br>[제2026-213-268호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0525) | 데일리팜<br>(약학 전문 뉴스) | 누군가 관리자 계정으로 들어와 회원정보를 조회했다. 밖에서 아이디와 비밀번호만으로 접속됐고, 직원별로 권한을 나누지 않았다. 접속기록은 1년 이상 보관하지 않았다. 홈페이지 공지는 이틀 뒤에 했지만 회원 통지는 1년 10개월 뒤에 했다.<br>함께 볼 것: [P20](KOREA_INCIDENTS_2025_2026.md#p20), [P19](KOREA_INCIDENTS_2025_2026.md#p19) | 2024-01-28 (알게 된 날)<br>회원 22명 | 과태료 900만 원 |
 | 2026-06-24<br>[제2026-212-245호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0481) | 농협중앙회 신용협동조합<br>(직장 신협, 임직원 복지몰) | 개발 협력사 직원의 PC가 정보를 훔치는 악성 프로그램에 감염돼 복지몰 관리자 계정이 나갔고, 해커가 이 계정으로 회원정보를 조회했다. 관리자 화면에 접속 위치 제한, 추가 인증, 접속기록이 없었고 개인정보 업무를 맡기면서 법이 정한 문서도 쓰지 않았다.<br>함께 볼 것: [P11](KOREA_INCIDENTS_2025_2026.md#p11), [P08](KOREA_INCIDENTS_2025_2026.md#p08), [P19](KOREA_INCIDENTS_2025_2026.md#p19) | 2025-02-28 \~ 2025-05-07<br>회원 30명 | 과태료 410만 원 |
 | 2026-04-22<br>[제2026-006-050호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2026-0294) | [KS한국고용정보](korea/2025.md#ks-employment-info-2025-hr-system)<br>(콜센터 대행) | 누군가 인사시스템 관리자 계정으로 밖에서 접속해 직원 정보를 내려받고, 웹페이지의 약점으로 인사서류까지 가져갔다. 아이디와 비밀번호만으로 접속됐고, 서류 속 주민등록번호는 암호화하지 않았다. 기간이 지난 자료도 남아 있었다.<br>함께 볼 것: [P17](KOREA_INCIDENTS_2025_2026.md#p17), [P18](KOREA_INCIDENTS_2025_2026.md#p18), [P19](KOREA_INCIDENTS_2025_2026.md#p19) | 2025-04-15 \~ 2025-04-18<br>임직원·교육생 약 4만 900명 | 과징금 35억 3,700만 원, 과태료 420만 원 |
@@ -174,7 +174,7 @@
 | 2025-11-20<br>[제2025-221-439호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2025-0829) | 수원상공회의소<br>(기업 안내·무역증명 발급) | 교육생이 파쇄할 신청서 더미를 배경으로 사진을 찍어 SNS에 올려, 맨 위 서류의 이름과 주민등록번호 등이 보였다. 위원회는 안전조치 위반으로 보지 않았고, 72시간을 넘겨 신고하고 통지한 점만 위반으로 보았다.<br>함께 볼 것: [P21](KOREA_INCIDENTS_2025_2026.md#p21), [P20](KOREA_INCIDENTS_2025_2026.md#p20) | 시점 불명 (2025-04-16 확인)<br>1명 | 과태료 360만 원 |
 | 2025-04-23<br>[제2025-208-192호](https://www.pipc.go.kr/np/default/agenda.do?op=view&mCode=E030010000&idxId=2025-0328) | 개인사업자<br>(비자 발급 대행) | 비자 발급이 끝난 신청서와 여권 사본을 버리면서, 파쇄기가 고장 나자 파쇄하지 않고 분리수거장에 내놓았다. 서류는 경찰이 회수했다. 끝난 서류를 제때 파기하지 않은 점과 유출을 알리지 않은 점도 위반으로 보았다.<br>함께 볼 것: [P18](KOREA_INCIDENTS_2025_2026.md#p18), [P20](KOREA_INCIDENTS_2025_2026.md#p20) | 2024-04-03<br>신청자 약 900명 | 과태료 540만 원 |
 
-### <a id="p99"></a>P99 원인이 공개되지 않음: 4건
+### <a id="p99"></a>P99 원인의 일부나 전부가 공개되지 않음: 4건
 
 막는 방법: [P99](KOREA_INCIDENTS_2025_2026.md#p99)
 

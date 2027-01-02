@@ -95,14 +95,13 @@ function brokenLinks(root) {
 
 /**
  * Bold text that stays plain. GitHub does not end it at **(예)**는, where a sign stands before the stars and a
- * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works. In a line that begins with
- * a tag such as <details> nothing becomes bold. Not checked: three stars in a row, and bold text across cells of a table.
+ * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works. Not checked: three stars in a
+ * row, and bold text across cells of a table.
  */
 function plainStars(line) {
   const text = line.replace(/`[^`]*`/g, (code) => `\`${'x'.repeat(code.length - 2)}\``);
   const isSign = (char) => /[\p{P}$+<=>^`|~]/u.test(char); // GitHub counts only the symbols of ASCII, so ℃ is not a sign
   const isBlank = (char) => char === undefined || /\s/.test(char);
-  if (/^ {0,3}<\/?(?:details|summary|div|p|table|tr|td|th|center)\b/i.test(text) && text.includes('**')) return true;
   let open = false;
   for (const { index } of text.matchAll(/(?<![\\*])\*\*(?!\*)/g)) {
     const [inside, outside] = open ? [text[index - 1], text[index + 2]] : [text[index + 2], text[index - 1]];
@@ -112,9 +111,17 @@ function plainStars(line) {
   return open;
 }
 
+// From a line that begins with one of these tags to the next empty line GitHub reads no Markdown at all.
+const HTML_BLOCK = /^ {0,3}<\/?(?:details|summary|div|p|table|thead|tbody|tr|td|th|center|h[1-6]|[uo]l|li|d[ldt]|blockquote|section|header|footer|hr)\b/i;
+
 /** Every line with such stars as "document: line". */
-const shownStars = (root) => documentsIn(root).flatMap((file) => [...textLines(fs.readFileSync(file, 'utf8'))].filter(plainStars)
-  .map((line) => `${path.relative(root, file).split(path.sep).join('/')}: ${line.trim().slice(0, 100)}`));
+const shownStars = (root) => documentsIn(root).flatMap((file) => {
+  let inHtml = false;
+  return [...textLines(fs.readFileSync(file, 'utf8'))].filter((line) => {
+    inHtml = line.trim() !== '' && (inHtml || HTML_BLOCK.test(line));
+    return inHtml ? line.includes('**') : plainStars(line);
+  }).map((line) => `${path.relative(root, file).split(path.sep).join('/')}: ${line.trim().slice(0, 100)}`);
+});
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');

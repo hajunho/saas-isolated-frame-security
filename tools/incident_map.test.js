@@ -29,7 +29,7 @@ function example() {
       sources: [{ publisher: '신문', url: 'https://news.example.com/1', date: '2026-05-01', kind: 'news' }],
     }],
     rules: { statistics: [], laws: [], support: [] },
-    coverage: { period_ko: '2026년.', searched_at: '2027-01-02', limits_ko: ['일부만 봤다.'], next_ko: [], searches: [{ topic: 'a', queries: ['b', 'c'] }] },
+    coverage: { period_ko: '2026년.', searched_at: '2027-01-02', limits_ko: ['일부만 봤다.'], next_ko: [], waiting_ko: [], searches: [{ topic: 'a', queries: ['b', 'c'] }] },
   };
 }
 
@@ -50,7 +50,7 @@ function abroadExample() {
       verbatim: true, free_text_reason: '법 조문', deadline_ko: '3~5일', who_ko: '일본 고객이 있는 회사', authority_orig: '委員会', authority_ko: '위원회', source_url: 'https://law.example.jp/1' }],
     rules_overview: [{ country: 'JP', applies_ko: '일본 고객이 있으면.', authority_deadline_ko: '3~5일', people_deadline_ko: '빨리', first_step_ko: '위원회에 보고한다.', authority_ko: '위원회', report_url: 'https://report.example.jp/', rule_ids: ['jp-report'] }],
     statistics: [{ country: 'JP', lang: 'ja', name_orig: '件数', name_ko: '건수', what_orig: '十件。', what_ko: '열 건.', period: '2025년', publisher: '警察庁', url: 'https://police.example.jp/1' }],
-    coverage: { limits_ko: ['일부만 봤다.'], searches: [{ topic: 'a', queries: ['b'] }] },
+    coverage: { limits_ko: ['일부만 봤다.'], waiting_ko: [], searches: [{ topic: 'a', queries: ['b'] }] },
   };
 }
 
@@ -141,10 +141,15 @@ test('an incident needs a source, a problem type and an honest cause', () => {
   assert.match(problemsAfter(set({ sources: [] })), /needs a source/);
   assert.match(problemsAfter(set({ sources: [{ publisher: '신문', url: 'http://news.example.com/1', kind: 'news' }] })), /plain https/);
   assert.match(problemsAfter(set({ sources: [{ publisher: '신문', url: 'https://a.example.com/1)', kind: 'news' }] })), /plain https/);
-  assert.match(problemsAfter(set({ problems: [] })), /at least one problem id/);
+  for (const problems of [[], 5, { P01: true }, null]) assert.match(problemsAfter(set({ problems })), /at least one problem id/);
   assert.match(problemsAfter(set({ problems: ['P77'] })), /no problem "P77"/);
   assert.match(problemsAfter(set({ problems: ['P01', 'P01'] })), /twice/);
   assert.match(problemsAfter(set({ causes: [{ cause_ko: '공격자 주장', basis: 'claimed' }] })), /add P99/);
+  const wayIn = { cause_ko: '들어온 길은 공개되지 않음', basis: 'unknown' };
+  const [confirmed] = example().incidents[0].causes;
+  assert.match(problemsAfter(set({ causes: [confirmed, wayIn] })), /add P99/, 'one open question is enough');
+  assert.equal(problemsAfter(set({ causes: [confirmed, wayIn], problems: ['P01', 'P99'] })), '');
+  assert.match(problemsAfter(set({ problems: ['P01', 'P99'] })), /P99 needs a cause with the basis "unknown"/);
   assert.match(problemsAfter(set({ causes: [{ cause_ko: '주인 확인 누락', basis: 'sure' }] })), /no basis "sure"/);
   assert.match(problemsAfter(set({ occurred: '2026-04 or earlier' })), /"occurred" must be dates/);
   assert.match(problemsAfter(set({ disclosed: '2026-02-30' })), /disclosed/);
@@ -163,6 +168,7 @@ test('an incident needs a source, a problem type and an honest cause', () => {
   assert.match(problemsAfter((data) => { data.incidents.push({ ...example().incidents[0], id: 'shop-again' }); }), /"가게 주문 노출" is there twice/);
   assert.match(problemsAfter((data) => { delete data.problems[0].controls; }), /does not fit its controls/);
   assert.match(problemsAfter((data) => { data.as_of = '2027-01'; }), /must be a date/);
+  for (const key of ['title_ko', 'written_by']) assert.match(problemsAfter((data) => { delete data[key]; }), new RegExp(`the data: "${key}" is empty`));
   assert.match(problemsAfter((data) => { data.as_of = '2999-01-02'; }), /in the future/);
   assert.match(problemsAfter((data) => { data.coverage.next_ko = [{ what_ko: '목록', url: 'example.com' }]; }), /coverage\.next_ko/);
   assert.match(problemsAfter((data) => data.incidents.push(example().incidents[0])), /"shop-2026-order" is there twice/);
@@ -181,6 +187,24 @@ test('the documents link the incident, the problem and the code to each other', 
   assert.match(list, /\(\.\.\/KOREA_INCIDENTS_2025_2026\.md#p01\)/);
   assert.match(list, /\[당국\] 주인 확인 누락/);
   assert.match(list, /\[신문 2026-05-01\]\(https:\/\/news\.example\.com\/1\)/);
+});
+
+test('each page says what its first day means, and a ruling or a warning is published, not found out', () => {
+  const data = example();
+  const abroad = abroadExample();
+  const pages = () => [listOf(data), new Map(world.render(abroad, data)).get('docs/world/JAPAN.md')];
+  for (const page of pages()) {
+    assert.match(page, /\n- \*\*일어난 때\*\*: 2026-04 \/ \*\*처음 알려짐\*\*: 2026-05-01\n/);
+    assert.match(page, /"처음 알려짐"은 누리집 공지, 피해자에게 보낸 문자나 메일, 첫 기사 가운데/);
+    assert.ok(!page.includes('처분 공개'));
+  }
+  Object.assign(data.incidents[0], { type: 'advisory', occurred: 'unknown' });
+  Object.assign(abroad.incidents[0], { type: 'enforcement', occurred: 'unknown' });
+  const [warning, ruling] = pages();
+  assert.match(warning, /\*\*일어난 때\*\*: 확인하지 못함 \/ \*\*공개\*\*: 2026-05-01\n/);
+  // Without these words a fine of today reads as if the company had kept the incident secret until today.
+  assert.match(ruling, /\*\*일어난 때\*\*: 확인하지 못함 \/ \*\*처분 공개\*\*: 2026-05-01\n/);
+  assert.match(ruling, /"처분 공개"는 당국의 처분이나 판결이 공개된 날입니다\. 사고는 그 전에 이미 알려졌을 수 있습니다\./);
 });
 
 test('the kind of business is known, and its table shows the most frequent problems of both lists', () => {
@@ -206,6 +230,12 @@ test('text from the data cannot start HTML or break a table', () => {
   assert.ok(list.includes('&lt;script>alert(1)&lt;/script> \\| 둘\\~셋'));
   data.problems[0].what_ko = '<b>1~8월</b> `a~<b>` [밖](b.md)';
   assert.ok(mapOf(data).includes('&lt;b>1\\~8월&lt;/b> `a~<b>` [밖](b.md)'));
+  // One of these in a name would end the link too early, or GitHub would read it as Markdown
+  data.incidents[0].name_ko = '가게 [A] _주문_ `x` *y* ~z~ | 노출\\';
+  const words = '가게 \\[A\\] \\_주문\\_ \\`x\\` \\*y\\* \\~z\\~ \\| 노출\\\\';
+  assert.ok(mapOf(data).includes(`- 2026-05-01 [${words}](korea/2026.md#shop-2026-order)`));
+  data.incidents[0].sources[0].publisher = '신문]';
+  assert.ok(listOf(data).includes('[신문\\] 2026-05-01](https://news.example.com/1)'));
 });
 
 test('a damaged data file is named, a page that nobody writes any more is found', (t) => {
@@ -265,7 +295,7 @@ test('the incidents in Korea stand on one page per year, and a page that GitHub 
     assert.equal(errors.mock.callCount(), 1);
     return errors.mock.calls[0].arguments[0];
   };
-  assert.match(advice(['2026-05']), /docs\/korea\/2026-05\.md has 24\d{4} bytes\. .* Add a day such as "2026-05-16" to/);
+  assert.match(advice(['2026-05']), /docs\/korea\/2026-05\.md has 24\d{4} bytes\. .* Add a day such as "2026-05-16" \(an earlier one if the month is split already\) to/);
   assert.match(advice(['2026-05-01']), /docs\/korea\/2026-05-01\.md has 24\d{4} bytes\. .* Add a later day of this month to/);
   const long = () => Object.assign(data, { incidents: [{ ...data.incidents[0], summary_ko: '주문이 보였다.' }], problems: [{ ...data.problems[0], what_ko: '가'.repeat(67_000) }, data.problems[1]] });
   assert.match(advice([], long), /docs\/KOREA_INCIDENTS_2025_2026\.md has 20\d{4} bytes\. Above about 200000 bytes .* No setting helps here/);
@@ -295,7 +325,7 @@ test('a month with many incidents can have a page of its own, and every link kno
   assert.match(pages.get(world.DOC), /\[일본\(2026년 5월 제외\)\]\(world\/JAPAN\.md\)<br>\[일본 2026년 5월\]\(world\/JAPAN_2026-05\.md\) \| 2 \| 일본/);
   assert.match(pages.get(world.DOC), /\(world\/JAPAN_2026-05\.md#shop-2026-jp\) \(일본\)\n/);
 
-  for (const [months, message] of [[['2026-04'], /no incident became known in "2026-04"/], [['2026-5'], /no incident became known/], [['2026-05', '2026-05'], /is there twice/], ['2026-05', /must be a list/]]) {
+  for (const [months, message] of [[['2026-04'], /no incident became known in "2026-04"/], [['2026-5'], /must be a month such as/], [['2026-05', '2026-05'], /is there twice/], ['2026-05', /must be a list/]]) {
     assert.match(problemsAfter((changed) => { changed.months_with_own_page = months; }), message);
     abroad.pages[0].months_with_own_page = months;
     assert.match(world.findProblems(abroad, data).join('\n'), message);
@@ -327,9 +357,16 @@ test('a month that is too long for one page can be split at a day', () => {
   assert.deepEqual(idsIn(pages.get('docs/world/JAPAN_2026-05-16.md')), ['2026-05-31', '2026-05-16']);
   assert.match(pages.get('docs/world/BY_PROBLEM.md'), /\(JAPAN_2026-05-16\.md#shop-2026-jp-2026-05-31\)/);
 
-  for (const day of ['2026-05-', '2026-05-32', '2026-05-1', '2026-07-01']) {
-    assert.match(problemsAfter((changed) => { changed.months_with_own_page = [day]; }), /no incident became known in/);
+  for (const [day, message] of [['2026-05-', /must be a month such as/], ['2026-05-32', /must be a month such as/], ['2026-05-1', /must be a month such as/], ['2026-07-01', /no incident became known in/]]) {
+    assert.match(problemsAfter((changed) => { changed.months_with_own_page = [day]; }), message);
   }
+
+  data.months_with_own_page = ['2026-05', '2026-05-15', '2026-05-31']; // split at two days
+  abroad.pages[0].months_with_own_page = data.months_with_own_page;
+  const split = new Map([...renderLists(data), ...world.render(abroad, data)]);
+  assert.match(split.get('docs/korea/2026-05-15.md'), /^# 한국 사고 목록: 2026년 5월 15일부터\(5월 31일부터 제외\) 알려진 2건$/m);
+  assert.match(split.get('docs/korea/2026-05-31.md'), /^# 한국 사고 목록: 2026년 5월 31일부터 알려진 1건$/m);
+  assert.match(split.get('docs/world/JAPAN_2026-05-15.md'), /^# 일본 2026년 5월 15일부터\(5월 31일부터 제외\): 침해사고$/m);
 });
 
 test('the numbers, the titles of the pages and the links between the lists fit the incidents', () => {
@@ -352,7 +389,11 @@ test('the numbers, the titles of the pages and the links between the lists fit t
   const byProblem = pages.get('docs/korea/BY_PROBLEM.md');
   assert.deepEqual(byProblem.match(/^## .*$/gm), ['## <a id="p01"></a>P01 조회 기능: 2건', '## <a id="p99"></a>P99 원인 모름: 4건']);
   assert.match(byProblem, /\[해외 사고의 문제별 목록\]\(\.\.\/world\/BY_PROBLEM\.md\)/);
+  const [closed, open, claimed] = ['official', 'unknown', 'claimed'].map((basis) => ({ cause_ko: '원인', basis }));
+  data.incidents.slice(1, 4).forEach((incident, index) => { incident.causes = [[closed, open], [open, claimed], [claimed]][index]; });
   const map = mapOf(data, abroad);
+  assert.match(map, /^P99에는 들어온 길처럼 .* 확인된 원인이 하나도 없는 사고는 한국 2건, 해외 0건입니다\.$/m);
+  assert.match(map, /^\| \[P99\]\(#p99\) 원인 모름 \| 4 \| 0 \| 1 \| 모름 \|/m);
   assert.match(map, /\[한국 2건\]\(korea\/BY_PROBLEM\.md#p01\), \[해외 1건\]\(world\/BY_PROBLEM\.md#p01\)/);
   assert.match(map, /\[한국 4건\]\(korea\/BY_PROBLEM\.md#p99\), \[개인정보/); // none abroad: no link to a heading that is not there
   assert.doesNotMatch(map.split('<a id="p02">')[1].split('\n### ')[0], /관련 사고|BY_PROBLEM/);
@@ -417,6 +458,32 @@ test('wrong data writes nothing', (t) => {
   assert.ok(!fs.existsSync(path.join(third, MAP_DOC)));
 });
 
+test('incidents that wait for somebody to write them up stand in a table of their own', () => {
+  const waits = { date: '2026-12-04', name_ko: '상담 앱 | 일기 유출', cause_public: false, url: 'https://news.example.com/2' };
+  const later = { date: '2026-12-31', name_ko: '가게 계정 도용', cause_public: true, url: 'https://news.example.com/3' };
+  const data = example();
+  const abroad = abroadExample();
+  data.coverage.waiting_ko = [waits, later];
+  assert.equal(findProblems(data, root).join('\n'), '');
+  const map = mapOf(data, abroad);
+  assert.match(map, /아직 정리하지 못한 사고 2건[\s\S]*\| 2026-12-31 \| 가게 계정 도용 \| 공개됨 \| \[news\.example\.com\]\(https:\/\/news\.example\.com\/3\) \|\n\| 2026-12-04 \| 상담 앱 \\\| 일기 유출 \| 모름 \|/);
+  assert.doesNotMatch(mapOf(), /아직 정리하지 못한/, 'an empty list needs no table');
+  const overseas = () => world.render(abroad, data).find(([file]) => file === world.DOC)[1];
+  assert.doesNotMatch(overseas(), /아직 정리하지 못한/);
+  abroad.coverage.waiting_ko = [waits];
+  assert.match(overseas(), /아직 정리하지 못한 사고 1건/);
+
+  const wrongWith = (change) => [
+    problemsAfter((korea) => { korea.coverage.waiting_ko = change; }),
+    abroadAfter((world_) => { world_.coverage.waiting_ko = change; }),
+  ];
+  const expected = [
+    [undefined, /must be a list/], [[waits, waits], /is there twice/], [[{ ...waits, name_ko: '' }], /"name_ko" is empty/], [[{ ...waits, date: '2026-13' }], /bad date: 2026-13/],
+    [[{ ...waits, date: '2027-02-01' }], /bad date/], [[{ ...waits, url: 'http://news.example.com/2' }], /plain https/], [[{ ...waits, cause_public: 'yes' }], /true or false/], [[{ ...waits, why: 'x' }], /no field "why"/], [[null], /every entry needs "date"/], [['x', waits], /every entry needs "date"/],
+  ];
+  for (const [list, message] of expected) for (const answer of wrongWith(list)) assert.match(answer, message);
+});
+
 test('official decisions: every field is checked, and an incident must be in the long list', () => {
   const after = (values) => {
     const official = officialExample();
@@ -444,7 +511,8 @@ test('official decisions: every field is checked, and an incident must be in the
   assert.match(decisions.findProblems(official, example()).join('\n'), /in the future[\s\S]*an empty text/);
   const silent = officialExample();
   silent.learned_ko = [' '];
-  assert.match(decisions.findProblems(silent, example()).join('\n'), /an empty text/);
+  delete silent.title_ko;
+  assert.match(decisions.findProblems(silent, example()).join('\n'), /"title_ko" is empty[\s\S]*an empty text/);
 });
 
 test('official decisions: each stands once, under its first problem, and the map leads there', () => {
@@ -494,6 +562,9 @@ test('overseas data: every text in two languages, each in the right one', () => 
   assert.match(abroadAfter(set({ sources: [unread] })), /"opened"/);
   assert.match(abroadAfter(set({ sources: [{ ...unread, opened: false }] })), /somebody has read/);
   assert.match(abroadAfter(set({ id: 'shop-2026-order' })), /twice/); // the id of an incident in Korea
+  assert.match(abroadAfter((data) => { delete data.written_by; }), /"written_by" is empty/);
+  for (const file of ['docs/world/RULES.md', 'docs/world/BY_PROBLEM.md', 'docs/EUROPE.md']) assert.match(abroadAfter((data) => { data.pages[1].file = file; }), /us: bad file name/, file);
+  assert.match(abroadAfter((data) => { data.pages[1].file = data.pages[0].file; }), /"docs\/world\/JAPAN\.md" is there twice/);
 });
 
 test('overseas data: a copied text says why it may be copied, and stays short', () => {

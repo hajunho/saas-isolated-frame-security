@@ -10,7 +10,7 @@
 
 const path = require('node:path');
 const {
-  BASIS_LABEL, BY_PROBLEM, ownMonth, monthName, withoutMonths, renderByProblem, isText, isDay, isHttps, createReport, md, rich, link, anchor, count, generated, newestFirst,
+  BASIS_LABEL, BY_PROBLEM, ownMonth, monthName, isLaterDay, withoutMonths, renderByProblem, renderWaiting, whenItWas, FIRST_DAY, DECISION_DAY, isText, isDay, isHttps, createReport, md, rich, link, linkText, anchor, count, generated, newestFirst,
 } = require('./incident_common');
 
 const DATA = 'docs/WORLD_INCIDENTS_2025_2026.json';
@@ -30,7 +30,7 @@ const MAX_QUOTE = 1200; // characters: a quote shows the decisive sentences, not
 // Checks
 // ---------------------------------------------------------------------------------------------------
 function findProblems(world, korea, now = Date.now()) {
-  const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident } = createReport();
+  const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident, checkWaiting } = createReport();
   const problemIds = new Set(korea.problems.map((problem) => problem.id));
   const pages = new Set(world.pages.map((page) => page.key));
   const needBoth = (where, item, names) => {
@@ -51,15 +51,17 @@ function findProblems(world, korea, now = Date.now()) {
     if (!Object.hasOwn(world.languages, item.lang)) say(where, `name the language "${item.lang}" in "languages"`);
   };
 
+  needText('the world data', world, ['title_ko', 'written_by']);
   checkAsOf('world as_of', world.as_of, now);
   if (world.months_with_own_page) say('world', '"months_with_own_page" belongs to a region in "pages"');
   unique('world incidents', [...korea.incidents, ...world.incidents].map((incident) => incident.id));
   unique('world incidents', world.incidents.map((incident) => incident.name_ko));
+  unique('pages', world.pages.map((page) => page.file));
   const pageOfCountry = new Map();
   for (const page of world.pages) {
-    if (!/^docs\/world\/[A-Z_]+\.md$/.test(page.file) || page.file === RULES_DOC) say(page.key, `bad file name ${page.file}`);
+    if (!/^docs\/world\/[A-Z_]+\.md$/.test(page.file) || [RULES_DOC, `docs/world/${BY_PROBLEM}`].includes(page.file)) say(page.key, `bad file name ${page.file}`);
     onlyKeys(page.key, page, ['key', 'file', 'months_with_own_page', 'title_ko', 'short_ko', 'intro_ko']);
-    needText(page.key, page, ['title_ko', 'intro_ko']);
+    needText(page.key, page, ['title_ko', 'intro_ko', ...('short_ko' in page ? ['short_ko'] : [])]);
     checkOwnMonths(page.key, page, world.incidents.filter((incident) => incident.page === page.key));
   }
   for (const incident of world.incidents) {
@@ -128,6 +130,7 @@ function findProblems(world, korea, now = Date.now()) {
     if (!finding.incidents?.length || !finding.incidents.every((id) => incidentIds.has(id))) say(where, '"incidents" must name incidents in this file');
   }
   for (const text of [...world.reading_ko, ...world.coverage.limits_ko]) if (!isText(text)) say('world', 'an empty text');
+  checkWaiting(world.coverage.waiting_ko, world.as_of);
   return wrong;
 }
 
@@ -143,7 +146,7 @@ const fileOf = (page, month) => (month ? page.file.replace(/\.md$/, `_${month}.m
 function pagesOf(world, page) {
   const incidents = newestFirst(world.incidents.filter((incident) => incident.page === page.key));
   return [...new Set([...incidents.map((incident) => ownMonth(page, incident)), ''])].map((month) => {
-    const others = (page.months_with_own_page ?? []).filter((other) => other !== month && other.startsWith(month));
+    const others = (page.months_with_own_page ?? []).filter((other) => other !== month && (other.startsWith(month) || isLaterDay(other, month)));
     return [
       fileOf(page, month),
       page.title_ko + (month && ` ${monthName(month)}`) + withoutMonths(others, month.slice(0, 4)),
@@ -154,7 +157,7 @@ function pagesOf(world, page) {
 /** A link to one incident from a document in the folder `from`. */
 function linkTo(world, incident, from = 'docs') {
   const page = pageOf(world, incident);
-  return `[${md(incident.name_ko)}](${path.posix.relative(from, fileOf(page, ownMonth(page, incident)))}#${incident.id}) (${world.countries[incident.country]})`;
+  return `[${linkText(incident.name_ko)}](${path.posix.relative(from, fileOf(page, ownMonth(page, incident)))}#${incident.id}) (${world.countries[incident.country]})`;
 }
 
 /** The original first, the Korean translation directly below it. */
@@ -169,7 +172,7 @@ function renderIncident(world, korea, incident) {
   const out = [`### ${anchor(incident.id)}${md(incident.name_ko)}${type}`, '', `**${md(incident.name_orig)}**`, '',
     `- **나라**: ${world.countries[incident.country]}`,
     `- **대상**: ${md(incident.org_ko)}${nameAbroad}`, `- **업종**: ${md(korea.sectors[incident.sector])}`,
-    `- **때**: ${incident.occurred === 'unknown' ? '사고가 난 때는 확인하지 못함' : `${md(incident.occurred)} 발생`}, ${incident.disclosed} 공개`, '',
+    whenItWas(incident), '',
     '**무슨 일이 있었나**', '', ...both('summary'),
     '**규모**', '', ...both('scale'),
     '**원인**', ''];
@@ -181,19 +184,19 @@ function renderIncident(world, korea, incident) {
   }
   if (incident.unknowns_ko.length) out.push(`- **모르는 것**: ${md(incident.unknowns_ko.join(' / '))}`);
   out.push(`- **배울 점**: ${md(incident.lesson_ko)}`,
-    `- **문제와 대비책**: ${incident.problems.map((id) => `[${id} ${md(names.get(id))}](../${KOREA_MAP}#${id.toLowerCase()})`).join(', ')}`,
+    `- **문제와 대비책**: ${incident.problems.map((id) => `[${id} ${linkText(names.get(id))}](../${KOREA_MAP}#${id.toLowerCase()})`).join(', ')}`,
     `- **기사와 발표 원문**: ${incident.sources.map((source) => `${link(source.publisher, source.url)} ${[source.date, source.lang && world.languages[source.lang], !source.opened && '직접 열지 못함'].filter(Boolean).join(', ')}`).join(' · ')}`, '');
   return out;
 }
 
 function renderPage(world, korea, page, [file, name, incidents]) {
-  const others = pagesOf(world, page).filter(([other]) => other !== file).map(([other, title]) => `[${md(title)}](${path.posix.basename(other)})`);
+  const others = pagesOf(world, page).filter(([other]) => other !== file).map(([other, title]) => `[${linkText(title)}](${path.posix.basename(other)})`);
   const out = [generated(DATA), `# ${name}: 침해사고${file === page.file ? ' 2025~2026' : ''}`, '', rich(page.intro_ko), '',
     `사고 ${incidents.length}건을 최근에 알려진 것부터 적었습니다. 기준일은 ${world.as_of}입니다.${others.length ? ` 다른 기간: ${others.join(', ')}` : ''}`, '',
     `[전체 안내](../${path.posix.basename(DOC)}) · [문제와 대비책](../${KOREA_MAP}) · [문제별 목록](${BY_PROBLEM})`, '',
-    ...world.reading_ko.map((text) => `- ${rich(text)}`), '',
+    ...[...world.reading_ko, FIRST_DAY, ...(incidents.some((incident) => incident.type === 'enforcement') ? [DECISION_DAY] : [])].map((text) => `- ${rich(text)}`), '',
     '<details><summary>이 문서의 사고 목록</summary>', '',
-    ...incidents.map((incident) => `- ${incident.disclosed} [${md(incident.name_ko)}](#${incident.id}) (${world.countries[incident.country]})`), '', '</details>', ''];
+    ...incidents.map((incident) => `- ${incident.disclosed} [${linkText(incident.name_ko)}](#${incident.id}) (${world.countries[incident.country]})`), '', '</details>', ''];
   for (const incident of incidents) out.push(...renderIncident(world, korea, incident));
   return out.join('\n');
 }
@@ -240,7 +243,7 @@ function renderOverview(world, korea) {
     '## 1. 나라별 문서', '', '| 문서 | 사고 | 나라 |', '|---|---:|---|'];
   for (const [page, incidents] of byPage) {
     const countries = [...new Set(incidents.map((incident) => world.countries[incident.country]))].sort((a, b) => a.localeCompare(b, 'ko'));
-    out.push(`| ${pagesOf(world, page).map(([file, title]) => `[${md(title)}](${name(file)})`).join('<br>')} | ${incidents.length} | ${countries.join(', ')} |`);
+    out.push(`| ${pagesOf(world, page).map(([file, title]) => `[${linkText(title)}](${name(file)})`).join('<br>')} | ${incidents.length} | ${countries.join(', ')} |`);
   }
   out.push(`| [나라별 신고와 안내](${name(RULES_DOC)}) | | ${[...new Set(world.rules.map((rule) => world.countries[rule.country]))].join(', ')} |`, '',
     '## 2. 어떤 문제가 많았나', '',
@@ -266,7 +269,8 @@ function renderOverview(world, korea) {
     if (!sameReport(world.statistics[index + 1])) out.push(`출처: ${link(item.publisher, item.url)}`, '');
   });
   out.push('## 5. 조사한 방법과 빠진 것', '', ...world.coverage.limits_ko.map((text) => `- ${rich(text)}`),
-    `- 쓴 검색어 ${world.coverage.searches.reduce((sum, item) => sum + item.queries.length, 0)}개는 데이터 파일의 \`coverage.searches\`에 모두 있습니다.`, '',
+    `- 쓴 검색어 ${world.coverage.searches.reduce((sum, item) => sum + item.queries.length, 0)}개는 데이터 파일의 \`coverage.searches\`에 모두 있습니다.`,
+    ...renderWaiting(world.coverage.waiting_ko), '',
     `고칠 때는 [${path.posix.basename(DATA)}](${path.posix.basename(DATA)})만 고치고 \`node tools/incident_map.js --write\`를 실행합니다. 규칙은 [AGENTS.md](../AGENTS.md)에 있습니다.`, '');
   return out.join('\n');
 }

@@ -19,7 +19,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  BASIS_LABEL, UNKNOWN_PROBLEM, MAP_DOC, BY_PROBLEM, FIRST_YEAR, koreaPage, monthName, withoutMonths, renderByProblem, isText, isHttps, existsExactly, parseData, createReport, md, rich, link, anchor, count, generated, newestFirst,
+  BASIS_LABEL, UNKNOWN_PROBLEM, nothingConfirmed, MAP_DOC, BY_PROBLEM, FIRST_YEAR, koreaPage, monthName, isLaterDay, withoutMonths, renderByProblem, renderWaiting, whenItWas, FIRST_DAY, isText, isHttps, existsExactly, parseData, createReport, md, rich, link, linkText, anchor, count, generated, newestFirst,
 } = require('./incident_common');
 const world = require('./incident_world');
 const decisions = require('./incident_decisions');
@@ -46,11 +46,12 @@ function isStillIn(text, symbol, file) {
 
 /** Returns a list of everything that is wrong. An empty list means the data is usable. */
 function findProblems(data, root = ROOT, now = Date.now()) {
-  const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident } = createReport();
+  const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident, checkWaiting } = createReport();
   const problemIds = new Set(data.problems.map((problem) => problem.id));
   unique('problems', data.problems.map((problem) => problem.id));
   unique('incidents', data.incidents.map((incident) => incident.id));
   unique('incidents', data.incidents.map((incident) => incident.name_ko));
+  needText('the data', data, ['title_ko', 'written_by']);
   checkAsOf('as_of', data.as_of, now);
   checkOwnMonths('incidents', data, data.incidents);
 
@@ -98,6 +99,7 @@ function findProblems(data, root = ROOT, now = Date.now()) {
     if (!isHttps(rule.url)) say('rules', `not a plain https address: ${rule.url}`);
   }
   for (const next of data.coverage.next_ko) if (!isText(next.what_ko) || !isHttps(next.url)) say('coverage.next_ko', `needs a text and a plain https address: ${next.url}`);
+  checkWaiting(data.coverage.waiting_ko, data.as_of);
   return wrong;
 }
 
@@ -109,7 +111,7 @@ const shortName = (file) => (path.posix.basename(file) === 'README.md'
 const fileLink = (file) => `[\`${shortName(file)}\`](../${file})`;
 const toProblem = (id, file = '') => `[${id}](${file}#${id.toLowerCase()})`;
 /** A link to one incident in Korea from a document in the folder `from`. */
-const toIncident = (data, incident, from) => `[${md(incident.name_ko)}](${path.posix.relative(from, koreaPage(data, incident))}#${incident.id})`;
+const toIncident = (data, incident, from) => `[${linkText(incident.name_ko)}](${path.posix.relative(from, koreaPage(data, incident))}#${incident.id})`;
 /** The pages of the list, newest first: [file, name, how many became known then, incidents]. */
 function koreaPages(data) {
   const incidents = newestFirst(data.incidents);
@@ -117,7 +119,7 @@ function koreaPages(data) {
     const list = incidents.filter((incident) => koreaPage(data, incident) === file);
     const when = path.posix.basename(file, '.md'); // 2026 or 2026-12 or 2026-12-16
     const until = when === String(FIRST_YEAR) ? '까지' : '';
-    const others = (data.months_with_own_page ?? []).filter((month) => month !== when && (month.startsWith(when) || (until && month < when)));
+    const others = (data.months_with_own_page ?? []).filter((month) => month !== when && (month.startsWith(when) || (until && month < when) || isLaterDay(month, when)));
     const name = (when.length > 4 ? monthName(when) : `${when}년${until}`) + withoutMonths(others, when.slice(0, 4));
     return [file, name, `${name}${until || when.length > 7 ? '' : '에'} 알려진 ${list.length}건`, list];
   });
@@ -132,7 +134,7 @@ function renderMap(data, abroad, official) {
   const byType = Object.entries(data.types)
     .map(([type, label]) => [label, count(incidents, (incident) => incident.type === type)])
     .filter(([, number]) => number > 0).map(([label, number]) => `${label} ${number}건`).join(', ');
-  const noCause = count(incidents, (incident) => incident.problems.includes(UNKNOWN_PROBLEM));
+  const unknown = problems.find((problem) => problem.id === UNKNOWN_PROBLEM);
   const ruleTable = (rules, when) => [`| 내용 | ${when} | 설명 | 출처 |`, '|---|---|---|---|',
     ...rules.map((rule) => `| ${md(rule.name_ko)} | ${md(rule.effective)} | ${md(rule.what_ko)} | ${link(rule.publisher, rule.url)} |`)];
 
@@ -161,7 +163,8 @@ function renderMap(data, abroad, official) {
     const files = [...new Set(problem.controls.map((control) => control.path))].map(fileLink).join('<br>') || '없음'; // side by side they would squeeze the other columns
     out.push(`| ${toProblem(problem.id)} ${md(problem.name_ko)} | ${cases(problem).length} | ${casesAbroad(problem).length} | ${decided(problem)} | ${problem.status} | ${files} |`);
   }
-  out.push(`| ${toProblem(UNKNOWN_PROBLEM)} 원인이 공개되지 않음 | ${noCause} | ${casesAbroad({ id: UNKNOWN_PROBLEM }).length} | ${decided({ id: UNKNOWN_PROBLEM })} | 모름 | 원인을 모르므로 적을 수 없음 |`, '');
+  out.push(`| ${toProblem(unknown.id)} ${md(unknown.name_ko)} | ${cases(unknown).length} | ${casesAbroad(unknown).length} | ${decided(unknown)} | ${unknown.status} | 원인을 모르므로 적을 수 없음 |`, '',
+    `${unknown.id}에는 들어온 길처럼 원인의 일부만 모르는 사고도 들어 있습니다. 확인된 원인이 하나도 없는 사고는 한국 ${count(incidents, nothingConfirmed)}건, 해외 ${count(abroad.incidents, nothingConfirmed)}건입니다.`, '');
   for (const [status, meaning] of Object.entries(data.status)) out.push(`- **${status}**: ${rich(meaning)}`);
 
   out.push('', '### 업종별로 많았던 문제', '',
@@ -205,6 +208,7 @@ function renderMap(data, abroad, official) {
   for (const limit of data.coverage.limits_ko) out.push(`- ${rich(limit)}`);
   out.push('', '**이어서 찾을 곳**', '');
   for (const next of data.coverage.next_ko) out.push(`- ${rich(next.what_ko)} ${link(new URL(next.url).hostname, next.url)}`);
+  out.push(...renderWaiting(data.coverage.waiting_ko));
 
   out.push('', '## 8. 고치는 방법', '',
     `1. [${path.posix.basename(DATA)}](${path.posix.basename(DATA)})만 고칩니다. 이 문서와 사고 목록은 자동으로 만들어집니다.`,
@@ -235,7 +239,7 @@ function renderList(data, [file, , title, incidents], pages) {
     `[문제와 대비책](${toMap})의 근거가 되는 사고입니다. 최근에 알려진 것부터 적었습니다. 기준일은 ${data.as_of}입니다.${others.length ? ` 다른 기간: ${others.join(', ')}.` : ''} [문제별 목록](${BY_PROBLEM})도 있습니다.`, '',
     '원인 앞의 말은 누가 밝혔는지를 뜻합니다.', ''];
   for (const [basis, meaning] of Object.entries(data.basis)) out.push(`- **${BASIS_LABEL[basis]}**: ${rich(meaning)}`);
-  out.push('', '조사 중인 사고는 원인과 규모가 바뀔 수 있습니다. 인용하기 전에 출처를 직접 확인하세요. 사실과 다른 내용은 [GitHub의 이슈](https://github.com/hajunho/saas-isolated-frame-security/issues)(누구나 읽는 글)로 알려 주세요.', '');
+  out.push('', FIRST_DAY, '', '조사 중인 사고는 원인과 규모가 바뀔 수 있습니다. 인용하기 전에 출처를 직접 확인하세요. 사실과 다른 내용은 [GitHub의 이슈](https://github.com/hajunho/saas-isolated-frame-security/issues)(누구나 읽는 글)로 알려 주세요.', '');
 
   let month = '';
   for (const incident of incidents) {
@@ -246,13 +250,13 @@ function renderList(data, [file, , title, incidents], pages) {
     const type = incident.type === 'incident' ? '' : ` (${data.types[incident.type]})`;
     out.push(`### ${anchor(incident.id)}${md(incident.name_ko)}${type}`, '', md(incident.summary_ko), '',
       `- **대상**: ${md(incident.org_ko)}`, `- **업종**: ${md(data.sectors[incident.sector])}`,
-      `- **때**: ${incident.occurred === 'unknown' ? '사고가 난 때는 확인하지 못함' : `${md(incident.occurred)} 발생`}, ${incident.disclosed} 공개`,
+      whenItWas(incident),
       `- **규모**: ${md(incident.scale_ko)}`, '- **원인**');
     for (const cause of incident.causes) out.push(`  - [${BASIS_LABEL[cause.basis]}] ${md(cause.cause_ko)}`);
     out.push(`- **결과**: ${md(incident.outcome_ko)}`);
     if (incident.unknowns_ko.length) out.push(`- **모르는 것**: ${md(incident.unknowns_ko.join(' / '))}`);
     out.push(`- **배울 점**: ${md(incident.lesson_ko)}`,
-      `- **문제와 대비책**: ${incident.problems.map((id) => `[${id} ${md(names.get(id))}](${toMap}#${id.toLowerCase()})`).join(', ')}`,
+      `- **문제와 대비책**: ${incident.problems.map((id) => `[${id} ${linkText(names.get(id))}](${toMap}#${id.toLowerCase()})`).join(', ')}`,
       `- **출처**: ${incident.sources.map((source) => link(`${source.publisher}${source.date ? ` ${source.date}` : ''}`, source.url)).join(', ')}`, '');
   }
   return out.join('\n');
@@ -262,7 +266,7 @@ function renderList(data, [file, , title, incidents], pages) {
 /** What helps against a page that is too large. In the data only the lists of incidents can be split. */
 function howToSplit(file) {
   const [, month, day] = /(\d{4}-\d{2})(-\d{2})?\.md$/.exec(file) ?? [];
-  if (month) return `Add ${day ? 'a later day of this month' : `a day such as "${month}-16"`} to "months_with_own_page". Then the rest of the month gets a page of its own (see AGENTS.md).`;
+  if (month) return `Add ${day ? 'a later day of this month' : `a day such as "${month}-16" (an earlier one if the month is split already)`} to "months_with_own_page". Then the rest of the month gets a page of its own (see AGENTS.md).`;
   if (/^docs\/(?:korea\/\d{4}|world\/(?!RULES|BY_PROBLEM)[A-Z_]+)\.md$/.test(file)) return 'Add its longest month to "months_with_own_page" (see AGENTS.md).';
   return 'No setting helps here: make the texts shorter, or change the tool so that it writes two pages.';
 }
