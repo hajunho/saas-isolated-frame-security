@@ -86,7 +86,7 @@ class FolderTest(unittest.TestCase):
 class FindTest(FolderTest):
     def test_ordinary_site_passes(self) -> None:
         files = {
-            ".env.example": b"DB_PASSWORD=", ".env.local.example": b"DB_PASSWORD=", "keys/id_rsa.pub": b"ssh-rsa AAAA",
+            ".env.example": b"DB_PASSWORD=", ".env.local.example": b"DB_PASSWORD=", "sample.env": b"DB_PASSWORD=", "keys/id_rsa.pub": b"ssh-rsa AAAA",
             "docs/README.md": ROWS, "Thumbs.db": b"x", "img/ehthumbs.db": b"x", "img/사진 1.jpg": b"x",
             "안내.txt": "회원 안내".encode("cp949"), "lang/ko.po": b'msgid "Insert into Post"\nmsgstr ""\n',
             "readme.txt": b"Insert into post (Ctrl+V), then change the values (see below).\nCopy the files\nfrom stdin of the tool\n",
@@ -146,7 +146,7 @@ class FindTest(FolderTest):
         expected = {
             "db": ["backup.sql", "a/shop.sql.gz", "db_2026.SQL.zip", "shop.mdf", "shop.accdb", "old.dump", "member.db", "shop.sql.old",
                    "shop.sql-20260101.gz", "shop.sql.1", "shop.sql_bak", "shop.sql~", "shop.sql.gpg", "vendor/shop.sql.gz"],
-            "secret": [".env", ".env.production", "app/.htpasswd", "id_ed25519", "docker-compose.yml", "application-prod.yml",
+            "secret": [".env", ".env.production", "prod.env", " - 복사본.env", "app/.htpasswd", "id_ed25519", "docker-compose.yml", "application-prod.yml",
                        "appsettings.json", "my-service-account.json", "site.pfx", ".git-credentials", ".aws/credentials", ".bash_history",
                        ".mysql_history", ".psql_history", ".npmrc", ".pypirc", ".netrc", ".pgpass", ".my.cnf", "id_rsa", "id_dsa", "id_ecdsa",
                        "application.properties", "shop-firebase-adminsdk-1.json", "credentials.json"],
@@ -226,6 +226,9 @@ class FindTest(FolderTest):
             "postgres.inc": "<?php $c = pg_connect(\"host=localhost dbname=shop user=shop password=pw-1\");",
             "connect3.inc": "<?php mysqli_real_connect($c, 'localhost', 'shop', 'pw-1');",
             "open.inc": '<%\nDbCon.Open "shopdsn", "shop", "pw-1"\n%>',
+            "open2.inc": '<%\nDbCon.Open "Provider=SQLOLEDB;Data Source=127.0.0.1;Initial Catalog=shop", _\r\n           "shop", _\r\n           "pw-1"\n%>',
+            "open3.inc": '<%\nDbCon.Open "DSN=" & strDsn, "shop", "pw-1"\n%>',
+            "open4.inc": '<%\nDbCon.Open "Provider=SQLOLEDB.1;Persist Security Info=False;Data Source=db.example.com,1433;Initial Catalog=shop", "shop", "pw-1"\n%>',
             "application.inc": '<%\nApplication("db_password") = "pw-1"\n%>',
             "message/dbconn.inc": "<?php $db_password = 'pw-1';",  # no translation, whatever the folder is called
             "remark.ini": "[db]\npassword = pw-1 ; 운영 서버\n", "indent.cnf": "[client]\n    password=pw-1\n", "bom.properties": "\ufeffpassword=pw-1\n",
@@ -259,6 +262,10 @@ class FindTest(FolderTest):
             "salt.inc": "<?php $sql = \"select * from member where password=md5(concat(salt,'$pw'))\";", "locked.properties": "db.password=ENC(G6N718UuyPE5bHyWKyuLQSm02auQPUtm)\n",
             "sms.inc": '<%\nxmlHttp.Open "POST", url, False\nxmlHttp.setRequestHeader "Content-Type", "application/x-www-form-urlencoded"\n%>',
             "list2.inc": '<%\nrs.Open "select * from board", dbcon\ntitle = "Board"\nmode = "write"\n%>',
+            "stream.inc": '<%\nstream.Open\nrs.Open sql, dbcon, 1, 3\nmode = "a"\n%>', "url.inc": '<%\nxmlHttp.Open "GET", "https://www.example.com/a?b=" & c, False\nx = "y"\n%>',
+            "WEB-INF/classes/messages.properties": "login.password=Password(*)\njoin.password=Password(8+)\n",
+            "quoted.inc": "<?php $sql .= \"password=password(\\\"$pw\\\") \"; $sql2 = \"password = old_password('%s')\"; $sql3 = \"password=old_password(%s)\";",
+            "app.conf": "password = env(DB_PASSWORD)\n",
             "run.php": "<?php $db_password = 'pw-1';",  # the server runs it and shows nothing
             "notes.html": "password = pw-1", "install.txt": "password = pw-1",
         }
@@ -323,16 +330,21 @@ class FindTest(FolderTest):
                      b"REPLACE INTO `t` VALUES (1)", b"INSERT [dbo].[my member] ([id]) VALUES (1, N'a')", b"Insert into SHOP.T (ID) values (1)",
                      b"SET x;\nCOPY public.member (id, name) FROM stdin;\n1\tKim\n", b'COPY public."my member" (id) FROM stdin;\n1\n',
                      "insert into 회원 values (1)".encode("cp949"), "INSERT INTO `member` (`번호`, `주소(상세)`) VALUES (1, 'a')".encode("cp949"),
-                     b"INSERT INTO [size] ([size (cm)], [b (c)]) VALUES (1, 2)"):
+                     b"INSERT INTO [size] ([size (cm)], [b (c)]) VALUES (1, 2)", "INSERT INTO `회원(탈퇴)` (`번호`) VALUES\n(1)".encode(),
+                     "INSERT [dbo].[주문 (2024년; 2차)] ([1) 성명], [2) 번호]) VALUES (N'a', 1)".encode(), f"INSERT INTO `{'가' * 64}` VALUES (1)".encode(),
+                     b'INSERT INTO "public"."my (old) member" VALUES (1)', b"INSERT  DELAYED IGNORE INTO `t` VALUES (1)", b"INSERT INTO `a` SET `b` = 1",
+                     b"INSERT INTO [t] ([a])\r\nSELECT 1 UNION ALL\r\nSELECT 2", b"INSERT INTO t SELECT N'a', 1", b"COPY t (a) FROM stdin WITH (FORMAT csv);\n1\n",
+                     b"COPY t FROM stdin CSV HEADER;\n1\n"):
             with self.subTest(text):
                 self.assertTrue(wf.has_rows(io.BytesIO(), text))
-        for text in (b"INSERT INTO a SELECT * FROM b", b"INSERT INTO a SET b = 1", b"Insert the new values (1, 2)", b"a COPY b FROM stdin;"):
+        for text in (b"INSERT INTO a SELECT * FROM b", b"INSERT INTO a (b) SELECT b FROM c", b"Insert the new values (1, 2)", b"a COPY b FROM stdin;",
+                     b"Insert into the box, set a date", b"Insert into place (see below), then select 1 item", b"Copy files\nfrom stdin of the tool; then go on"):
             with self.subTest(text):
                 self.assertFalse(wf.has_rows(io.BytesIO(), text))
 
     def test_rows_in_the_encoding_of_sql_server(self) -> None:
         # Half of each of these letters is the byte of a bracket or a semicolon
-        rows = "INSERT [dbo].[회원] ([번호], [차량번호], [패스워드], [할인율]) VALUES (1, N'12가3456', N'a', 5)\r\nGO\r\n"
+        rows = f"INSERT [dbo].[회원{'명단' * 40}] ([번호], [차량번호], [패스워드], [할인율]) VALUES (1, N'12가3456', N'a', 5)\r\nGO\r\n"
         tables = "CREATE TABLE [dbo].[회원] ([번호] [int], [차량번호] [nvarchar](20))\r\nGO\r\n"
         for encoding, mark in (("utf-16-le", "\ufeff"), ("utf-16-be", "\ufeff"), ("utf-8", ""), ("cp949", "")):
             with self.subTest(encoding):
@@ -348,7 +360,8 @@ class FindTest(FolderTest):
         self.write("tables.txt", TABLES * 3_000)
         with mock.patch.object(wf, "FILE_SECONDS", -1.0):
             self.assertEqual(self.kinds(), {"tables.sql": "unread", "tables.txt": "unread", "robots.txt": "unread"})
-        for part in (b"INSERT INTO [", b"COPY `\n", b"INSERT INTO a (", b"INSERT INTO a" + b" " * 60, b"INSERT INTO a (b(c)", b"(a)"):
+        for part in (b"INSERT INTO [", b"COPY `\n", b"INSERT INTO a (", b"INSERT INTO a" + b" " * 60, b"INSERT INTO a (b(c)", b"(a)", b"INSERT INTO a(`", b"INSERT INTO a ()",
+                     b"INSERT [a]", b"INSERT INTO `a`.", b"INSERT INTO a.`b`" * 6, b"INSERT INTO a SET ", b"INSERT [" * 16 + b" " * 130 + b"(" + b"x" * 50_000):
             with self.subTest(part):
                 start = time.perf_counter()
                 self.assertFalse(wf.has_rows(io.BytesIO(), part * (200_000 // len(part))))
@@ -661,7 +674,7 @@ class LogTest(FolderTest):
         self.assertEqual({item.path: (item.days, item.visitors, item.sent) for item in found}, {
             "backup/shop.sql": (["2026-12-06"], {"203.0.113.7"}, 70), "My Backup.zip": (["2026-12-07"], {"203.0.113.8"}, 70)})
 
-        self.assertEqual(list(wf.read_log(["#Fields: time cs-uri-stem sc-status", "01:00:00 /a 200"])), [None])  # without the day
+        self.assertEqual(list(wf.read_log(["#Fields: time cs-uri-stem sc-status", "01:00:00 /a 200"])), ["01:00:00 /a 200"])  # without the day
 
     def test_names_that_differ_in_capital_letters_only(self) -> None:
         found = [wf.Found("db", "Shop.sql"), wf.Found("db", "shop.sql"), wf.Found("archive", "C++.zip")]
@@ -703,6 +716,10 @@ class LogTest(FolderTest):
         found = [wf.Found("db", "백업.sql")]  # a copy of the folder on a PC, and the log of the old server
         wf.add_downloads(found, [str(log)])
         self.assertEqual(found[0].days, ["2026-12-06", "2026-12-07"])
+        for address, days in (("/%BC%EE%C7%CE%B8%F4/backup/shop.sql", 1), ("/%BC%EE%C7%CE%B8%F4/index.html", 0)):
+            found = [wf.Found("db", "backup/shop.sql")]
+            wf.add_downloads(found, [self.log(("06/Dec/2026", "GET", address, 200, 5))], "쇼핑몰")
+            self.assertEqual([(item.kind, len(item.days)) for item in found], [("db", days)])  # the address is right
 
     def test_log_that_changes_its_form_does_not_pass(self) -> None:
         known = NGINX.format(day="05/Dec/2026", method="GET", address="/", status=200, sent=5)
@@ -712,14 +729,47 @@ class LogTest(FolderTest):
             log.write_text(known * 900 + other * 100, encoding="utf-8")
             with self.subTest(other):
                 text = run(str(self.root), "--access-log", str(log))[1]
-                self.assertIn("changed.log (1,000줄 가운데 100줄)", text)
-                self.assertIn(f"[확인 못함] {wf.LABELS['unread'][1]}: 1개", text)
+                self.assertIn("changed.log (1,000줄 가운데 100줄을 읽지 못함. 그 줄에 위의 파일 이름이 있음)", text)
+                self.assertIn(f"[확인 못함] {wf.LABELS['records'][1]}: 1개", text)
+                self.assertIn("읽은 줄에는 위험한 것을 내려받은 기록이 없습니다", text)
+                self.assertNotIn("거기에는", text)
         # Scanners send such things to every server, and the last line of a log is often cut off
         noise = ['"\\x16\\x03\\x01\\x02" 400 157', '"-" 408 0', '"" 400 0', '"GET /a b HTTP/1.1" 400 0']
         log.write_text((known + "".join(known.replace('"GET / HTTP/1.1" 200 5', line) for line in noise)) * 9 + "\n" + known[:40], encoding="utf-8")
         self.assertNotIn("확인 못함", run(str(self.root), "--access-log", str(log))[1])
         log.write_text("#Fields: date c-ip cs-method sc-status\n" + "2026-12-05 203.0.113.9 GET 200\n" * 9, encoding="utf-8")  # without the address
-        self.assertIn("changed.log (9줄 가운데 9줄)", run(str(self.root), "--access-log", str(log))[1])
+        self.assertIn("changed.log (9줄 가운데 9줄을 읽지 못함)", run(str(self.root), "--access-log", str(log))[1])
+
+    def test_one_line_that_cannot_be_read_but_names_the_file(self) -> None:
+        self.write("자료/회원 백업.sql", ROWS)
+        self.write(".git/config", b"x")
+        known = NGINX.format(day="05/Dec/2026", method="GET", address="/", status=200, sent=5)
+        log = self.tmp / "changed.log"
+        for address in ("/backup/shop.sql", "/BACKUP/SHOP.SQL", "\\/backup\\/shop.sql", "/down?file=shop.sql", "/%EC%9E%90%EB%A3%8C/%ED%9A%8C%EC%9B%90%20%EB%B0%B1%EC%97%85.sql",
+                        "/%C0%DA%B7%E1/%C8%B8%BF%F8%20%B9%E9%BE%F7.sql", "/.git/HEAD"):
+            log.write_text(known * 999 + f'2026-12-06T10:00:00 203.0.113.9 "GET {address} HTTP/1.1" 200\n', encoding="utf-8")
+            with self.subTest(address):
+                text = run(str(self.root), "--access-log", str(log))[1]
+                self.assertIn("changed.log (1,000줄 가운데 1줄을 읽지 못함. 그 줄에 위의 파일 이름이 있음)", text)
+                self.assertIn("읽은 줄에는", text)
+        log.write_text(known * 999 + '2026-12-06T10:00:00 203.0.113.9 "GET /img/myshop.sql.png HTTP/1.1" 200\n', encoding="utf-8")  # another file
+        text = run(str(self.root), "--access-log", str(log))[1]
+        self.assertNotIn("확인 못함", text)
+        self.assertIn("거기에는 위험한 것을 내려받은 기록이 없습니다", text)
+
+    def test_refused_requests_do_not_hide_that_the_rest_was_not_read(self) -> None:
+        line = '203.0.113.20 - - [06/Dec/2026:10:20:00 +0900] "{}" {} 31\n'  # only the address, without GET
+        log = self.tmp / "uri.log"
+        log.write_text(line.format("/no.php", 404) * 38 + line.format("/index.html", 200) * 2, encoding="utf-8")
+        text = run(str(self.root), "--access-log", str(log))[1]
+        self.assertIn("uri.log (40줄 가운데 2줄을 읽지 못함)", text)
+        self.assertNotIn("거기에는", text)
+
+    def test_quotation_mark_as_apache_writes_it(self) -> None:
+        log = self.tmp / "quoted.log"
+        log.write_text('203.0.113.9 - - [06/Dec/2026:10:00:00 +0900] "GET /backup/shop.sql?a=\\"1\\" HTTP/1.1" 200 57 "-" "x \\"y\\""\n'
+                       '203.0.113.9 - - [06/Dec/2026:10:00:00 +0900] "GET /backup/shop.sql HTTP/1.1 \\\\" 200 57\n', encoding="utf-8")
+        self.assertEqual(self.days(str(log)), {"backup/shop.sql": 2})
 
     def test_log_that_cannot_be_read_does_not_pass(self) -> None:
         (self.root / "backup/shop.sql").unlink()
@@ -743,17 +793,17 @@ class LogTest(FolderTest):
         cut.write_bytes(gzip.compress(lines, 0)[:200_000])
         text = run(str(self.root), "--access-log", str(cut))[1]
         self.assertIn("내려받은 기록 ", text)
-        self.assertIn(f"[확인 못함] {wf.LABELS['unread'][1]}: 1개", text)
+        self.assertIn(f"[확인 못함] {wf.LABELS['records'][1]}: 1개", text)
 
     def test_hostile_line(self) -> None:
         lines = ['1.2.3.4 - - [06/Dec/2026:10:00:00 +0900] "GET ' + "a" * 200_000, "[" * 200_000, "1.2.3.4 " + "[01/" * 50_000,
                  "1.2.3.4 " + "[01/Jan/2027:" * 60_000]
         start = time.perf_counter()
-        self.assertEqual(list(wf.read_log(lines)), [None] * 4)
+        self.assertEqual(list(wf.read_log(lines)), lines)
         self.assertLess(time.perf_counter() - start, 2)
         for sent in ("9" * 5_000, "-"):
             line = '1.2.3.4 - - [06/Dec/2026:10:00:00 +0900] "GET /a HTTP/1.1" 200 ' + sent
-            self.assertEqual(list(wf.read_log(["\ufeff", line])), [None, ("2026-12-06", "1.2.3.4", "/a", 0)])
+            self.assertEqual(list(wf.read_log(["\ufeff", line])), ["\ufeff", ("2026-12-06", "1.2.3.4", "/a", 0)])
 
 
 class ProgramTest(FolderTest):

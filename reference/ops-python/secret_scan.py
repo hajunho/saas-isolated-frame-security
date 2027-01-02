@@ -47,6 +47,7 @@ import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Collection, Iterable, Iterator
 
 MAX_BYTES = 50 * 1024 * 1024
@@ -202,6 +203,13 @@ def _is_link(path: str) -> bool:
     return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == 0xA0000003
 
 
+def _leads_out(top: str, link: str) -> bool:
+    """Only read where a link points to: opening the target could already contact another computer."""
+    target = re.sub(r"^\\\\\?\\(?=\w:)", "", os.readlink(link))  # Windows writes \\?\C:\...
+    target = os.path.abspath(os.path.join(os.path.dirname(link), target))
+    return not any(Path(target).is_relative_to(folder) for folder in (os.path.abspath(top), os.path.realpath(top)))
+
+
 def _files(top: str, skip: Collection[str], unreadable: list[str]) -> Iterator[str]:
     """`top` itself, or every file below it. Links below it are not followed. In finished front-end files (`skip` is
     empty) they are named, because everybody can download what lies behind them."""
@@ -210,7 +218,8 @@ def _files(top: str, skip: Collection[str], unreadable: list[str]) -> Iterator[s
         return
     for folder, folders, names in os.walk(top, onerror=lambda exc: unreadable.append(str(exc.filename))):
         if not skip:
-            unreadable.extend(path for path in (os.path.join(folder, name) for name in sorted(folders + names)) if _is_link(path))
+            unreadable.extend(path for path in (os.path.join(folder, name) for name in sorted(folders + names))
+                              if _is_link(path) and _leads_out(top, path))
         folders[:] = sorted(f for f in folders if f not in skip and not _is_link(os.path.join(folder, f)))
         for path in (os.path.normpath(os.path.join(folder, name)) for name in sorted(names)):
             if not _is_link(path):

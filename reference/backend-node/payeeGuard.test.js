@@ -264,6 +264,8 @@ test('domains that look like a partner are noticed', () => {
   // Everybody can have a name below kro.kr
   assert.equal(similarDomain('partnar.kro.kr', ['partner.co.kr']).why, 'letters_changed');
   for (const other of ['partner.co.kr', 'partner.o-r.kr']) assert.equal(similarDomain(other, ['partner.kro.kr']).why, 'same_name_other_ending', other);
+  for (const [other, known] of [['hana2.kro.kr', 'hana.kro.kr'], ['abd.kro.kr', 'abc.kro.kr'], ['evil.o-r.kr', 'partner.o-r.kr'], ['evil.kro.kr', 'mail.partner.kro.kr']]) assert.equal(similarDomain(other, [known])?.why, 'other_part_of_shared_domain', other);
+  assert.equal(similarDomain('mail.partner.kro.kr', ['partner.kro.kr']), null);
   // learn is compared as leam. That must not turn every company with four letters into a neighbour.
   for (const [other, known] of [['team.com', 'learn.com'], ['lead.com', 'learn.com'], ['step.com', 'stern.com'], ['temu.com', 'terna.com'], ['bump.com', 'burnt.com']]) assert.equal(similarDomain(other, [known]), null, other);
 });

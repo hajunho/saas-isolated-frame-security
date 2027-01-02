@@ -48,6 +48,7 @@ function isStillIn(text, symbol, file) {
 function findProblems(data, root = ROOT, now = Date.now()) {
   const { wrong, say, needText, unique, onlyKeys, checkAsOf, needKnown, checkOwnMonths, checkIncident, checkWaiting } = createReport();
   const problemIds = new Set(data.problems.map((problem) => problem.id));
+  if (!problemIds.has(UNKNOWN_PROBLEM)) say('problems', `${UNKNOWN_PROBLEM} (the cause is not known) must stay in the list`);
   unique('problems', data.problems.map((problem) => problem.id));
   unique('incidents', data.incidents.map((incident) => incident.id));
   unique('incidents', data.incidents.map((incident) => incident.name_ko));
@@ -99,7 +100,7 @@ function findProblems(data, root = ROOT, now = Date.now()) {
     if (!isHttps(rule.url)) say('rules', `not a plain https address: ${rule.url}`);
   }
   for (const next of data.coverage.next_ko) if (!isText(next.what_ko) || !isHttps(next.url)) say('coverage.next_ko', `needs a text and a plain https address: ${next.url}`);
-  checkWaiting(data.coverage.waiting_ko, data.as_of);
+  checkWaiting(data.coverage.waiting_ko, data.as_of, data.incidents);
   return wrong;
 }
 

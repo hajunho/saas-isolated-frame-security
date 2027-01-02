@@ -60,7 +60,7 @@ function render(official, korea) {
     `- 기준일: ${official.as_of}`, `- 작성: ${official.written_by}`,
     `- 막는 방법은 [문제와 대비책](${KOREA_MAP})에서 같은 번호로 찾습니다. 기사와 공지로 알려진 사고의 목록도 그 문서에 연결되어 있습니다.`,
     ...official.reading_ko.map((text) => `- ${rich(text)}`), '',
-    '> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to ${korea.problems.filter((problem) => problem.id !== UNKNOWN_PROBLEM).at(-1).id} lead to the countermeasures in this repository.', '',
+    `> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to ${korea.problems.filter((problem) => problem.id !== UNKNOWN_PROBLEM).at(-1).id} lead to the countermeasures in this repository.`, '',
     '## 1. 무엇이 많았나', '', '한 결정에 문제가 여러 개일 수 있어 합계는 결정 수보다 많습니다. 한 문제의 결정을 모두 보려면 브라우저의 찾기(Ctrl+F)에 그 번호를 넣습니다.', '',
     '| 문제 | 결정 | 이 저장소의 대비책 |', '|---|---:|---|'];
   for (const problem of byCases) {

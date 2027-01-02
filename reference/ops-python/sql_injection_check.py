@@ -119,7 +119,7 @@ _HOLE = {
 }
 _HOLE["vb"] = _HOLE["csharp"]
 _JOIN = {"php": r"\.", "vb": "[&+]"}
-_GAP = {"vb": r"(?:\s|_\s*\n)*+"}  # line breaks and comments between two joined texts
+_GAP = {"vb": r"(?>(?:\s|_\s*\n)*)"}  # line breaks and comments between two joined texts
 _NOT_A_TAG = re.compile(r"\b(?:return|await|yield|case|default|else|throw|typeof|void|in|of|new|delete|do)$")
 _FORMAT_CALL = re.compile(r"(?:\bString\s*\.\s*format|\bstring\s*\.\s*Format|\bsprintf)\s*\(\s*$")
 
@@ -144,7 +144,7 @@ def _scan_text(text: str, language: str) -> Iterator[tuple[int, str]]:
         return  # an empty file: the PHP pattern would match nothing
     end = text.rfind("*/") + 2  # behind it no comment ends, and the end would be looked for from every /*
     text = text[:end] + text[end:].replace("/*", "  ")
-    gap = _GAP.get(language, rf"(?:\s|{_COMMENT})*+")
+    gap = _GAP.get(language, rf"(?>(?:\s|{_COMMENT})*)")
     joined_after = re.compile(rf"{gap}(?:{_JOIN.get(language, chr(92) + '+')}|\)\s*\.\s*append\s*\(){gap}", re.S)
     tokens = [m for m in _TOKENS[language].finditer(text) if m.group(0)[0] in "\"'`" and not (language == "vb" and m.group(0)[0] == "'")
               or m.group(0).startswith("<<<")]

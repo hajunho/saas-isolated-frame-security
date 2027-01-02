@@ -105,7 +105,7 @@ _GIT_RUNS = _GIT_AT_ONCE | {"hookspath", "sshcommand", "pager", "editor", "askpa
                             "difffilter", "packobjectshook", "proxy",
                             "alternaterefscommand", "recentobjectshook", "defaultkeycommand"}
 # [section] or [section "name"], perhaps several of them, and then the setting on the same line
-_GIT_LINE = re.compile(r"""(?:\s*\[[^\]"]*+(?:"(?:[^"\\]|\\.)*+"[^\]"]*+)?\])*+\s*([A-Za-z][A-Za-z0-9-]*)\s*=(.*)""")
+_GIT_LINE = re.compile(r"""(?>(?:\s*\[[^\]"]*+(?:"(?>(?:[^"\\]|\\.)*)"[^\]"]*+)?\])*)\s*([A-Za-z][A-Za-z0-9-]*)\s*=(.*)""")
 _GIT_PAGER = re.compile(r"(?i)\[pager[\].]")  # here every name is a git command, and its value a program
 # Packed data of git, known by place and name. Anything else in a folder called "objects" is looked at
 _GIT_OBJECT = re.compile(r"(?:^|/)objects/(?:[0-9a-f]{2}/(?:[0-9a-f]{38}|[0-9a-f]{62})|pack/pack-[0-9a-f]{40,64}\.[a-z]+)$")
@@ -137,8 +137,8 @@ def _once(pairs: list[tuple[str, object]]) -> dict:
 
 def parse_jsonc(text: str) -> dict:
     """JSON with comments and trailing commas, as VS Code reads it. An empty file is an empty setting."""
-    text = re.sub(r'("(?:[^"\\]|\\.)*+"?)|//[^\n]*|/\*(?:[^*]|\*(?!/))*+(?:\*/)?', lambda m: m[1] or " ", text, flags=re.DOTALL)
-    text = re.sub(r'("(?:[^"\\]|\\.)*+"?)|,(?=\s*+[}\]])', lambda m: m[1] or "", text, flags=re.DOTALL)
+    text = re.sub(r'("(?>(?:[^"\\]|\\.)*)"?)|//[^\n]*|/\*(?>(?:[^*]|\*(?!/))*)(?:\*/)?', lambda m: m[1] or " ", text, flags=re.DOTALL)
+    text = re.sub(r'("(?>(?:[^"\\]|\\.)*)"?)|,(?=\s*+[}\]])', lambda m: m[1] or "", text, flags=re.DOTALL)
     data = json.loads(text, object_pairs_hook=_once) if text.strip() else {}
     if not isinstance(data, (dict, list)):
         raise ValueError("형식이 잘못됨")

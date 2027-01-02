@@ -11,7 +11,7 @@
 - 결정한 날에 처분이 정해졌습니다. 그 뒤의 소송 결과는 확인하지 못했습니다.
 - 처분 칸에는 과징금과 과태료만 적었습니다. 시정명령, 공표명령, 개선권고, 경고가 함께 내려진 결정도 있습니다. 금액은 만 원 단위까지만 적었습니다. 한 사람이 운영하는 곳은 이름을 적지 않았습니다.
 
-> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to ${korea.problems.filter((problem) => problem.id !== UNKNOWN_PROBLEM).at(-1).id} lead to the countermeasures in this repository.
+> **English summary.** Decisions of the Personal Information Protection Commission of Korea about leaks, one line each: what went wrong according to the decision, how many people were affected, and the penalty. The numbers P01 to P36 lead to the countermeasures in this repository.
 
 ## 1. 무엇이 많았나
 

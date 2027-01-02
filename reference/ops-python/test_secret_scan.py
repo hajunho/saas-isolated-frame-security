@@ -221,6 +221,19 @@ class TestFiles(InFolder):
         self.assertIn(f"[확인 못함] 읽지 못했습니다: {os.path.join(dist, 'static')}", output)
         self.assertEqual(output.count("[확인 못함] 읽지 못했습니다"), 1 if os.name == "nt" else 2)
 
+    def test_links_inside_of_finished_front_end_files_are_no_gap(self) -> None:
+        self.write("dist/v2/app.js", "const a = 1;")
+        dist = os.path.join(self.folder, "dist")
+        make_folder_link(os.path.join(dist, "v2"), os.path.join(dist, "current"))
+        if os.name != "nt":
+            os.symlink("v2/app.js", os.path.join(dist, "app.js"))
+            os.symlink("../../dist2/app.js", os.path.join(dist, "v2", "other.js"))  # not below dist, though the name begins like it
+        code, output = run("build", dist)
+        self.assertEqual((code, output.count("읽지 못했습니다")), (0, 0) if os.name == "nt" else (2, 1))
+        self.write("dist/v2/key.js", KEY)
+        code, output = run("build", dist)
+        self.assertEqual((code, output.count("key.js:1")), (1, 1))  # found where it is, and once
+
     def test_a_clean_folder_passes(self) -> None:
         self.write("a.py", "print('안녕하세요')\n")
         self.write("empty.txt", "")

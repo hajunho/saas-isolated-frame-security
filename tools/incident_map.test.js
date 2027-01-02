@@ -168,6 +168,7 @@ test('an incident needs a source, a problem type and an honest cause', () => {
   assert.match(problemsAfter((data) => { data.incidents.push({ ...example().incidents[0], id: 'shop-again' }); }), /"가게 주문 노출" is there twice/);
   assert.match(problemsAfter((data) => { delete data.problems[0].controls; }), /does not fit its controls/);
   assert.match(problemsAfter((data) => { data.as_of = '2027-01'; }), /must be a date/);
+  assert.equal(problemsAfter((data) => { data.problems = data.problems.filter((problem) => problem.id !== 'P99'); }), 'problems: P99 (the cause is not known) must stay in the list');
   for (const key of ['title_ko', 'written_by']) assert.match(problemsAfter((data) => { delete data[key]; }), new RegExp(`the data: "${key}" is empty`));
   assert.match(problemsAfter((data) => { data.as_of = '2999-01-02'; }), /in the future/);
   assert.match(problemsAfter((data) => { data.coverage.next_ko = [{ what_ko: '목록', url: 'example.com' }]; }), /coverage\.next_ko/);
@@ -479,7 +480,8 @@ test('incidents that wait for somebody to write them up stand in a table of thei
   ];
   const expected = [
     [undefined, /must be a list/], [[waits, waits], /is there twice/], [[{ ...waits, name_ko: '' }], /"name_ko" is empty/], [[{ ...waits, date: '2026-13' }], /bad date: 2026-13/],
-    [[{ ...waits, date: '2027-02-01' }], /bad date/], [[{ ...waits, url: 'http://news.example.com/2' }], /plain https/], [[{ ...waits, cause_public: 'yes' }], /true or false/], [[{ ...waits, why: 'x' }], /no field "why"/], [[null], /every entry needs "date"/], [['x', waits], /every entry needs "date"/],
+    [[{ ...waits, name_ko: '[단독](주)가나상사 유출' }], /belongs into "url"/], [[{ ...waits, name_ko: '유출 https://news.example.com/2' }], /belongs into "url"/],
+    [[{ ...waits, name_ko: example().incidents[0].name_ko }], /is in the list of incidents already/], [[{ ...waits, date: '2027-02-01' }], /bad date/], [[{ ...waits, url: 'http://news.example.com/2' }], /plain https/], [[{ ...waits, cause_public: 'yes' }], /true or false/], [[{ ...waits, why: 'x' }], /no field "why"/], [[null], /every entry needs "date"/], [['x', waits], /every entry needs "date"/],
   ];
   for (const [list, message] of expected) for (const answer of wrongWith(list)) assert.match(answer, message);
 });
@@ -565,6 +567,7 @@ test('overseas data: every text in two languages, each in the right one', () => 
   assert.match(abroadAfter((data) => { delete data.written_by; }), /"written_by" is empty/);
   for (const file of ['docs/world/RULES.md', 'docs/world/BY_PROBLEM.md', 'docs/EUROPE.md']) assert.match(abroadAfter((data) => { data.pages[1].file = file; }), /us: bad file name/, file);
   assert.match(abroadAfter((data) => { data.pages[1].file = data.pages[0].file; }), /"docs\/world\/JAPAN\.md" is there twice/);
+  assert.match(abroadAfter((data) => { data.pages.push('docs/world/AFRICA.md'); }), /bad file name/); // a message, not a stack trace
 });
 
 test('overseas data: a copied text says why it may be copied, and stays short', () => {
@@ -584,6 +587,12 @@ test('overseas data: a copied text says why it may be copied, and stays short', 
   assert.match(abroadAfter((data) => { data.rules_overview[0].rule_ids = ['gone']; }), /must name rules/);
   assert.match(abroadAfter((data) => { data.findings[0].incidents = ['gone']; }), /must name incidents/);
   assert.match(abroadAfter((data) => { data.findings[0].problems = []; }), /at least one problem id/);
+});
+
+test('no page shows a placeholder of the program', () => {
+  const pages = [['map', mapOf()], ...renderLists(example()), ...world.render(abroadExample(), example()), ['decisions', decisions.render(officialExample(), example())]];
+  for (const [file, text] of pages) assert.doesNotMatch(text, /\$\{|\bundefined\b|\[object /, file);
+  assert.match(pages.at(-1)[1], /The numbers P01 to P01 lead to the countermeasures/); // the example has one problem with a name
 });
 
 test('the overseas pages show the original first and the translation below it', () => {

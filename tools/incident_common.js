@@ -151,7 +151,7 @@ function createReport() {
   }
 
   /** Incidents that somebody met on the way and that are not in the list yet: one line each, for whoever goes on. */
-  const checkWaiting = (waiting, asOf) => {
+  const checkWaiting = (waiting, asOf, incidents) => {
     const where = 'coverage.waiting_ko';
     if (!Array.isArray(waiting)) return say(where, 'must be a list; it may be empty');
     if (waiting.some((item) => !item || typeof item !== 'object')) return say(where, 'every entry needs "date", "name_ko", "cause_public" and "url"');
@@ -159,6 +159,8 @@ function createReport() {
     for (const item of waiting) {
       onlyKeys(where, item, ['date', 'name_ko', 'cause_public', 'url']);
       needText(where, item, ['name_ko']);
+      if (/https?:\/\/|\]\(/.test(item.name_ko)) say(where, `an address in "name_ko" belongs into "url": ${item.name_ko}`);
+      if (incidents.some((incident) => incident.name_ko === item.name_ko)) say(where, `is in the list of incidents already, take it out here: ${item.name_ko}`);
       if (!isDay(item.date) || item.date > asOf) say(where, `bad date: ${item.date}`);
       if (!isHttps(item.url)) say(where, `not a plain https address: ${item.url}`);
       if (typeof item.cause_public !== 'boolean') say(where, `"cause_public" must be true or false: ${item.name_ko}`);

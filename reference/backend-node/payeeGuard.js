@@ -234,10 +234,10 @@ function changedLetters(a, b) {
 
 // co.kr, com.au, ac.uk, and hs.kr for schools
 const SECOND_LEVEL = new Set(['co', 'or', 'go', 'ac', 'ne', 're', 'pe', 'kg', 'es', 'ms', 'hs', 'sc', 'com', 'net', 'org', 'gov', 'edu']);
-// Only under .kr (https://krnic.kisa.or.kr/jsp/resources/domainInfo/krDomainInfo.jsp). The last five belong to a service
-// that gives names below them to everybody free of charge.
-const SECOND_LEVEL_KR = new Set(['ai', 'io', 'it', 'me', 'mil', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju',
-  'kro', 'o-r', 'n-e', 'p-e', 'r-e']);
+// A service gives names below these five to everybody free of charge.
+const FREE_KR = ['kro', 'o-r', 'n-e', 'p-e', 'r-e'];
+// Only under .kr (https://krnic.kisa.or.kr/jsp/resources/domainInfo/krDomainInfo.jsp)
+const SECOND_LEVEL_KR = new Set(['ai', 'io', 'it', 'me', 'mil', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju', ...FREE_KR]);
 const isSecondLevel = (label, top) => top.length === 2 && (SECOND_LEVEL.has(label) || (top === 'kr' && SECOND_LEVEL_KR.has(label)));
 
 function readDomain(text) {
@@ -299,7 +299,9 @@ function reason(d, k) {
   if (isNear(d.folded, k.folded) || isNear(plain(d), plain(k))) return 'letters_changed';
   const isInside = `.${d.ascii}.`.includes(`.${k.ascii}.`)
     || [...d.labels, d.labels.join('')].some((label) => (size >= 6 && fold(label).includes(k.folded)) || (size >= 5 && label.split('-').some((part) => fold(part) === k.folded)));
-  return isInside ? 'name_inside_other_domain' : null;
+  if (isInside) return 'name_inside_other_domain';
+  // A partner with a free name: whoever writes from another name of the same service is a stranger
+  return d.ending === k.ending && FREE_KR.some((label) => k.ending === `${label}.kr`) ? 'other_part_of_shared_domain' : null;
 }
 
 /**

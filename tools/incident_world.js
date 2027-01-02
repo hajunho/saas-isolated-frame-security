@@ -61,7 +61,7 @@ function findProblems(world, korea, now = Date.now()) {
   for (const page of world.pages) {
     if (!/^docs\/world\/[A-Z_]+\.md$/.test(page.file) || [RULES_DOC, `docs/world/${BY_PROBLEM}`].includes(page.file)) say(page.key, `bad file name ${page.file}`);
     onlyKeys(page.key, page, ['key', 'file', 'months_with_own_page', 'title_ko', 'short_ko', 'intro_ko']);
-    needText(page.key, page, ['title_ko', 'intro_ko', ...('short_ko' in page ? ['short_ko'] : [])]);
+    needText(page.key, page, ['title_ko', 'intro_ko', ...(page.short_ko === undefined ? [] : ['short_ko'])]);
     checkOwnMonths(page.key, page, world.incidents.filter((incident) => incident.page === page.key));
   }
   for (const incident of world.incidents) {
@@ -130,7 +130,7 @@ function findProblems(world, korea, now = Date.now()) {
     if (!finding.incidents?.length || !finding.incidents.every((id) => incidentIds.has(id))) say(where, '"incidents" must name incidents in this file');
   }
   for (const text of [...world.reading_ko, ...world.coverage.limits_ko]) if (!isText(text)) say('world', 'an empty text');
-  checkWaiting(world.coverage.waiting_ko, world.as_of);
+  checkWaiting(world.coverage.waiting_ko, world.as_of, [...korea.incidents, ...world.incidents]);
   return wrong;
 }
 

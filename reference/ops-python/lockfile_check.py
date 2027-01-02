@@ -113,7 +113,7 @@ def read_text(path: str, limit: int = MAX_BYTES) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")  # npm and pip end a line at a lone \r as well
 
 
-_DOTTED = re.compile(r"""(?:\.[ \t]*+(?:[\w-]++|"(?:[^"\\\n]|\\.)*+"|'[^'\n]*+')[ \t]*+){50}""")
+_DOTTED = re.compile(r"""(?:\.[ \t]*+(?:[\w-]++|"(?>(?:[^"\\\n]|\\.)*)"|'[^'\n]*+')[ \t]*+){50}""")
 
 
 def load_toml(text: str) -> dict:
