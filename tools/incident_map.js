@@ -27,8 +27,11 @@ const decisions = require('./incident_decisions');
 const ROOT = path.join(__dirname, '..');
 const DATA = 'docs/KOREA_INCIDENTS_2025_2026.json';
 // bytes. GitHub shows a page without headings, tables and links when its HTML has more than 500 KiB (seen on 2027-01-02).
-// The HTML of these pages is up to 2.03 times as long as the Markdown.
+// The HTML of an incident page is up to 2.05 times as long as the Markdown. GitHub writes the whole address into every
+// link, so that a page with little else than links grows to 2.18 times its length, and to 2.5 times at the address of a commit.
 const MAX_PAGE = 240_000;
+const MAX_LINKS_PAGE = 200_000;
+const isLinksPage = (file) => file.endsWith(BY_PROBLEM) || [MAP_DOC, world.DOC].includes(file);
 
 // ---------------------------------------------------------------------------------------------------
 // Checks
@@ -112,11 +115,11 @@ function koreaPages(data) {
   const incidents = newestFirst(data.incidents);
   return [...new Set(incidents.map((incident) => koreaPage(data, incident)))].map((file) => {
     const list = incidents.filter((incident) => koreaPage(data, incident) === file);
-    const when = path.posix.basename(file, '.md'); // 2026 or 2026-12
+    const when = path.posix.basename(file, '.md'); // 2026 or 2026-12 or 2026-12-16
     const until = when === String(FIRST_YEAR) ? '까지' : '';
-    const others = (data.months_with_own_page ?? []).filter((month) => month.startsWith(when) || (until && month < when));
-    const name = when.length > 4 ? monthName(when) : `${when}년${until}${withoutMonths(others, when)}`;
-    return [file, name, `${name}${until ? '' : '에'} 알려진 ${list.length}건`, list];
+    const others = (data.months_with_own_page ?? []).filter((month) => month !== when && (month.startsWith(when) || (until && month < when)));
+    const name = (when.length > 4 ? monthName(when) : `${when}년${until}`) + withoutMonths(others, when.slice(0, 4));
+    return [file, name, `${name}${until || when.length > 7 ? '' : '에'} 알려진 ${list.length}건`, list];
   });
 }
 function renderMap(data, abroad, official) {
@@ -141,11 +144,11 @@ function renderMap(data, abroad, official) {
     `- 다른 나라의 사고 ${abroad.incidents.length}건: [원어 요약과 한국어 번역](${path.posix.basename(world.DOC)}). 세 목록은 같은 문제 번호를 씁니다.`,
     `- 작성: ${data.written_by}`,
     `- **대비책이 "있음"이라는 말은 그 사고를 막을 수 있었다는 뜻이 아닙니다.** 같은 종류의 문제를 줄이는 코드나 문서가 여기에 있다는 뜻입니다.`,
-    '- 사실과 다른 내용이 있으면 이슈로 알려 주세요. 출처를 확인해 고칩니다.', '',
+    '- 사실과 다른 내용이 있으면 [GitHub의 이슈](https://github.com/hajunho/saas-isolated-frame-security/issues)(누구나 읽는 글)로 알려 주세요. 출처를 확인해 고칩니다.', '',
     '> **English summary.** This page maps publicly reported security incidents in Korea (2025–2026) to what went wrong and to the code or template in this repository that addresses it. Every incident lists its sources and whether each cause was confirmed by the authorities, stated by the company, only reported, or only claimed. Where there is no good answer, the page says so. The data is in '
       + `[${path.posix.basename(DATA)}](${path.posix.basename(DATA)}).`, '',
     '## 1. 작은 회사가 먼저 할 일', '',
-    '보안 담당자가 없어도 위에서부터 하나씩 하면 됩니다. 이 목록의 사고에서 자주 나온 문제와 바로 할 수 있는 일을 기준으로 골랐습니다.', ''];
+    '보안 담당자가 없어도 위에서부터 하나씩 하면 됩니다. 한국 사고 목록에서 자주 나온 문제와 바로 할 수 있는 일을 기준으로 골랐습니다.', ''];
   data.start_here.forEach((step, index) => {
     out.push(`${index + 1}. **${md(step.do_ko)}** (${step.problems.map((id) => toProblem(id)).join(', ')})<br>${rich(step.how_ko)}`);
   });
@@ -155,7 +158,7 @@ function renderMap(data, abroad, official) {
     '| 문제 | 한국 | 해외 | 결정 | 대비책 | 어디에 있나 |', '|---|---:|---:|---:|---|---|');
   const decided = (problem) => count(official.decisions, decisions.has(problem));
   for (const problem of byCases) {
-    const files = [...new Set(problem.controls.map((control) => control.path))].map(fileLink).join(', ') || '없음';
+    const files = [...new Set(problem.controls.map((control) => control.path))].map(fileLink).join('<br>') || '없음'; // side by side they would squeeze the other columns
     out.push(`| ${toProblem(problem.id)} ${md(problem.name_ko)} | ${cases(problem).length} | ${casesAbroad(problem).length} | ${decided(problem)} | ${problem.status} | ${files} |`);
   }
   out.push(`| ${toProblem(UNKNOWN_PROBLEM)} 원인이 공개되지 않음 | ${noCause} | ${casesAbroad({ id: UNKNOWN_PROBLEM }).length} | ${decided({ id: UNKNOWN_PROBLEM })} | 모름 | 원인을 모르므로 적을 수 없음 |`, '');
@@ -232,7 +235,7 @@ function renderList(data, [file, , title, incidents], pages) {
     `[문제와 대비책](${toMap})의 근거가 되는 사고입니다. 최근에 알려진 것부터 적었습니다. 기준일은 ${data.as_of}입니다.${others.length ? ` 다른 기간: ${others.join(', ')}.` : ''} [문제별 목록](${BY_PROBLEM})도 있습니다.`, '',
     '원인 앞의 말은 누가 밝혔는지를 뜻합니다.', ''];
   for (const [basis, meaning] of Object.entries(data.basis)) out.push(`- **${BASIS_LABEL[basis]}**: ${rich(meaning)}`);
-  out.push('', '조사 중인 사고는 원인과 규모가 바뀔 수 있습니다. 인용하기 전에 출처를 직접 확인하세요. 사실과 다른 내용은 이슈로 알려 주세요.', '');
+  out.push('', '조사 중인 사고는 원인과 규모가 바뀔 수 있습니다. 인용하기 전에 출처를 직접 확인하세요. 사실과 다른 내용은 [GitHub의 이슈](https://github.com/hajunho/saas-isolated-frame-security/issues)(누구나 읽는 글)로 알려 주세요.', '');
 
   let month = '';
   for (const incident of incidents) {
@@ -256,6 +259,14 @@ function renderList(data, [file, , title, incidents], pages) {
 }
 
 // ---------------------------------------------------------------------------------------------------
+/** What helps against a page that is too large. In the data only the lists of incidents can be split. */
+function howToSplit(file) {
+  const [, month, day] = /(\d{4}-\d{2})(-\d{2})?\.md$/.exec(file) ?? [];
+  if (month) return `Add ${day ? 'a later day of this month' : `a day such as "${month}-16"`} to "months_with_own_page". Then the rest of the month gets a page of its own (see AGENTS.md).`;
+  if (/^docs\/(?:korea\/\d{4}|world\/(?!RULES|BY_PROBLEM)[A-Z_]+)\.md$/.test(file)) return 'Add its longest month to "months_with_own_page" (see AGENTS.md).';
+  return 'No setting helps here: make the texts shorter, or change the tool so that it writes two pages.';
+}
+
 function main(argv, root = ROOT) {
   const mode = argv[0];
   if (argv.length !== 1 || !['--write', '--check'].includes(mode)) {
@@ -281,8 +292,8 @@ function main(argv, root = ROOT) {
       }
     }
     for (const [file, text] of documents) {
-      const size = Buffer.byteLength(text);
-      if (size > MAX_PAGE) wrong.push(`${file} has ${size} bytes. Above about ${MAX_PAGE} bytes GitHub shows a page without headings, tables and links. Add its longest month to "months_with_own_page" (see AGENTS.md), or make the page shorter.`);
+      const size = Buffer.byteLength(text), limit = isLinksPage(file) ? MAX_LINKS_PAGE : MAX_PAGE;
+      if (size > limit) wrong.push(`${file} has ${size} bytes. Above about ${limit} bytes GitHub shows such a page without headings, tables and links. ${howToSplit(file)}`);
       const target = path.join(root, file);
       const old = fs.existsSync(target) ? fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n') : null;
       if (old === text) continue;

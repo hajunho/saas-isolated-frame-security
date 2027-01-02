@@ -165,7 +165,7 @@
 - 2025-09-17 [소닉월 클라우드 백업을 쓴 모든 고객의 방화벽 설정 파일 유출](WORLDWIDE.md#sonicwall-2025-cloud-backup) (여러 나라)
 - 2025-09-15 [개발자 패키지를 타고 스스로 퍼진 웜 '샤이훌루드'](WORLDWIDE.md#shai-hulud-2025-npm-worm) (여러 나라)
 - 2025-08-27 [앤트로픽, 범죄자 한 명이 Claude Code로 17곳 이상을 협박했다고 발표](WORLDWIDE.md#anthropic-2025-ai-run-extortion) (여러 나라)
-- 2025-08-26 [채팅 서비스 드리프트에서 훔친 토큰으로 고객사 세일즈포스 자료가 열린 사고](WORLDWIDE.md#salesloft-drift-2025-oauth-tokens) (여러 나라)
+- 2025-08-20 [채팅 서비스 드리프트에서 훔친 토큰으로 고객사 세일즈포스 자료가 열린 사고](WORLDWIDE.md#salesloft-drift-2025-oauth-tokens) (여러 나라)
 
 ## <a id="p07"></a>P07 서명키와 인증서: 5건
 
@@ -283,7 +283,7 @@
 - 2026-10-07 [IDCF 클라우드 랜섬웨어 피해](JAPAN.md#idc-frontier-2026-cloud-ransomware) (일본)
 - 2026-10-06 [광고 대행사 솔티독의 구글 광고 관리 계정 탈취](JAPAN.md#saltydog-2026-google-ads-manager) (일본)
 - 2026-10-05 [스칼라커뮤니케이션즈의 두 차례 침해와 손보재팬](JAPAN.md#scala-2026-i-ask-i-entry) (일본)
-- 2026-10-05 [야키니쿠킹: 앱에 등록된 정보 거의 모두 유출](JAPAN.md#yakiniku-king-monogatari-2026-app) (일본)
+- 2026-10-05 [야키니쿠킹: 앱 회원 거의 전원의 정보 유출](JAPAN.md#yakiniku-king-monogatari-2026-app) (일본)
 - 2026-09-02 [클라우드 쇼핑몰 시스템과 이를 쓰는 가게 여섯 곳에 대한 지도](JAPAN.md#ppc-2026-cloud-cart-sql-injection) (일본)
 - 2026-09-02 [남아 있던 시험용 VPN 계정으로 침입](JAPAN.md#ppc-2026-leftover-test-vpn-account) (일본)
 - 2026-08-17 [사쿠라인터넷: 임대 서버와 고객 관리 시스템 침입](JAPAN.md#sakura-internet-2026-rental-server) (일본)
@@ -303,8 +303,8 @@
 - 2026-02-03 [아나부키하우징서비스 시영주택 입주자 정보 유출](JAPAN.md#anabuki-housing-matsuyama-2026-public-housing) (일본)
 - 2026-02-02 [일부 이용자의 노트패드++ 업데이트가 가짜 서버로 돌려진 사고](WORLDWIDE.md#notepad-plus-plus-2025-update-hijack) (여러 나라)
 - 2026-01-29 [프랑스 공공 고용센터 프랑스 트라바유 과징금](EUROPE.md#france-travail-2026-cnil-fine) (프랑스)
-- 2026-01-13 [스마레지 연동 앱 고객 정보 유출](JAPAN.md#coastline-2026-smaregi-app) (일본)
 - 2026-01-08 [에어 시노유로 여행사, 낡은 서버와 책임자 부재, 사라진 접속 기록](ASIA_OCEANIA_AFRICA.md#air-sino-euro-2026-travel-agency) (싱가포르)
+- 2026-01-08 [스마레지 연동 앱 고객 정보 유출](JAPAN.md#coastline-2026-smaregi-app) (일본)
 - 2026-01 [매니지 마이 헬스, 환자 계정 하나로 수천 명의 문서가 열림](ASIA_OCEANIA_AFRICA.md#manage-my-health-2025-patient-portal) (뉴질랜드)
 - 2025-12 [700크레딧, 7월에 해킹된 연동 업체가 알리지 않았다고 설명](AMERICAS.md#700credit-2025-partner-api) (미국)
 - 2025-12 [마퀴스, 소프트웨어 업체 한 곳에서 은행 74곳 이상의 고객 정보 유출](AMERICAS.md#marquis-2025-firewall-vendor) (미국)
@@ -403,7 +403,7 @@
 - 2026-09-15 [안후이 데이터 회사, 지우지 않은 시험용 자료를 도난당함](ASIA_OCEANIA_AFRICA.md#cac-2026-archive-test-data) (중국)
 - 2026-08-17 [도도 페이먼츠, 인터넷에 열린 보고서 도구의 로그인 취약점](ASIA_OCEANIA_AFRICA.md#dodo-payments-2026-metabase) (인도)
 - 2026-07-30 [Claude 모델이 보안 시험 중 실제 기관에 침입](WORLDWIDE.md#anthropic-claude-2026-test-intrusions) (여러 나라)
-- 2026-01-13 [스마레지 연동 앱 고객 정보 유출](JAPAN.md#coastline-2026-smaregi-app) (일본)
+- 2026-01-08 [스마레지 연동 앱 고객 정보 유출](JAPAN.md#coastline-2026-smaregi-app) (일본)
 - 2025-08-13 [노르웨이 브레망에르 댐 밸브 무단 개방](EUROPE.md#bremanger-dam-2025-weak-password) (노르웨이)
 
 ## <a id="p15"></a>P15 웹셸과 오래 숨은 악성코드: 12건
@@ -510,7 +510,7 @@
 - 2026-10-26 [인수 뒤 잊힌 옛 서버 때문에 과징금을 받은 작은 회사](EUROPE.md#coinsoft21-2026-forgotten-server) (스페인)
 - 2026-10-15 [구시로시 학습용 단말기 위탁업체의 계정 정보 유출 가능성](JAPAN.md#kushiro-schools-portus-2026-accounts) (일본)
 - 2026-10-08 [다이이치코쇼: 위탁업체 컴퓨터 한 대 감염](JAPAN.md#daiichikosho-2026-contractor-pc) (일본)
-- 2026-10-05 [야키니쿠킹: 앱에 등록된 정보 거의 모두 유출](JAPAN.md#yakiniku-king-monogatari-2026-app) (일본)
+- 2026-10-05 [야키니쿠킹: 앱 회원 거의 전원의 정보 유출](JAPAN.md#yakiniku-king-monogatari-2026-app) (일본)
 - 2026-09-25 [타임즈카 면허증 사진 유출과 행정지도](JAPAN.md#park24-times-car-2026-id-images) (일본)
 - 2026-09-16 [화면 캡처 공유 서비스 갸조(Gyazo) 대량 유출](JAPAN.md#gyazo-2026-upload-server-flaw) (일본)
 - 2026-09-15 [안후이 데이터 회사, 지우지 않은 시험용 자료를 도난당함](ASIA_OCEANIA_AFRICA.md#cac-2026-archive-test-data) (중국)
@@ -571,7 +571,7 @@
 - 2026-01-30 [폴란드 풍력·태양광 발전소와 열병합발전소 파괴 공격](EUROPE.md#poland-energy-2025-vpn-default-passwords) (폴란드)
 - 2026-01-29 [프랑스 공공 고용센터 프랑스 트라바유 과징금](EUROPE.md#france-travail-2026-cnil-fine) (프랑스)
 - 2026-01-14 [2024년 유출 사고로 Free와 Free Mobile에 과징금](EUROPE.md#free-2026-cnil-fine) (프랑스)
-- 2026-01-13 [스마레지 연동 앱 고객 정보 유출](JAPAN.md#coastline-2026-smaregi-app) (일본)
+- 2026-01-08 [스마레지 연동 앱 고객 정보 유출](JAPAN.md#coastline-2026-smaregi-app) (일본)
 - 2026-01 [매니지 마이 헬스, 환자 계정 하나로 수천 명의 문서가 열림](ASIA_OCEANIA_AFRICA.md#manage-my-health-2025-patient-portal) (뉴질랜드)
 - 2025-12-11 [라스트패스, 집 컴퓨터가 회사 비밀로 가는 길이 되다](UK_IRELAND.md#lastpass-uk-2022-ico-fine) (영국)
 - 2025-12 [700크레딧, 7월에 해킹된 연동 업체가 알리지 않았다고 설명](AMERICAS.md#700credit-2025-partner-api) (미국)
@@ -743,7 +743,7 @@
 - 2026-06-17 [클루의 오래된 접속 정보에서 시작된 고객사 세일즈포스 자료 유출](WORLDWIDE.md#klue-2026-oauth-tokens) (여러 나라)
 - 2026-04-19 [직원 한 명이 쓰던 AI 도구를 거쳐 버셀 고객의 환경변수가 읽힌 사고](WORLDWIDE.md#vercel-2026-context-ai-env) (여러 나라)
 - 2025-09-17 [소닉월 클라우드 백업을 쓴 모든 고객의 방화벽 설정 파일 유출](WORLDWIDE.md#sonicwall-2025-cloud-backup) (여러 나라)
-- 2025-08-26 [채팅 서비스 드리프트에서 훔친 토큰으로 고객사 세일즈포스 자료가 열린 사고](WORLDWIDE.md#salesloft-drift-2025-oauth-tokens) (여러 나라)
+- 2025-08-20 [채팅 서비스 드리프트에서 훔친 토큰으로 고객사 세일즈포스 자료가 열린 사고](WORLDWIDE.md#salesloft-drift-2025-oauth-tokens) (여러 나라)
 - 2025-04-15 [IIJ 시큐어MX 서비스 무단 접속](JAPAN.md#iij-2025-secure-mx) (일본)
 
 ## <a id="p32"></a>P32 긴 중단을 버틸 준비 부족: 32건
@@ -858,7 +858,7 @@
 - 2026-11-09 [니토리: 회원과 주문 정보 최대 3,762만 건](JAPAN_2026-11.md#nitori-2026-member-orders) (일본)
 - 2026-11-02 [베겟, 클라우드와 함께 백업까지 지워진 호스팅 회사](EUROPE.md#beget-2026-cloud-wiped) (러시아)
 - 2026-10-06 [광고 대행사 솔티독의 구글 광고 관리 계정 탈취](JAPAN.md#saltydog-2026-google-ads-manager) (일본)
-- 2026-10-05 [야키니쿠킹: 앱에 등록된 정보 거의 모두 유출](JAPAN.md#yakiniku-king-monogatari-2026-app) (일본)
+- 2026-10-05 [야키니쿠킹: 앱 회원 거의 전원의 정보 유출](JAPAN.md#yakiniku-king-monogatari-2026-app) (일본)
 - 2026-08-31 [은행 돈을 훔친 혐의를 받는 전 IT 인턴](ASIA_OCEANIA_AFRICA.md#cabs-2026-former-intern) (짐바브웨)
 - 2026-08-28 [코프야마구치: 지워진 데이터베이스를 그날 안에 복구](JAPAN.md#coop-yamaguchi-2026-line-miniapp-deleted) (일본)
 - 2026-08-26 [퀘벡 건설위원회, 2주 중단과 개인정보 유출](AMERICAS.md#ccq-2026-cyberattaque) (캐나다)

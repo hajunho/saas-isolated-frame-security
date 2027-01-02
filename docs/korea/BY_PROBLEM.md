@@ -3,7 +3,7 @@
 
 문제마다 관련된 한국 사고를 최근에 알려진 것부터 적었습니다. 한 사고에 문제가 여러 개이면 여러 번 나옵니다. 기준일은 2027-01-02입니다. [해외 사고의 문제별 목록](../world/BY_PROBLEM.md)
 
-## <a id="p01"></a>P01 남의 정보가 열리는 조회 기능: 37건
+## <a id="p01"></a>P01 남의 정보가 열리는 조회 기능: 38건
 
 [설명과 대비책](../KOREA_INCIDENTS_2025_2026.md#p01)
 
@@ -34,16 +34,17 @@
 - 2026-09-06 [위버스 결제 정보 기능을 통한 42만 계정 구매 내역 유출](2026.md#weverse-2026-payment-api)
 - 2026-08-30 [29CM 주문 조회 기능과 입점사 시스템에서 정보 유출](2026.md#29cm-2026-order-api-otp)
 - 2026-06 [모두의 창업 플랫폼 API 정보 노출](2026.md#modoo-startup-2026-api)
+- 2026-05-21 [1365 자원봉사포털 개인정보 유출](2026.md#mois-1365-2026-download)
 - 2026-04-23 [금릉공원묘원 관리비 조회 페이지 값 변조](2026.md#geumneung-cemetery-parameter-tampering)
 - 2026-01-30 [서울 따릉이 회원정보 유출](2026.md#seoul-bike-2024-leak)
 - 2025-06-30 [써브웨이 온라인 주문정보 노출](2025.md#subway-korea-2025-order-url)
 - 2025-06-26 [머스트잇 인증 없는 API로 회원정보 유출](2025.md#mustit-2025-open-api)
 - 2025-06-12 [이화여대 통합행정시스템 유출](2025.md#ewha-2024-admin-system)
-- 2025-06-12 [전북대 학사시스템 32만 명 유출](2025.md#jbnu-2024-password-reset)
 - 2025-06-12 [머크 신규 서비스 이용자 혼동](2025.md#merck-korea-2025-identity-mixup)
 - 2025-06 [한국연구재단 JAMS 회원정보 유출](2025.md#nrf-jams-2025-password-reset)
 - 2025-06 [한국파파존스 주문정보 노출](2025.md#papajohns-korea-2025-order-exposure)
 - 2025-06 [텔루스 관리자 권한 확인 누락](2025.md#telus-2023-missing-admin-check)
+- 2024-08-01 [전북대 학사시스템 32만 명 유출](2025.md#jbnu-2024-password-reset)
 
 ## <a id="p02"></a>P02 SQL 삽입: 20건
 
@@ -55,27 +56,27 @@
 - 2026-12-28 [매트릭스클라우드 콜센터 솔루션 해킹](2026-12.md#matrixcloud-2026-callback)
 - 2026-12-21 [온라인 강의 사이트의 게시판 검색 기능으로 회원 7천여 명 정보 유출](2026-12.md#najuda-2026-board-search)
 - 2026-12-09 [SOOP 온라인몰의 제휴사 관리 기능으로 회원정보 유출](2026-12.md#soop-2026-store-sqli)
-- 2026-10-29 [영훈의료재단(대전선병원·유성선병원) 홈페이지 유출 제재](2026.md#younghoon-hospital-2024-sqli)
-- 2026-05-14 [보람상조 고객정보 유출 제재](2026.md#boram-2024-sqli)
 - 2026-01-29 [구형 쇼핑몰 솔루션 e나무 SQL 인젝션](2026.md#nhn-commerce-2024-enamu-sqli)
 - 2025-11-27 [넷마블 PC 게임 포털 개인정보 유출](2025.md#netmarble-2025-pc-portal)
 - 2025-11-21 [이젠·더존하우징·레저플러스 SQL 인젝션 제재](2025.md#ezen-duzonhousing-leisureplus-2025-sqli)
 - 2025-07-10 [한국토픽교육센터 SQL 삽입](2025.md#topik-center-2024-sqli)
 - 2025-07-04 [써클차트 회원 6만 5,964명 유출](2025.md#kmca-circlechart-2025-backup-table)
 - 2025-06-12 [디알플러스·온플랫 SQL 삽입](2025.md#drplus-onplat-2025-sqli)
-- 2025-06-12 [전북대 학사시스템 32만 명 유출](2025.md#jbnu-2024-password-reset)
 - 2025-06 [한국인정지원센터 홈페이지 유출](2025.md#kasc-2023-sqli)
 - 2025-03 [블랙야크 쇼핑몰 SQL 삽입 공격](2025.md#blackyak-2025-sqli)
 - 2025-02-27 [스마트빌 회원정보 유출](2025.md#businesson-smartbill-sqli)
 - 2025-02-27 [가방팝 옛 판매자 시스템 유출](2025.md#nhn2-gabangpop-legacy-db)
 - 2024-10-09 [로또 정보 사이트 게시판의 SQL 삽입으로 13만 명 유출](2025.md#lottorich-2023-sqli)
+- 2024-08-01 [전북대 학사시스템 32만 명 유출](2025.md#jbnu-2024-password-reset)
+- 2024-06-22 [영훈의료재단(대전선병원·유성선병원) 홈페이지 유출 제재](2025.md#younghoon-hospital-2024-sqli)
+- 2024-05-31 [보람상조 고객정보 유출 제재](2025.md#boram-2024-sqli)
 
 ## <a id="p03"></a>P03 다른 곳에서 유출된 비밀번호로 로그인 시도: 6건
 
 [설명과 대비책](../KOREA_INCIDENTS_2025_2026.md#p03)
 
 - 2025-12 [G마켓 간편결제 무단 결제](2025.md#gmarket-2025-smilepay-fraud)
-- 2025-04-10 [기프티쇼 계정 대입 공격, 정보 가림으로 피해를 줄인 사례](2025.md#giftishow-2023-credential-stuffing)
+- 2025-04-10 [기프티쇼 계정 대입 공격, 2023년에 이어 2025년에도](2025.md#giftishow-2023-credential-stuffing)
 - 2025-04 [티머니 카드&페이 계정 대입 공격](2025.md#tmoney-2025-credential-stuffing)
 - 2025-03 [올리브영 온라인몰 계정 대입 공격](2025.md#oliveyoung-2025-credential-stuffing)
 - 2025-01 [GS25·GS샵 계정 대입 공격](2025.md#gs-retail-2025-credential-stuffing)
@@ -197,11 +198,11 @@
 - 2026-07-16 [AI 개발도구로 위장한 악성코드](2026.md#kisa-2026-fake-ai-dev-tools)
 - 2026-04-23 [듀오 회원 DB 유출](2026.md#duo-2025-member-db)
 - 2026-04-16 [IT 유지보수업체를 거친 중소기업 랜섬웨어](2026.md#midnight-endpoint-2026-sme-ransomware)
-- 2026-04-09 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2026.md#christies-2024-helpdesk-vishing)
 - 2026-01 [광주지검 압수 비트코인 피싱 탈취](2026.md#gwangju-prosecutors-2025-btc-phishing)
 - 2025-10-23 [인크루트 이력서 대량 유출](2025.md#incruit-2025-resume)
 - 2025-05 [디올·티파니·루이비통 고객관리 SaaS 유출](2025.md#lvmh-brands-2025-saas)
 - 2025-04 [보험대리점 전산업체를 통한 해킹](2025.md#ga-genexon-2025-vendor)
+- 2024-05-27 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2025.md#christies-2024-helpdesk-vishing)
 
 ## <a id="p09"></a>P09 클라우드 서비스(SaaS) 권한을 속여 얻기: 1건
 
@@ -226,8 +227,8 @@
 - 2027-01-01 [물류대행사 시스템 침해와 쇼핑몰 고객 배송정보 유출](2027.md#fassto-2026-fulfillment-wms)
 - 2026-12-31 [메일 발송 대행사 서버 불법 접근과 고객사의 유출 가능성 안내](2026-12.md#cheomsoft-2026-mymailer)
 - 2026-12-31 [8년 전 행사 신청 자료가 다른 기관 서버에서 발견됨](2026-12.md#donga-univ-2026-marathon-data)
+- 2026-12-31 [경기도 장애인 기회소득 용역업체 침해](2026-12.md#gyeonggi-2026-disability-vendor)
 - 2026-12-31 [서울대 구글 메일 유지보수 업체 해킹](2026-12.md#snu-2026-mail-vendor)
-- 2026-12-30 [경기도 장애인 기회소득 용역업체 침해](2026-12.md#gyeonggi-2026-disability-vendor)
 - 2026-12-28 [CU 점포 관리 앱의 점주·근무자 정보 유출](2026-12.md#cu-school-2026-store-staff)
 - 2026-12-28 [매트릭스클라우드 콜센터 솔루션 해킹](2026-12.md#matrixcloud-2026-callback)
 - 2026-12-27 [LG CNS 기술지원 시스템 침해와 고객사 유출](2026-12.md#lg-cns-2026-gcss)
@@ -269,7 +270,6 @@
 - 2026-07-09 [약국 처방전 인식 서비스 침해](2026.md#cresoty-2026-prescription-scan)
 - 2026-07-03 [개발업체 직원이 남겨 둔 은행 고객정보가 개발자 사이트에 올라감](2026.md#woori-nft-2026-subcontractor)
 - 2026-06-26 [한국식품산업협회 교육시스템 회원정보 유출](2026.md#kfia-2026-education-vendor)
-- 2026-05-14 [보람상조 고객정보 유출 제재](2026.md#boram-2024-sqli)
 - 2026-04-16 [IT 유지보수업체를 거친 중소기업 랜섬웨어](2026.md#midnight-endpoint-2026-sme-ransomware)
 - 2026-01-29 [구형 쇼핑몰 솔루션 e나무 SQL 인젝션](2026.md#nhn-commerce-2024-enamu-sqli)
 - 2025-12-29 [대한항공 기내식 협력사 해킹과 임직원 정보 유출](2025.md#korean-air-2025-kcnd-supplier)
@@ -280,6 +280,7 @@
 - 2025-05-16 [아디다스 고객센터 위탁업체 통한 유출](2025.md#adidas-korea-2025-cs-vendor)
 - 2025-04-11 [전산 용역업체 저장장치에서 개인정보 57만 건 유출](2025.md#misotech-2025-vendor-nas)
 - 2025-04 [보험대리점 전산업체를 통한 해킹](2025.md#ga-genexon-2025-vendor)
+- 2024-05-31 [보람상조 고객정보 유출 제재](2025.md#boram-2024-sqli)
 
 ## <a id="p12"></a>P12 개발 도구, 패키지, 업데이트: 4건
 
@@ -310,10 +311,11 @@
 - 2025-02-27 [가방팝 옛 판매자 시스템 유출](2025.md#nhn2-gabangpop-legacy-db)
 - 2024-07-12 [부산국제금융진흥원, 5일쯤 인터넷에 열린 업무시스템에 랜섬웨어](2025.md#bifc-2024-five-day-ransomware)
 
-## <a id="p14"></a>P14 공개 설정 실수: 19건
+## <a id="p14"></a>P14 공개 설정 실수: 20건
 
 [설명과 대비책](../KOREA_INCIDENTS_2025_2026.md#p14)
 
+- 2026-12-31 [경기도 장애인 기회소득 용역업체 침해](2026-12.md#gyeonggi-2026-disability-vendor)
 - 2026-12-30 [온라인 컴퓨터 강의 사이트 회원 17만 명 유출](2026-12.md#csskool-2026-sql-dump)
 - 2026-12-30 [홈페이지 폴더에 남은 DB 백업 파일 유출 7건](2026-12.md#kisa-2026-h2-db-dump-webroot)
 - 2026-12-30 [브이엔티지 시큐센터 개발 서버 인증정보 악용](2026-12.md#vntg-2026-dev-server)
@@ -401,13 +403,11 @@
 - 2026-12-17 [팬박스 상품 검색 취약점으로 회원·주문 정보 유출](2026-12.md#fanbox-kr-2026-admin-password)
 - 2026-12-04 [절세로봇 서버 침입과 회원정보 유출 가능성](2026-12.md#taxrobot-2026-key-on-server)
 - 2026-11-12 [삼양그룹 쓰지 않는 서버를 통한 유출](2026.md#samyang-2022-idle-server)
-- 2026-10-29 [영훈의료재단(대전선병원·유성선병원) 홈페이지 유출 제재](2026.md#younghoon-hospital-2024-sqli)
 - 2026-07-09 [락앤락 회원 130만 명 유출](2026.md#locknlock-2024-mailserver)
 - 2026-06 [모두의 창업 플랫폼 API 정보 노출](2026.md#modoo-startup-2026-api)
 - 2026-04-23 [홈페이지 제작업체의 회원 7,446명 정보 유출](2026.md#dahan-marketing-2022-admin-bypass)
 - 2026-04-23 [듀오 회원 DB 유출](2026.md#duo-2025-member-db)
 - 2026-04-23 [금릉공원묘원 관리비 조회 페이지 값 변조](2026.md#geumneung-cemetery-parameter-tampering)
-- 2026-04-09 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2026.md#christies-2024-helpdesk-vishing)
 - 2025-11-21 [이젠·더존하우징·레저플러스 SQL 인젝션 제재](2025.md#ezen-duzonhousing-leisureplus-2025-sqli)
 - 2025-11-21 [법무법인 로고스 소송자료 유출](2025.md#logos-lawfirm-2024-documents)
 - 2025-09-25 [아이스트로 업무시스템 랜섬웨어(백업으로 복구)](2025.md#icetro-2024-backup-restored)
@@ -420,6 +420,8 @@
 - 2024-12-01 [전남테크노파크 DB 삭제·협박](2025.md#jeonnam-technopark-db-wipe)
 - 2024-07-15 [클래스유 160만 명 유출, 직원들이 함께 쓴 DB 관리자 계정](2025.md#classu-2023-db-admin-account)
 - 2024-07-12 [부산국제금융진흥원, 5일쯤 인터넷에 열린 업무시스템에 랜섬웨어](2025.md#bifc-2024-five-day-ransomware)
+- 2024-06-22 [영훈의료재단(대전선병원·유성선병원) 홈페이지 유출 제재](2025.md#younghoon-hospital-2024-sqli)
+- 2024-05-27 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2025.md#christies-2024-helpdesk-vishing)
 - 2023-11-23 [SK스토아 4,400만 번 로그인 시도와 12만 5천 명 유출](2025.md#skstoa-2023-credential-stuffing)
 - 2023-11-05 [동행복권 비밀번호 찾기 기능의 취약점으로 75만 명 유출](2025.md#donghang-lottery-2023-password-change)
 - 2023-11 [법원 전산망에서 소송 문서 등 약 1,014GB 유출](2025.md#court-admin-2021-litigation-files)
@@ -458,8 +460,7 @@
 - 2026-09 [맑은소프트 온라인 교육 플랫폼 유출](2026.md#malgnsoft-2026-lms)
 - 2026-07-09 [락앤락 회원 130만 명 유출](2026.md#locknlock-2024-mailserver)
 - 2026-07-03 [개발업체 직원이 남겨 둔 은행 고객정보가 개발자 사이트에 올라감](2026.md#woori-nft-2026-subcontractor)
-- 2026-05-24 [1365 자원봉사포털 개인정보 유출](2026.md#mois-1365-2026-download)
-- 2026-05-14 [보람상조 고객정보 유출 제재](2026.md#boram-2024-sqli)
+- 2026-05-21 [1365 자원봉사포털 개인정보 유출](2026.md#mois-1365-2026-download)
 - 2026-04-23 [듀오 회원 DB 유출](2026.md#duo-2025-member-db)
 - 2026-04-23 [금릉공원묘원 관리비 조회 페이지 값 변조](2026.md#geumneung-cemetery-parameter-tampering)
 - 2025-12-29 [대한항공 기내식 협력사 해킹과 임직원 정보 유출](2025.md#korean-air-2025-kcnd-supplier)
@@ -475,6 +476,7 @@
 - 2025-02-27 [가방팝 옛 판매자 시스템 유출](2025.md#nhn2-gabangpop-legacy-db)
 - 2024-09 [모두투어 웹셸 업로드 유출](2025.md#modetour-2024-webshell)
 - 2024-07-15 [클래스유 160만 명 유출, 직원들이 함께 쓴 DB 관리자 계정](2025.md#classu-2023-db-admin-account)
+- 2024-05-31 [보람상조 고객정보 유출 제재](2025.md#boram-2024-sqli)
 
 ## <a id="p19"></a>P19 기록과 탐지 부족: 63건
 
@@ -524,10 +526,9 @@
 - 2025-07-10 [한국토픽교육센터 SQL 삽입](2025.md#topik-center-2024-sqli)
 - 2025-06-12 [디알플러스·온플랫 SQL 삽입](2025.md#drplus-onplat-2025-sqli)
 - 2025-06-12 [이화여대 통합행정시스템 유출](2025.md#ewha-2024-admin-system)
-- 2025-06-12 [전북대 학사시스템 32만 명 유출](2025.md#jbnu-2024-password-reset)
 - 2025-06 [한국연구재단 JAMS 회원정보 유출](2025.md#nrf-jams-2025-password-reset)
 - 2025-05 [디올·티파니·루이비통 고객관리 SaaS 유출](2025.md#lvmh-brands-2025-saas)
-- 2025-04-10 [기프티쇼 계정 대입 공격, 정보 가림으로 피해를 줄인 사례](2025.md#giftishow-2023-credential-stuffing)
+- 2025-04-10 [기프티쇼 계정 대입 공격, 2023년에 이어 2025년에도](2025.md#giftishow-2023-credential-stuffing)
 - 2025-04 [KS한국고용정보 인사 서류 유출](2025.md#ks-employment-info-2025-hr-system)
 - 2025-04 [SK텔레콤 유심 정보 유출](2025.md#sk-telecom-2025-usim)
 - 2025-04 [티머니 카드&페이 계정 대입 공격](2025.md#tmoney-2025-credential-stuffing)
@@ -536,6 +537,7 @@
 - 2024-10-09 [로또 정보 사이트 게시판의 SQL 삽입으로 13만 명 유출](2025.md#lottorich-2023-sqli)
 - 2024-09 [모두투어 웹셸 업로드 유출](2025.md#modetour-2024-webshell)
 - 2024-08-23 [자격시험 사이트의 글쓰기 도구로 올라온 웹셸, 경찰 연락으로 유출 확인](2025.md#atc-center-2023-editor-webshell)
+- 2024-08-01 [전북대 학사시스템 32만 명 유출](2025.md#jbnu-2024-password-reset)
 - 2024-07-15 [클래스유 160만 명 유출, 직원들이 함께 쓴 DB 관리자 계정](2025.md#classu-2023-db-admin-account)
 - 2024-04-30 [계열사 서버를 거쳐 영업 시스템까지, HD건설기계 직원정보 유출](2025.md#hd-construction-2024-sister-server)
 - 2024-02 [국립항공박물관, 함께 쓰던 관리자 계정으로 회원정보 유출과 사칭 문자](2025.md#aviation-museum-2024-shared-admin)
@@ -558,10 +560,8 @@
 - 2026-08-18 [사무실 이사 중 분양계약서 사본을 쓰레기장에 버림](2026.md#ga-development-2025-contracts-trash)
 - 2026-07-06 [퇴사자가 남아 있던 관리자 계정으로 회원 명단 내려받음](2026.md#maengho-2024-former-employee)
 - 2026-06 [티빙 접속키 탈취와 계정정보 유출](2026.md#tving-2026-access-key)
-- 2026-05-14 [보람상조 고객정보 유출 제재](2026.md#boram-2024-sqli)
 - 2026-04-23 [듀오 회원 DB 유출](2026.md#duo-2025-member-db)
 - 2026-04-20 [식품회사 직원들이 고객 민원 명단을 공개 채팅방에서 공유](2026.md#kidari-food-2024-open-chat)
-- 2026-04-09 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2026.md#christies-2024-helpdesk-vishing)
 - 2026-01-30 [서울 따릉이 회원정보 유출](2026.md#seoul-bike-2024-leak)
 - 2026-01-29 [구형 쇼핑몰 솔루션 e나무 SQL 인젝션](2026.md#nhn-commerce-2024-enamu-sqli)
 - 2025-11-27 [넷마블 PC 게임 포털 개인정보 유출](2025.md#netmarble-2025-pc-portal)
@@ -580,7 +580,7 @@
 - 2025-06 [한국연구재단 JAMS 회원정보 유출](2025.md#nrf-jams-2025-password-reset)
 - 2025-06 [텔루스 관리자 권한 확인 누락](2025.md#telus-2023-missing-admin-check)
 - 2025-05 [디올·티파니·루이비통 고객관리 SaaS 유출](2025.md#lvmh-brands-2025-saas)
-- 2025-04-10 [기프티쇼 계정 대입 공격, 정보 가림으로 피해를 줄인 사례](2025.md#giftishow-2023-credential-stuffing)
+- 2025-04-10 [기프티쇼 계정 대입 공격, 2023년에 이어 2025년에도](2025.md#giftishow-2023-credential-stuffing)
 - 2025-04 [SK텔레콤 유심 정보 유출](2025.md#sk-telecom-2025-usim)
 - 2025-03-04 [위믹스 플레이 브릿지 볼트 탈취](2025.md#wemix-2025-bridge-vault)
 - 2025-02-27 [스마트빌 회원정보 유출](2025.md#businesson-smartbill-sqli)
@@ -590,6 +590,8 @@
 - 2024-08-23 [자격시험 사이트의 글쓰기 도구로 올라온 웹셸, 경찰 연락으로 유출 확인](2025.md#atc-center-2023-editor-webshell)
 - 2024-07-15 [클래스유 160만 명 유출, 직원들이 함께 쓴 DB 관리자 계정](2025.md#classu-2023-db-admin-account)
 - 2024-07-12 [부산국제금융진흥원, 5일쯤 인터넷에 열린 업무시스템에 랜섬웨어](2025.md#bifc-2024-five-day-ransomware)
+- 2024-05-31 [보람상조 고객정보 유출 제재](2025.md#boram-2024-sqli)
+- 2024-05-27 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2025.md#christies-2024-helpdesk-vishing)
 - 2024-01-02 [보험금 청구 사이트의 DB가 인터넷에 열려 자료 삭제와 비트코인 요구](2025.md#cis-insurance-2023-open-db)
 - 2023-11 [법원 전산망에서 소송 문서 등 약 1,014GB 유출](2025.md#court-admin-2021-litigation-files)
 
@@ -669,8 +671,8 @@
 
 - 2026-12-01 [페이소프트 정기결제 동의서 이미지 유출](2026-12.md#paysoft-2026-consent-images)
 - 2026-11-29 [망고페이 청구·결제 내역이 2주 사이 세 번 유출](2026.md#mangopay-2026-password-reset)
-- 2026-04-09 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2026.md#christies-2024-helpdesk-vishing)
 - 2025-06 [한국연구재단 JAMS 회원정보 유출](2025.md#nrf-jams-2025-password-reset)
+- 2024-05-27 [크리스티스, 전화에 속은 전산 창구가 비밀번호를 바꿔 줌](2025.md#christies-2024-helpdesk-vishing)
 - 2023-11-05 [동행복권 비밀번호 찾기 기능의 취약점으로 75만 명 유출](2025.md#donghang-lottery-2023-password-change)
 
 ## <a id="p29"></a>P29 결제 화면과 홈페이지 스크립트 변조: 3건
@@ -753,15 +755,15 @@
 - 2026-10-22 [출판사 채용 메일함 도용 추정과 지원자에게 온 가짜 문자](2026.md#catholic-publisher-2024-hr-mailbox)
 - 2024-02 [국립항공박물관, 함께 쓰던 관리자 계정으로 회원정보 유출과 사칭 문자](2025.md#aviation-museum-2024-shared-admin)
 
-## <a id="p99"></a>P99 원인이 공개되지 않음: 84건
+## <a id="p99"></a>P99 원인이 공개되지 않음: 83건
 
 [설명과 대비책](../KOREA_INCIDENTS_2025_2026.md#p99)
 
 - 2027-01-01 [물류대행사 시스템 침해와 쇼핑몰 고객 배송정보 유출](2027.md#fassto-2026-fulfillment-wms)
 - 2026-12-31 [메일 발송 대행사 서버 불법 접근과 고객사의 유출 가능성 안내](2026-12.md#cheomsoft-2026-mymailer)
+- 2026-12-31 [경기도 장애인 기회소득 용역업체 침해](2026-12.md#gyeonggi-2026-disability-vendor)
 - 2026-12-31 [KFC코리아 그룹웨어 무단 접속과 급여 문서 유출](2026-12.md#kfc-korea-2026-groupware)
 - 2026-12-31 [중소기업협회 플랫폼 회원정보·첨부서류 유출](2026-12.md#mainbiz-2026-platform-attachments)
-- 2026-12-30 [경기도 장애인 기회소득 용역업체 침해](2026-12.md#gyeonggi-2026-disability-vendor)
 - 2026-12-30 [시놀로지 NAS를 노린 랜섬웨어](2026-12.md#kisa-2026-h2-nas-ransomware)
 - 2026-12-29 [클라우드 총판의 협력사 포털 무단 접근과 접속 중단](2026-12.md#aiclrun-2026-partner-portal)
 - 2026-12-29 [리테일테크 유지보수·개발용 DB 랜섬웨어](2026-12.md#retailtech-2026-maintenance-db)
@@ -821,7 +823,6 @@
 - 2026-06-26 [한국식품산업협회 교육시스템 회원정보 유출](2026.md#kfia-2026-education-vendor)
 - 2026-06-05 [CU 편의점 택배 개인정보 유출](2026.md#bgf-networks-2026-cupost)
 - 2026-06-05 [에스티유니타스(영단기·공단기) 유출](2026.md#stunitas-2026-academy)
-- 2026-05-24 [1365 자원봉사포털 개인정보 유출](2026.md#mois-1365-2026-download)
 - 2026-04 [다글로(액션파워) 랜섬웨어 장애](2026.md#daglo-2026-ransomware)
 - 2026-03-24 [채용 플랫폼 캐치 회원정보 유출](2026.md#catch-2026-website)
 - 2026-03 [비스트 랜섬웨어의 국내 제조·제약 3곳 공격 주장](2026.md#beast-2026-manufacturers)

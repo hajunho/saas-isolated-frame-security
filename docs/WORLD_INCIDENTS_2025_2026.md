@@ -1,7 +1,7 @@
 <!-- 자동으로 만든 문서입니다. 직접 고치지 마세요. docs/WORLD_INCIDENTS_2025_2026.json 를 고치고 node tools/incident_map.js --write 를 실행하세요. -->
 # 해외 침해사고 2025~2026: 원어 요약, 한국어 번역, 처리와 대응
 
-일본을 비롯한 다른 나라의 사고 244건을 모았습니다. 그 나라 말로 쓴 요약 아래에 한국어 번역을 붙이고, 회사와 당국이 어떻게 처리했는지도 같은 방식으로 적었습니다. 막는 방법은 [문제와 대비책](KOREA_INCIDENTS_2025_2026.md)에서 같은 번호로 찾을 수 있습니다.
+일본을 비롯한 다른 나라의 사고 244건을 모았습니다. 그 나라 말이나 영어로 쓴 요약 아래에 한국어 번역을 붙이고, 회사와 당국이 어떻게 처리했는지도 같은 방식으로 적었습니다. 막는 방법은 [문제와 대비책](KOREA_INCIDENTS_2025_2026.md)에서 같은 번호로 찾을 수 있습니다.
 
 - 기준일: 2027-01-02
 - 작성: Claude Opus 5.6(Anthropic이 만든 AI)이 각 나라 말로 공개된 보도와 공식 발표를 검색해 정리하고, 다른 AI 검수자가 출처와 다시 대조했다. 사람의 검토를 거치기 전의 초안이다.
@@ -36,15 +36,15 @@
 | [P16](KOREA_INCIDENTS_2025_2026.md#p16) 랜섬웨어와 백업 | 13 | 8 | 6 | 5 | 4 | 2 | 38 | 31 | 일부 |
 | [P18](KOREA_INCIDENTS_2025_2026.md#p18) 필요 없는 정보를 오래 보관 | 20 | 5 | 2 | 7 | 2 | 1 | 37 | 47 | 있음 |
 | [P06](KOREA_INCIDENTS_2025_2026.md#p06) 접속키와 토큰 유출 | 10 | 3 | 2 |  | 4 | 17 | 36 | 24 | 있음 |
-| [P99](KOREA_INCIDENTS_2025_2026.md#p99) 원인이 공개되지 않음 | 17 | 4 | 2 | 7 | 4 | 1 | 35 | 84 | 모름 |
+| [P99](KOREA_INCIDENTS_2025_2026.md#p99) 원인이 공개되지 않음 | 17 | 4 | 2 | 7 | 4 | 1 | 35 | 83 | 모름 |
 | [P08](KOREA_INCIDENTS_2025_2026.md#p08) 직원 PC 감염과 사칭 | 4 | 10 | 5 | 5 | 4 | 5 | 33 | 9 | 일부 |
 | [P32](KOREA_INCIDENTS_2025_2026.md#p32) 긴 중단을 버틸 준비 부족 | 15 | 4 | 5 | 6 | 1 | 1 | 32 | 5 | 일부 |
 | [P05](KOREA_INCIDENTS_2025_2026.md#p05) 원격접속과 VPN | 8 | 3 | 2 | 4 | 4 | 2 | 23 | 8 | 일부 |
 | [P31](KOREA_INCIDENTS_2025_2026.md#p31) 연결해 둔 서비스가 뚫려 우리에게 번짐 | 4 | 2 |  |  | 1 | 9 | 16 | 9 | 일부 |
 | [P12](KOREA_INCIDENTS_2025_2026.md#p12) 개발 도구, 패키지, 업데이트 |  | 2 | 1 |  |  | 12 | 15 | 4 | 일부 |
 | [P17](KOREA_INCIDENTS_2025_2026.md#p17) 평문 저장과 약한 암호화 | 5 | 5 |  | 3 | 1 |  | 14 | 30 | 있음 |
-| [P01](KOREA_INCIDENTS_2025_2026.md#p01) 남의 정보가 열리는 조회 기능 | 3 | 2 | 3 | 2 | 2 | 1 | 13 | 37 | 있음 |
-| [P14](KOREA_INCIDENTS_2025_2026.md#p14) 공개 설정 실수 | 4 | 1 |  | 3 | 3 | 2 | 13 | 19 | 있음 |
+| [P01](KOREA_INCIDENTS_2025_2026.md#p01) 남의 정보가 열리는 조회 기능 | 3 | 2 | 3 | 2 | 2 | 1 | 13 | 38 | 있음 |
+| [P14](KOREA_INCIDENTS_2025_2026.md#p14) 공개 설정 실수 | 4 | 1 |  | 3 | 3 | 2 | 13 | 20 | 있음 |
 | [P30](KOREA_INCIDENTS_2025_2026.md#p30) 한도 없는 AI 에이전트와 AI 키 | 1 | 3 | 1 |  | 2 | 6 | 13 | 1 | 일부 |
 | [P15](KOREA_INCIDENTS_2025_2026.md#p15) 웹셸과 오래 숨은 악성코드 | 8 | 1 |  | 1 |  | 2 | 12 | 14 | 일부 |
 | [P20](KOREA_INCIDENTS_2025_2026.md#p20) 늦은 신고와 증거 훼손 | 1 | 1 | 3 | 1 | 4 |  | 10 | 44 | 있음 |
@@ -73,7 +73,7 @@
 
 ## 3. 해외 사고에서 배운 것
 
-- **상담 창구를 속여 계정을 넘겨받는 일이 되풀이됐다.** 직원이나 고객인 척 연락해 비밀번호를 초기화하거나 등록된 연락처를 바꾸게 했다. 상사 이름처럼 남도 알 수 있는 정보만 묻거나 확인을 건너뛴 것이 문제였다. 한국 목록의 세 건은 모두 홈페이지의 비밀번호 찾기 기능이 약했던 사고다. 상담 창구를 속인 사고는 찾지 못했는데, 일어나지 않은 것인지 알려지지 않은 것인지는 모른다. 막는 방법: [P28](KOREA_INCIDENTS_2025_2026.md#p28)<br>예: [막스앤스펜서, 사칭에 이은 랜섬웨어 피해](world/UK_IRELAND.md#marks-and-spencer-2025-impersonation) (영국), [코옵, 랜섬웨어는 막았지만 조합원 정보 유출](world/UK_IRELAND.md#coop-uk-2025-account-reset) (영국), [웨스트젯, 직원 사칭으로 2단계 인증을 통과](world/AMERICAS.md#westjet-2025-employee-impersonation) (캐나다), [머니그램, 전산 상담 창구가 사칭범에게 로그인을 초기화해 줘 제재금](world/AMERICAS.md#moneygram-2026-helpdesk-reset) (미국), [고객인 척한 전화, 아일랜드 은행 PTSB에 과징금](world/UK_IRELAND.md#permanent-tsb-2022-call-centre-fine) (아일랜드), [AI 상담 도우미를 통해 인스타그램 계정이 넘어간 사고](world/AMERICAS.md#meta-2026-ai-support-instagram) (미국)
+- **상담 창구를 속여 계정을 넘겨받는 일이 되풀이됐다.** 직원이나 고객인 척 연락해 비밀번호를 초기화하거나 등록된 연락처를 바꾸게 했다. 상사 이름처럼 남도 알 수 있는 정보만 묻거나 확인을 건너뛴 것이 문제였다. 한국에서도 [크리스티스](korea/2025.md#christies-2024-helpdesk-vishing)와 PGIM코리아의 전산 창구가 전화에 속아 비밀번호와 인증 수단을 바꿔 주었다([개인정보보호위원회 결정](KOREA_DECISIONS_2025_2026.md#p28)). 한국 사고 목록의 나머지 네 건은 홈페이지의 비밀번호 찾기 기능이 약했던 사고다. 막는 방법: [P28](KOREA_INCIDENTS_2025_2026.md#p28)<br>예: [막스앤스펜서, 사칭에 이은 랜섬웨어 피해](world/UK_IRELAND.md#marks-and-spencer-2025-impersonation) (영국), [코옵, 랜섬웨어는 막았지만 조합원 정보 유출](world/UK_IRELAND.md#coop-uk-2025-account-reset) (영국), [웨스트젯, 직원 사칭으로 2단계 인증을 통과](world/AMERICAS.md#westjet-2025-employee-impersonation) (캐나다), [머니그램, 전산 상담 창구가 사칭범에게 로그인을 초기화해 줘 제재금](world/AMERICAS.md#moneygram-2026-helpdesk-reset) (미국), [고객인 척한 전화, 아일랜드 은행 PTSB에 과징금](world/UK_IRELAND.md#permanent-tsb-2022-call-centre-fine) (아일랜드), [AI 상담 도우미를 통해 인스타그램 계정이 넘어간 사고](world/AMERICAS.md#meta-2026-ai-support-instagram) (미국)
 - **계좌가 바뀌었다는 메일 한 통이 작은 회사에 큰 손해를 냈다.** 영국과 호주의 법원은 각각 한 사건에서, 속아서 돈을 보낸 쪽이 손해를 떠안는다고 판단했다. 새 계좌는 전부터 알던 번호로 전화해 확인해야 한다. 한국에서는 회사 이름이 공개된 사고를 찾지 못했지만, 금융감독원은 2021년부터 2025년 상반기까지 이메일을 해킹해 가짜 계좌로 송금하게 한 사기가 1,518건이라고 밝혔다. 막는 방법: [P27](KOREA_INCIDENTS_2025_2026.md#p27)<br>예: [사기꾼에게 돈을 보낸 구매 회사가 손해를 떠안다, 영국 법원 판결](world/UK_IRELAND.md#logix-aero-2026-payment-diversion) (영국), [법원: 가짜 계좌 안내에 속아 보낸 쪽이 다시 내야 한다](world/ASIA_OCEANIA_AFRICA.md#pandora-franchisee-2026-who-pays-twice) (호주), [스포츠우드, 작은 마을이 학교에 줄 돈을 사기범에게 보냈다](world/AMERICAS.md#spotswood-2025-wire-fraud) (미국), [기후시 기계 판매회사 가짜 사장 사기](world/JAPAN.md#gifu-machinery-dealer-2026-fake-president) (일본), [회사를 노리는 "가짜 사장 사기" 급증](world/JAPAN.md#japan-police-2026-fake-president-fraud) (일본)
 - **임시로 만든 계정과 잠깐 끈 보호 장치가 입구가 됐다.** 출장 며칠 동안 쓰려던 VPN 계정, 12년 전 시험용 계정, 잠시 꺼 둔 2단계 인증이 그대로 남아 있었다. 예외를 만들 때 끝나는 날과 책임자를 함께 적어야 한다. 막는 방법: [P33](KOREA_INCIDENTS_2025_2026.md#p33), [P05](KOREA_INCIDENTS_2025_2026.md#p05)<br>예: [미노공업, 임시 VPN 계정으로 침입](world/JAPAN.md#mino-kogyo-2025-temporary-vpn-account) (일본), [남아 있던 시험용 VPN 계정으로 침입](world/JAPAN.md#ppc-2026-leftover-test-vpn-account) (일본), [2012년에 만든 시험 계정, 비밀번호는 Password1](world/UK_IRELAND.md#ogi-data-cymru-2024-test-account) (영국), [예일 뉴헤이븐 헬스, 일시적으로 꺼 둔 2단계 인증](world/AMERICAS.md#yale-new-haven-health-2026-settlement) (미국), [작은 법률사무소, 쓰지 않는 프로그램에 남은 잊힌 관리자 계정](world/UK_IRELAND.md#dpp-law-2022-old-admin-account) (영국)
 - **잊어버린 서버와 옛 쇼핑몰이 지금 쓰는 자료로 이어졌다.** 운영을 끝낸 사이트와 인수하면서 넘겨받은 서버를 아무도 관리하지 않았다. 서비스를 끝낼 때 서버, 데이터베이스 연결, 자료까지 함께 없애야 한다. 막는 방법: [P13](KOREA_INCIDENTS_2025_2026.md#p13), [P18](KOREA_INCIDENTS_2025_2026.md#p18)<br>예: [지우지 않은 옛 쇼핑몰을 통한 표 구매자 정보 유출](world/JAPAN.md#ppc-2026-forgotten-old-shop) (일본), [인수 뒤 잊힌 옛 서버 때문에 과징금을 받은 작은 회사](world/EUROPE.md#coinsoft21-2026-forgotten-server) (스페인), [기타센터, 잊힌 접속키와 옛 서버로 11년 치 주문 정보 유출](world/AMERICAS.md#guitar-center-2026-legacy-proxy) (미국), [캠핑장 예약 프로그램의 옛 코드로 생긴 유출](world/EUROPE.md#tommy-booking-2026-old-code) (네덜란드)
@@ -388,7 +388,7 @@
 
 ## 5. 조사한 방법과 빠진 것
 
-- **전수 조사가 아닙니다.** 여덟 갈래로 나눠 각각 25건 안팎을 골랐습니다. 작은 회사가 배울 점이 있거나 원인이 공개된 사고를 먼저 골랐기 때문에, 원인 모름이 실제보다 적어 보입니다.
+- **전수 조사가 아닙니다.** 여덟 갈래로 나눠 한 갈래에서 평균 30건쯤을 골랐습니다. 작은 회사가 배울 점이 있거나 원인이 공개된 사고를 먼저 골랐기 때문에, 원인 모름이 실제보다 적어 보입니다.
 - 그 나라 말로 검색했지만 말레이시아, 필리핀, 멕시코, 사우디아라비아처럼 원인이 공개된 사고를 찾지 못한 나라가 있습니다. 중남미와 아프리카는 몇 건뿐입니다.
 - 자동 접속을 막는 사이트가 많았습니다. 영국 ICO, 미국 HHS, 호주 OAIC, 홍콩 PCPD의 원문은 열지 못해 다른 발표와 기사로 확인했습니다.
 - 2026년 1\~8월 일본 사고와 2026년 9\~10월 소프트웨어 사고는 검색에 적게 잡혔습니다.

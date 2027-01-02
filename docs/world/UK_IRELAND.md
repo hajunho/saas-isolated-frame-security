@@ -878,9 +878,9 @@
 
 **규모**
 
-> **영어**<br>The company first expected to lose £300 million of operating profit. An industry review puts the final direct cost at £131.3 million, of which insurers paid back 100 million.
+> **영어**<br>The company first expected to lose £300 million of operating profit. In May 2026 it reported £131.3 million of costs related to the attack and £100 million received from insurers.
 >
-> **한국어**<br>회사는 처음에 영업이익이 3억 파운드 줄어들 것으로 봤다. 업계 보고서는 최종 직접 비용을 1억 3,130만 파운드로 적었고, 이 가운데 1억 파운드는 보험사가 돌려줬다.
+> **한국어**<br>회사는 처음에 영업이익이 3억 파운드 줄어들 것으로 봤다. 2026년 5월에는 이 공격과 관련된 비용이 1억 3,130만 파운드, 보험사에서 받은 돈이 1억 파운드라고 발표했다.
 
 **원인**
 
@@ -895,7 +895,7 @@
 - **모르는 것**: 몸값을 냈는지 여부 / 외부 업체의 어떤 절차가 속았는지에 대한 공식 조사 결과
 - **배울 점**: 비밀번호를 다시 만들어 달라는 전화를 받으면, 이미 등록된 번호로 되걸어 본인인지 확인한 뒤에만 처리한다.
 - **문제와 대비책**: [P28 본인 확인이 약한 초기화와 상담 창구](../KOREA_INCIDENTS_2025_2026.md#p28), [P11 위탁업체와 유지보수 업체](../KOREA_INCIDENTS_2025_2026.md#p11), [P16 랜섬웨어와 백업](../KOREA_INCIDENTS_2025_2026.md#p16), [P32 긴 중단을 버틸 준비 부족](../KOREA_INCIDENTS_2025_2026.md#p32)
-- **기사와 발표 원문**: [Irish Examiner (Bloomberg)](https://www.irishexaminer.com/business/companies/arid-41665775.html) 2025-07-08, 영어 · [Insurance Journal (Reuters)](https://www.insurancejournal.com/news/international/2025/07/09/830910.htm) 2025-07-09, 영어 · [ITPro](https://www.itpro.com/security/cyber-attacks/m-and-s-chair-calls-for-mandatory-reporting-of-cyber-attacks-after-traumatic-ransomware-incident-but-will-it-do-more-harm-than-good) 2025-07-11, 영어 · [Infosecurity Magazine](https://infosecurity-magazine.com/news/ms-chairman-declines-ransom-payment) 2025-07-09, 영어 · [UK Parliament](https://committees.parliament.uk/oralevidence/16268/html) 2025-07-08, 영어, 직접 열지 못함 · [UK Cyber Defence](https://www.cyber-defence.io/insights/and-that-was-2026-uk-cyber-security-year-in-review) 2026-12, 영어
+- **기사와 발표 원문**: [Irish Examiner (Bloomberg)](https://www.irishexaminer.com/business/companies/arid-41665775.html) 2025-07-08, 영어 · [Insurance Journal (Reuters)](https://www.insurancejournal.com/news/international/2025/07/09/830910.htm) 2025-07-09, 영어 · [ITPro](https://www.itpro.com/security/cyber-attacks/m-and-s-chair-calls-for-mandatory-reporting-of-cyber-attacks-after-traumatic-ransomware-incident-but-will-it-do-more-harm-than-good) 2025-07-11, 영어 · [Infosecurity Magazine](https://infosecurity-magazine.com/news/ms-chairman-declines-ransom-payment) 2025-07-09, 영어 · [UK Parliament](https://committees.parliament.uk/oralevidence/16268/html) 2025-07-08, 영어, 직접 열지 못함 · [UK Cyber Defence](https://www.cyber-defence.io/insights/and-that-was-2026-uk-cyber-security-year-in-review) 2026-12, 영어 · [Marks & Spencer](https://corporate.marksandspencer.com/newsroom/press-releases/full-year-results-52-weeks-ended-28-march-2026) 2026-05-20, 영어
 
 ### <a id="dpp-law-2022-old-admin-account"></a>작은 법률사무소, 쓰지 않는 프로그램에 남은 잊힌 관리자 계정 (당국의 처분)
 

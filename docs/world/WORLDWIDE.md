@@ -48,7 +48,7 @@
 - 2025-09-17 [소닉월 클라우드 백업을 쓴 모든 고객의 방화벽 설정 파일 유출](#sonicwall-2025-cloud-backup) (여러 나라)
 - 2025-09-15 [개발자 패키지를 타고 스스로 퍼진 웜 '샤이훌루드'](#shai-hulud-2025-npm-worm) (여러 나라)
 - 2025-08-27 [앤트로픽, 범죄자 한 명이 Claude Code로 17곳 이상을 협박했다고 발표](#anthropic-2025-ai-run-extortion) (여러 나라)
-- 2025-08-26 [채팅 서비스 드리프트에서 훔친 토큰으로 고객사 세일즈포스 자료가 열린 사고](#salesloft-drift-2025-oauth-tokens) (여러 나라)
+- 2025-08-20 [채팅 서비스 드리프트에서 훔친 토큰으로 고객사 세일즈포스 자료가 열린 사고](#salesloft-drift-2025-oauth-tokens) (여러 나라)
 - 2025-07-20 [회사가 직접 운영하는 쉐어포인트 서버를 노린 툴셸 공격](#sharepoint-toolshell-2025) (여러 나라)
 
 </details>
@@ -196,7 +196,7 @@
 
 **처리와 대응**
 
-> **영어**<br>1Password took the changed service back after 24 minutes, disabled the account, cancelled the token and removed the access that the attacker had created. CrowdStrike was asked to investigate. The company now blocks remote connections into work computers and lets only approved automation create release tags. It published a technical report on 17 December. Customers did not need to change anything, but were warned about fake emails and calls.
+> **영어**<br>1Password rolled the changed service back after 24 minutes, disabled the account, cancelled the token and removed the access that the attacker had created. CrowdStrike was asked to investigate. The company now blocks remote connections into work computers and lets only approved automation create release tags. It published a technical report on 17 December. Customers did not need to change anything, but were warned about fake emails and calls.
 >
 > **한국어**<br>원패스워드는 바뀐 프로그램을 24분 만에 되돌리고, 계정을 막고, 토큰을 취소하고, 공격자가 만든 접근 통로를 없앴다. 크라우드스트라이크에 조사를 맡겼다. 이제 업무용 컴퓨터로 들어오는 원격 연결을 차단하고, 승인된 자동 절차만 배포 표시를 만들 수 있게 했다. 12월 17일에는 기술 보고서를 공개했다. 고객이 바꿀 것은 없었지만, 가짜 이메일과 전화를 조심하라고 안내했다.
 
@@ -285,7 +285,7 @@
 - **나라**: 여러 나라
 - **대상**: 커넥트와이즈 스크린커넥트를 쓰는 전산 관리 업체와 그 고객사 (IT service companies that use ConnectWise ScreenConnect, and their customers)
 - **업종**: IT 업체, 소프트웨어, 클라우드
-- **때**: 2026-11-11 발생, 2026-11-11 공개
+- **때**: 2026-11-11 \~ 2026-11-13 발생, 2026-11-11 공개
 
 **무슨 일이 있었나**
 
@@ -295,9 +295,9 @@
 
 **규모**
 
-> **영어**<br>At least 288 computers at 48 organisations within about 90 minutes, according to Huntress. About 400 installations had at least one of the suspected add-ons, but that does not mean that they were broken into.
+> **영어**<br>Huntress counted at least 288 computers at 48 organisations within about 90 minutes on 11 November, and 205 more computers at 41 organisations on 13 November. About 400 installations had at least one of the suspected add-ons, but that does not mean that they were broken into.
 >
-> **한국어**<br>헌트리스에 따르면 약 90분 만에 48개 조직의 컴퓨터 288대 이상이 당했다. 의심되는 추가 기능이 하나라도 설치된 곳은 약 400곳이지만, 뚫렸다는 뜻은 아니다.
+> **한국어**<br>헌트리스에 따르면 11월 11일에 약 90분 만에 48개 조직의 컴퓨터 288대 이상이 당했고, 13일에도 41개 조직의 205대가 더 당했다. 의심되는 추가 기능이 하나라도 설치된 곳은 약 400곳이지만, 뚫렸다는 뜻은 아니다.
 
 **원인**
 
@@ -306,14 +306,14 @@
 
 **처리와 대응**
 
-> **영어**<br>ConnectWise switched off five add-ons where it could and told customers with their own servers to do the same. It found no sign of a break-in at its own systems and has not confirmed how the attackers got in. It advised customers to end open sessions, change passwords and use a second login check. The affected computers should be examined with a different tool, not with ScreenConnect.
+> **영어**<br>ConnectWise switched off five add-ons where it could and told customers with their own servers to do the same. It found no sign of a break-in at its own systems. The default key of RMM+ was published as a security flaw on 12 November (CVE-2026-127063). On 16 November ConnectWise declared its investigation complete, without saying how the attackers got in. The add-ons must stay off, and the program on every technician's computer must be version 26.6.5 or later. Servers of its customers that still had the add-ons were attacked further. The affected computers should be examined with a different tool, not with ScreenConnect.
 >
-> **한국어**<br>커넥트와이즈는 끌 수 있는 곳에서 추가 기능 다섯 개를 껐고, 직접 서버를 두고 쓰는 고객에게도 끄라고 했다. 자기 회사 시스템이 뚫린 흔적은 찾지 못했고, 공격자가 들어온 방법도 확정하지 않았다. 열려 있는 접속을 끊고 비밀번호를 바꾸고 2단계 인증(비밀번호 말고 한 번 더 확인하는 절차)을 쓰라고 권했다. 피해 컴퓨터는 스크린커넥트가 아닌 다른 도구로 살펴보라고 했다.
+> **한국어**<br>커넥트와이즈는 끌 수 있는 곳에서 추가 기능 다섯 개를 껐고, 직접 서버를 두고 쓰는 고객에게도 끄라고 했다. 자기 회사 시스템이 뚫린 흔적은 찾지 못했다. RMM+의 기본 키 문제는 11월 12일 보안 결함(CVE-2026-127063)으로 공개됐다. 커넥트와이즈는 16일 조사를 마쳤다고 알렸지만 공격자가 들어온 방법은 적지 않았다. 추가 기능은 계속 꺼 두어야 하고, 기술자 컴퓨터의 프로그램은 모두 26.6.5 버전 이상이어야 한다. 추가 기능을 그대로 둔 고객의 서버는 그 뒤에도 공격을 받았다. 피해 컴퓨터는 스크린커넥트가 아닌 다른 도구로 살펴보라고 했다.
 
 - **모르는 것**: 커넥트와이즈가 확정한 침입 방법 / 발견되기 전에 먼저 당한 업체가 더 있는지
 - **배울 점**: 우리 컴퓨터를 원격으로 관리하는 업체에 어떤 도구와 추가 기능을 쓰는지 묻는다. 안 쓰는 추가 기능은 지우게 한다.
 - **문제와 대비책**: [P11 위탁업체와 유지보수 업체](../KOREA_INCIDENTS_2025_2026.md#p11), [P05 원격접속과 VPN](../KOREA_INCIDENTS_2025_2026.md#p05), [P33 임시 계정과 미뤄 둔 조치](../KOREA_INCIDENTS_2025_2026.md#p33)
-- **기사와 발표 원문**: [The Register](https://www.theregister.com/a/5309361) 2026-11-12, 영어 · [Cybersecurity Dive](https://www.cybersecuritydive.com/news/connectwise-disables-third-party-extensions-cyberattack-ScreenConnect/874490/) 2026-11-12, 영어 · [Field Effect](https://fieldeffect.com/blog/sckit-campaign-targets-msp-screenconnect-environments) 2026-11-12, 영어
+- **기사와 발표 원문**: [The Register](https://www.theregister.com/a/5309361) 2026-11-12, 영어 · [Cybersecurity Dive](https://www.cybersecuritydive.com/news/connectwise-disables-third-party-extensions-cyberattack-ScreenConnect/874490/) 2026-11-12, 영어 · [Field Effect](https://fieldeffect.com/blog/sckit-campaign-targets-msp-screenconnect-environments) 2026-11-12, 영어 · [Huntress](https://www.huntress.com/blog/sckit-worm-rogue-screenconnect) 2026-11-13, 영어 · [ConnectWise](https://www.connectwise.com/company/trust/advisories) 2026-11-16, 영어
 
 ### <a id="lovable-2026-open-databases"></a>러버블로 만든 앱 수천 개가 로그인 없이 자료를 보여 준 사실을 밝힌 조사 (연구·조사 발표)
 
@@ -1330,7 +1330,7 @@
 - **나라**: 여러 나라
 - **대상**: 세일즈로프트(드리프트) (Salesloft (Drift))
 - **업종**: IT 업체, 소프트웨어, 클라우드
-- **때**: 2025-03 \~ 2025-09 발생, 2025-08-26 공개
+- **때**: 2025-03 \~ 2025-09 발생, 2025-08-20 공개
 
 **무슨 일이 있었나**
 
@@ -1365,7 +1365,7 @@
 - **모르는 것**: 깃허브 계정이 처음에 어떻게 뚫렸는지는 찾지 못했다. / 피해 회사의 정확한 수는 공개되지 않았다.
 - **배울 점**: 외부 서비스를 우리 고객관리 시스템에 연결했다면 목록을 만들고, 그 서비스에 사고가 나면 연결을 끊고 상담 기록에 적힌 비밀번호와 키까지 바꿔야 한다.
 - **문제와 대비책**: [P31 연결해 둔 서비스가 뚫려 우리에게 번짐](../KOREA_INCIDENTS_2025_2026.md#p31), [P06 접속키와 토큰 유출](../KOREA_INCIDENTS_2025_2026.md#p06)
-- **기사와 발표 원문**: [FBI](https://www.ic3.gov/CSA/2025/250912.pdf) 2025-09-12, 영어 · [Google Cloud (GTIG)](https://cloud.google.com/blog/topics/threat-intelligence/data-theft-salesforce-instances-via-salesloft-drift) 2025-08-26, 영어 · [Salesloft Trust Center](https://trust.salesloft.com/?uid=Drift%2FSalesforce+Security+Notification) 영어 · [CyberScoop](https://cyberscoop.com/salesloft-drift-attack-root-cause-github-oauth/) 2025-09-08, 영어
+- **기사와 발표 원문**: [FBI](https://www.ic3.gov/CSA/2025/250912.pdf) 2025-09-12, 영어 · [Google Cloud (GTIG)](https://cloud.google.com/blog/topics/threat-intelligence/data-theft-salesforce-instances-via-salesloft-drift) 2025-08-26, 영어 · [Salesloft Trust Center](https://trust.salesloft.com/?uid=Drift%2FSalesforce+Security+Notification) 영어 · [CyberScoop](https://cyberscoop.com/salesloft-drift-attack-root-cause-github-oauth/) 2025-09-08, 영어 · [Arctic Wolf](https://arcticwolf.com/resources/blog/widespread-salesforce-data-theft-via-compromised-salesloft-drift-oauth-tokens/) 2025-08-27, 영어
 
 ### <a id="sharepoint-toolshell-2025"></a>회사가 직접 운영하는 쉐어포인트 서버를 노린 툴셸 공격
 

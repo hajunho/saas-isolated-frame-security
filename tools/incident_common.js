@@ -12,11 +12,10 @@ const MAP_DOC = 'docs/KOREA_INCIDENTS_2025_2026.md'; // the problems and their c
 const BY_PROBLEM = 'BY_PROBLEM.md'; // in docs/korea and in docs/world: the incidents of every problem
 
 // GitHub shows a page without headings, tables and links when it is too large. So a month with many incidents
-// can have a page of its own: write it into `months_with_own_page`.
-const ownMonth = (holder, incident) => {
-  const month = incident.disclosed.slice(0, 7);
-  return holder.months_with_own_page?.includes(month) ? month : '';
-};
+// can have a page of its own: write it into `months_with_own_page`. When one page is not enough for a month, add a
+// day as well: '2026-12-16' is the page for everything from that day to the end of the month.
+const ownMonth = (holder, incident) => (holder.months_with_own_page ?? [])
+  .filter((from) => from.startsWith(incident.disclosed.slice(0, 7)) && from <= incident.disclosed).sort().at(-1) ?? '';
 /** Incidents in Korea stand on one page for every year in which they became known. Before this year there were only a few. */
 const FIRST_YEAR = 2025;
 const koreaPage = (korea, incident) => `docs/korea/${ownMonth(korea, incident) || Math.max(FIRST_YEAR, Number(incident.disclosed.slice(0, 4)))}.md`;
@@ -99,10 +98,10 @@ function createReport() {
 
   const checkOwnMonths = (where, holder, incidents) => {
     const months = holder.months_with_own_page ?? [];
-    if (!Array.isArray(months)) return say(where, '"months_with_own_page" must be a list such as ["2026-12"]');
+    if (!Array.isArray(months) || months.some((month) => typeof month !== 'string')) return say(where, '"months_with_own_page" must be a list such as ["2026-12"]');
     unique(where, months);
     for (const month of months) {
-      if (!/^\d{4}-\d{2}$/.test(month) || !incidents.some((incident) => incident.disclosed?.startsWith(month))) say(where, `no incident became known in "${month}", so it needs no page`);
+      if (!isDay(month) || !incidents.some((incident) => isDay(incident.disclosed) && ownMonth(holder, incident) === month)) say(where, `no incident became known in "${month}", so it needs no page`);
     }
     return undefined;
   };
@@ -165,11 +164,12 @@ function newestFirst(incidents) {
     : (a.disclosed < b.disclosed ? 1 : -1)));
 }
 
-/** '2026-12' -> '2026년 12월' */
-const monthName = (month) => `${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`;
+/** '2026-12' -> '2026년 12월', '2026-12-16' -> '2026년 12월 16일부터' */
+const monthName = (month) => `${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월${month.slice(8) && ` ${Number(month.slice(8))}일부터`}`;
 /** What is not on a page because these months have a page of their own: '(11월, 12월 제외)'. The year of the page is left out. */
 function withoutMonths(months, year) {
-  const names = [...months].sort().map((month) => (month.slice(0, 4) === year ? monthName(month).slice(6) : monthName(month)));
+  const short = months.every((month) => month.slice(0, 4) === year); // '2024년 7월, 6월' would read as June 2024
+  const names = [...months].sort().map((month) => (short ? monthName(month).slice(6) : monthName(month)));
   return names.length ? `(${names.join(', ')} 제외)` : '';
 }
 

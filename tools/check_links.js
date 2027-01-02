@@ -95,12 +95,14 @@ function brokenLinks(root) {
 
 /**
  * Bold text that stays plain. GitHub does not end it at **(예)**는, where a sign stands before the stars and a
- * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works.
+ * letter behind them. In Korean a particle often follows. **(예)는** or (**예**)는 works. In a line that begins with
+ * a tag such as <details> nothing becomes bold. Not checked: three stars in a row, and bold text across cells of a table.
  */
 function plainStars(line) {
   const text = line.replace(/`[^`]*`/g, (code) => `\`${'x'.repeat(code.length - 2)}\``);
-  const isSign = (char) => /[\p{P}\p{S}]/u.test(char);
+  const isSign = (char) => /[\p{P}$+<=>^`|~]/u.test(char); // GitHub counts only the symbols of ASCII, so ℃ is not a sign
   const isBlank = (char) => char === undefined || /\s/.test(char);
+  if (/^ {0,3}<\/?(?:details|summary|div|p|table|tr|td|th|center)\b/i.test(text) && text.includes('**')) return true;
   let open = false;
   for (const { index } of text.matchAll(/(?<![\\*])\*\*(?!\*)/g)) {
     const [inside, outside] = open ? [text[index - 1], text[index + 2]] : [text[index + 2], text[index - 1]];
@@ -118,7 +120,7 @@ if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const broken = brokenLinks(root), stars = shownStars(root);
   for (const item of broken) console.error(`Broken link in ${item}`);
-  for (const item of stars) console.error(`This bold text does not end in its line, so GitHub shows the stars: ${item}`);
+  for (const item of stars) console.error(`Bold text must begin and end in one line, next to a letter or a blank. Otherwise GitHub can show the stars: ${item}`);
   console.log(broken.length || stars.length ? `${broken.length} broken links, ${stars.length} lines with visible stars` : 'All links between the documents lead somewhere.');
   process.exitCode = broken.length || stars.length ? 1 : 0;
 }

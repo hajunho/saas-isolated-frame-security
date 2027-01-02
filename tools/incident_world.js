@@ -52,11 +52,13 @@ function findProblems(world, korea, now = Date.now()) {
   };
 
   checkAsOf('world as_of', world.as_of, now);
+  if (world.months_with_own_page) say('world', '"months_with_own_page" belongs to a region in "pages"');
   unique('world incidents', [...korea.incidents, ...world.incidents].map((incident) => incident.id));
   unique('world incidents', world.incidents.map((incident) => incident.name_ko));
   const pageOfCountry = new Map();
   for (const page of world.pages) {
     if (!/^docs\/world\/[A-Z_]+\.md$/.test(page.file) || page.file === RULES_DOC) say(page.key, `bad file name ${page.file}`);
+    onlyKeys(page.key, page, ['key', 'file', 'months_with_own_page', 'title_ko', 'short_ko', 'intro_ko']);
     needText(page.key, page, ['title_ko', 'intro_ko']);
     checkOwnMonths(page.key, page, world.incidents.filter((incident) => incident.page === page.key));
   }
@@ -140,10 +142,13 @@ const fileOf = (page, month) => (month ? page.file.replace(/\.md$/, `_${month}.m
 /** The pages of a region, newest first: [file, name, incidents]. The page of the region is always there. */
 function pagesOf(world, page) {
   const incidents = newestFirst(world.incidents.filter((incident) => incident.page === page.key));
-  return [...new Set([...incidents.map((incident) => ownMonth(page, incident)), ''])].map((month) => [
-    fileOf(page, month),
-    page.title_ko + (month ? ` ${monthName(month)}` : withoutMonths(page.months_with_own_page ?? [])),
-    incidents.filter((incident) => ownMonth(page, incident) === month)]);
+  return [...new Set([...incidents.map((incident) => ownMonth(page, incident)), ''])].map((month) => {
+    const others = (page.months_with_own_page ?? []).filter((other) => other !== month && other.startsWith(month));
+    return [
+      fileOf(page, month),
+      page.title_ko + (month && ` ${monthName(month)}`) + withoutMonths(others, month.slice(0, 4)),
+      incidents.filter((incident) => ownMonth(page, incident) === month)];
+  });
 }
 
 /** A link to one incident from a document in the folder `from`. */
@@ -229,7 +234,7 @@ function renderOverview(world, korea) {
   const byCases = korea.problems.filter((problem) => world.incidents.some(has(problem)))
     .sort((a, b) => count(world.incidents, has(b)) - count(world.incidents, has(a)) || a.id.localeCompare(b.id));
   const out = [generated(DATA), `# ${world.title_ko}`, '',
-    `일본을 비롯한 다른 나라의 사고 ${world.incidents.length}건을 모았습니다. 그 나라 말로 쓴 요약 아래에 한국어 번역을 붙이고, 회사와 당국이 어떻게 처리했는지도 같은 방식으로 적었습니다. 막는 방법은 [문제와 대비책](${KOREA_MAP})에서 같은 번호로 찾을 수 있습니다.`, '',
+    `일본을 비롯한 다른 나라의 사고 ${world.incidents.length}건을 모았습니다. 그 나라 말이나 영어로 쓴 요약 아래에 한국어 번역을 붙이고, 회사와 당국이 어떻게 처리했는지도 같은 방식으로 적었습니다. 막는 방법은 [문제와 대비책](${KOREA_MAP})에서 같은 번호로 찾을 수 있습니다.`, '',
     `- 기준일: ${world.as_of}`, `- 작성: ${world.written_by}`, ...world.reading_ko.map((text) => `- ${rich(text)}`), '',
     '> **English summary.** Publicly reported incidents outside Korea (2025–2026). Each entry has a short summary in the language of the country, written for this repository and not copied from any article, the Korean translation below it, how the organisation and the authorities responded, and links to the original sources. Official texts are quoted only when they are free of copyright.', '',
     '## 1. 나라별 문서', '', '| 문서 | 사고 | 나라 |', '|---|---:|---|'];

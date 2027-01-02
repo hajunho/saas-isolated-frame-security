@@ -776,7 +776,7 @@
     {
       "id": "SEC-L6-14",
       "layer": "L6",
-      "name": "Masking of Personal Data & Secrets Before Logging",
+      "name": "Masking of Card Numbers, Resident Numbers & Secrets Before Logging",
       "threat_vector": "Card numbers, passwords, or keys end up in error logs although the service never stored them on purpose",
       "implementation_pattern": "Mask every object and text right before it is written, by the name of the field and by the shape of the value, and log only the fields that are needed.",
       "owasp": "A09:2025 Security Logging and Alerting Failures",
